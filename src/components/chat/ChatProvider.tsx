@@ -11,6 +11,9 @@ import { usePoll } from "@/components/usePoll";
 import { sessionsStore } from "@/lib/sessions-client";
 import { mergeRail, movedUpstream } from "@/lib/chat-rail";
 import { profileQuery } from "@/lib/profile-id";
+import { convKey, expertKey } from "@/lib/activity";
+import { dropNewInProject, placeNew } from "@/lib/new-in-project";
+import { pushPrefs, readLocalMarks, storeLocalMarks } from "@/lib/prefs-sync";
 import type { MergedAgent } from "@/lib/types";
 import { type ChatSession } from "./types";
 
@@ -191,6 +194,7 @@ export function ChatProvider({
 
   const selectSession = useCallback(
     (sessionId: string | null) => {
+      dropNewInProject();
       navigateToSession(sessionId);
       requestComposerFocus();
     },
@@ -198,6 +202,7 @@ export function ChatProvider({
   );
 
   const startNewChat = useCallback(() => {
+    dropNewInProject();
     navigateToSession(null);
     requestComposerFocus();
   }, [navigateToSession, requestComposerFocus]);
@@ -222,6 +227,12 @@ export function ChatProvider({
       // Give the freshly-minted thread its own URL (replace, so Back doesn't return to the blank
       // new-chat URL); off-tab it's adopted silently.
       if (opts?.promote !== false) setOpenThread(sessionId, "replace");
+      // Started from a project: it goes in it (new-in-project.ts).
+      const placed = placeNew(readLocalMarks(), expertKey(agentId, profile), convKey(agentId, profile, sessionId));
+      if (placed) {
+        storeLocalMarks(placed);
+        pushPrefs({ chatMarks: placed });
+      }
       setSessions((prev) =>
         prev.some((s) => s.session_id === sessionId)
           ? prev
