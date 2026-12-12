@@ -29,7 +29,7 @@ import { DropOverlay } from "@/components/DropOverlay";
 import { ExpertProfilePanel, ProfilePanelToggle, type ProfilePanelExpert } from "@/components/experts/ExpertProfilePanel";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChatComposer } from "./ChatComposer";
-import { ExpertReadiness } from "@/components/experts/ExpertReadiness";
+import { EXPERT_COMMAND_EVENT, ExpertReadiness, type ExpertCommand } from "@/components/experts/ExpertReadiness";
 import { useVoiceExpert } from "@/components/voice/useVoiceExpert";
 import { ChatMessages } from "./ChatMessages";
 import { ChatSessionsPanel } from "./ChatSessionsPanel";
@@ -262,6 +262,17 @@ export function ChatView({
     if (open && inUpdates(open, convKey(agentId, profile, open.session_id), marks)) updateMarks((m) => dig(m, convKey(agentId, profile, open.session_id)));
     return send(...args);
   }, [send, threadId, sessions, marks, updateMarks, agentId, profile]);
+
+  // « Revérifier maintenant » from the preparation opened in the header: the command runs in this conversation.
+  useEffect(() => {
+    if (!profile) return;
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<ExpertCommand>).detail;
+      if (d?.agentId === agentId && d.profileId === profile) void post(d.text);
+    };
+    window.addEventListener(EXPERT_COMMAND_EVENT, on);
+    return () => window.removeEventListener(EXPERT_COMMAND_EVENT, on);
+  }, [agentId, profile, post]);
 
   // Updates reads from the top, newest first: never held at the bottom as a thread is.
   useEffect(() => {
