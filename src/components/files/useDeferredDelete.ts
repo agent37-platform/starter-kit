@@ -8,9 +8,16 @@ import { driveChanged } from "@/lib/drive-store";
 /** How long « Annuler » stays offered before the files really go (SACRI, 11/12). */
 export const UNDO_MS = 10_000;
 
-interface Pending {
+/** One path to delete. `quiet`: a project's folder, removed after its files; if the instance refuses (something
+ * else still in it), nothing is said: its files are gone, the project no longer shows. */
+export interface DeleteItem {
   agentId: string;
-  paths: string[];
+  path: string;
+  quiet?: boolean;
+}
+
+interface Pending {
+  items: DeleteItem[];
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -29,24 +36,33 @@ export function useDeferredDelete() {
       const p = pending.current.get(id);
       if (!p) return;
       pending.current.delete(id);
+      // Files first, then the folders they leave empty.
+      const ordered = [...p.items.filter((i) => !i.quiet), ...p.items.filter((i) => i.quiet)];
       try {
-        for (const path of p.paths) await apiFetch(url(p.agentId, path), { method: "DELETE" });
+        for (const i of ordered) {
+          try {
+            await apiFetch(url(i.agentId, i.path), { method: "DELETE" });
+          } catch (e) {
+            if (!i.quiet) throw e;
+          }
+        }
       } catch (e) {
-        unhide(p.paths);
+        unhide(p.items.map((i) => i.path));
         toast.error((e as Error).message || "La suppression a échoué.");
       } finally {
-        driveChanged(p.agentId);
+        for (const a of new Set(p.items.map((i) => i.agentId))) driveChanged(a);
       }
     },
     [unhide]
   );
 
-  const remove = useCallback(
-    (agentId: string, paths: string[], label: string) => {
-      const id = `${agentId}:${paths[0]}`;
-      setHidden((h) => new Set([...h, ...paths]));
-      pending.current.set(id, { agentId, paths, timer: setTimeout(() => void run(id), UNDO_MS) });
-      toast(`${label} supprimé`, {
+  const removeAll = useCallback(
+    (items: DeleteItem[], label: string) => {
+      if (!items.length) return;
+      const id = `${items[0].agentId}:${items[0].path}:${Date.now()}`;
+      setHidden((h) => new Set([...h, ...items.map((i) => i.path)]));
+      pending.current.set(id, { items, timer: setTimeout(() => void run(id), UNDO_MS) });
+      toast(`${label} supprimé${/^\d+ /.test(label) ? "s" : ""}`, {
         duration: UNDO_MS,
         action: {
           label: "Annuler",
@@ -55,19 +71,24 @@ export function useDeferredDelete() {
             if (!p) return;
             clearTimeout(p.timer);
             pending.current.delete(id);
-            unhide(p.paths);
+            unhide(p.items.map((i) => i.path));
           },
         },
       });
     },
     [run, unhide]
   );
+  const remove = useCallback(
+    (agentId: string, paths: string[], label: string) => removeAll(paths.map((path) => ({ agentId, path })), label),
+    [removeAll]
+  );
 
   useEffect(() => {
     const flush = () => {
       for (const [id, p] of pending.current) {
         clearTimeout(p.timer);
-        for (const path of p.paths) void fetch(url(p.agentId, path), { method: "DELETE", keepalive: true, credentials: "same-origin" });
+        for (const i of [...p.items.filter((x) => !x.quiet), ...p.items.filter((x) => x.quiet)])
+          void fetch(url(i.agentId, i.path), { method: "DELETE", keepalive: true, credentials: "same-origin" });
         pending.current.delete(id);
       }
     };
@@ -82,5 +103,5 @@ export function useDeferredDelete() {
     };
   }, [run]);
 
-  return { hidden, remove };
+  return { hidden, remove, removeAll };
 }

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Download, ExternalLink, FileText, Folder, FolderOpen, Lock, MoreHorizontal, Repeat, Search, Trash2, Upload, X } from "lucide-react";
+import { Check, CheckSquare, ChevronRight, Download, ExternalLink, FileText, Folder, FolderOpen, Lock, MoreHorizontal, Repeat, Search, Trash2, Upload, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BackButton } from "@/components/ui/back-button";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -15,7 +15,7 @@ import { FilePreview } from "@/components/files/FilePreview";
 import { contentUrl, formatMtime, thumbUrl, type FileEntry } from "@/components/files/types";
 import { isNew, markSeen, useAllDeliverables, type Deliverable } from "@/components/files/useAllDeliverables";
 import { useDriveTrees } from "@/components/files/useDriveTrees";
-import { useDeferredDelete } from "@/components/files/useDeferredDelete";
+import { useDeferredDelete, type DeleteItem } from "@/components/files/useDeferredDelete";
 import { fileLabel, seatFolderOf, type DriveTree } from "@/lib/drive-paths";
 import type { ServerReading } from "@/components/useServerReading";
 import { docKind } from "@/lib/drive-links";
@@ -67,7 +67,24 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ agentId: string; entry: FileEntry } | null>(null);
   const [asked, setAsked] = useState<Row | null>(null);
-  const { hidden, remove } = useDeferredDelete();
+  const { hidden, removeAll } = useDeferredDelete();
+  // Several at once (Leslie, 12/12 : « permettre aussi la suppression multiple »): a selection mode, cards and rows
+  // tick instead of opening; one confirmation, one « Annuler ».
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Map<string, { label: string; items: DeleteItem[] }>>(new Map());
+  const [askedMany, setAskedMany] = useState(false);
+  const [askedProject, setAskedProject] = useState<Project | null>(null);
+  const togglePick = (key: string, label: string, items: () => DeleteItem[]) =>
+    setPicked((m) => {
+      const next = new Map(m);
+      if (next.has(key)) next.delete(key);
+      else next.set(key, { label, items: items() });
+      return next;
+    });
+  const stopPicking = () => {
+    setPicking(false);
+    setPicked(new Map());
+  };
   const [, setSeenTick] = useState(0);
 
   const byName = <T,>(rows: T[], name: (r: T) => string, modified: (r: T) => number) =>
@@ -95,8 +112,9 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
   }, [trees, experts, hidden]);
 
   const matches = (name: string) => matchesDriveQuery(name, query);
-  const shownProjects = byName(projects.filter((p) => !p.followUp && matches(p.name)), (p) => p.name, (p) => p.modified);
-  const shownFollowUps = byName(projects.filter((p) => p.followUp && matches(p.name)), (p) => p.name, (p) => p.modified);
+  // An emptied project leaves the page with its last file (Leslie, 12/12 : « que le carré ne reste pas vide »).
+  const shownProjects = byName(projects.filter((p) => p.files > 0 && !p.followUp && matches(p.name)), (p) => p.name, (p) => p.modified);
+  const shownFollowUps = byName(projects.filter((p) => p.files > 0 && p.followUp && matches(p.name)), (p) => p.name, (p) => p.modified);
   const shownLoose = byName(loose.filter((d) => matches(d.name)), (d) => d.name, (d) => d.modified);
   const shownImported = byName(imported.filter((r) => matches(fileLabel(r.file))), (r) => fileLabel(r.file), (r) => r.file.modified);
   const open = openKey ? projects.find((p) => p.key === openKey) ?? null : null;
@@ -111,6 +129,23 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
       .sort((a, b) => (sort === "name" ? fileLabel(a.file).localeCompare(fileLabel(b.file), "fr", { numeric: true }) : b.file.modified - a.file.modified));
   }, [open, trees, hidden, sort]);
 
+  // What deleting a project takes: every file of its folders (versions too), then the folders themselves.
+  function projectItems(p: Project): DeleteItem[] {
+    const files = p.rows.flatMap((r) =>
+      trees?.[r.agentId] ? projectFiles(trees[r.agentId].entries, r.path).flatMap((f) => [f.file.path, ...f.older.map((o) => o.path)].map((path) => ({ agentId: r.agentId, path }))) : []
+    );
+    return [...files, ...p.rows.map((r) => ({ agentId: r.agentId, path: r.path, quiet: true }))];
+  }
+  const rowItems = (r: Row): DeleteItem[] => [r.file.path, ...r.older.map((o) => o.path)].map((path) => ({ agentId: r.agentId, path }));
+  // Deleting the last files of the open project takes its folders too, and goes back to Livrables.
+  function withEmptiedProject(items: DeleteItem[]): DeleteItem[] {
+    if (!open || !openRows) return items;
+    const gone = new Set(items.map((i) => i.path));
+    if (!openRows.every((r) => gone.has(r.file.path))) return items;
+    setOpenKey(null);
+    return [...items, ...open.rows.map((r) => ({ agentId: r.agentId, path: r.path, quiet: true }))];
+  }
+
   function show(agentId: string, entry: { name: string; path: string; modified: number }) {
     setPreview({ agentId, entry: { name: entry.name, path: entry.path, type: "file", size: null, modified: entry.modified } as FileEntry });
   }
@@ -123,6 +158,7 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
     } else show(d.agentId, d);
   }
   function openProject(p: Project) {
+    stopPicking();
     for (const r of p.rows) markSeen(r);
     setOpenKey(p.key);
     setQuery("");
@@ -134,7 +170,13 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
   return (
     <div className="mx-auto w-full max-w-[1100px] px-4 pt-6 pb-28 sm:px-8">
       {open ? (
-        <BackButton label="Livrables" onClick={() => setOpenKey(null)} />
+        <BackButton
+          label="Livrables"
+          onClick={() => {
+            stopPicking();
+            setOpenKey(null);
+          }}
+        />
       ) : (
         <BackButton label="Accueil" onClick={() => router.push("/")} />
       )}
@@ -146,7 +188,10 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
             <Segmented
               label="Vue"
               value={view}
-              onChange={setView}
+              onChange={(v) => {
+                stopPicking();
+                setView(v);
+              }}
               options={[
                 ["projects", "Par projet"],
                 ["experts", "Par Expert"],
@@ -164,11 +209,17 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
               ["name", "A à Z"],
             ]}
           />
+          {(source === "imported" || view === "projects") && (
+            <SelectButton picking={picking} onClick={() => (picking ? stopPicking() : setPicking(true))} />
+          )}
           {imported.length > 0 && (
             <Segmented
               label="Origine"
               value={source}
-              onChange={setSource}
+              onChange={(v) => {
+                stopPicking();
+                setSource(v);
+              }}
               options={[
                 ["made", "Créés par les Experts"],
                 ["imported", `Importés ${imported.length}`],
@@ -183,6 +234,17 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
           <Avatars experts={open.experts} />
           {open.experts.map((e) => e?.displayName ?? "Chat d’entreprise").join(", ")}
           {open.followUp && <span className="rounded-full bg-soft-2 px-2 py-0.5 text-xs font-semibold text-ink-2">Suivi régulier</span>}
+          <span className="ml-auto flex items-center gap-2">
+            {openRows && openRows.length > 1 && <SelectButton picking={picking} onClick={() => (picking ? stopPicking() : setPicking(true))} />}
+            <button
+              type="button"
+              onClick={() => setAskedProject(open)}
+              disabled={!trees}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-destructive hover:bg-soft disabled:opacity-50"
+            >
+              <Trash2 className="size-4" /> Supprimer le projet
+            </button>
+          </span>
         </p>
       )}
 
@@ -197,13 +259,13 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
           ) : openRows.length === 0 ? (
             <Empty text="Ce projet est vide." />
           ) : (
-            <FileRows rows={openRows} onOpen={(r) => show(r.agentId, r.file)} onAsk={setAsked} onFolder={(r) => r.href && router.push(r.href)} />
+            <FileRows rows={openRows} onOpen={(r) => show(r.agentId, r.file)} onAsk={setAsked} onFolder={(r) => r.href && router.push(r.href)} pick={picking ? { picked, toggle: (r) => togglePick(`f:${r.agentId}:${r.file.path}`, fileLabel(r.file), () => rowItems(r)) } : undefined} />
           )
         ) : source === "imported" ? (
           shownImported.length === 0 ? (
             <Empty text="Aucun fichier importé ne correspond." />
           ) : (
-            <FileRows rows={shownImported} onOpen={(r) => show(r.agentId, r.file)} onAsk={setAsked} />
+            <FileRows rows={shownImported} onOpen={(r) => show(r.agentId, r.file)} onAsk={setAsked} pick={picking ? { picked, toggle: (r) => togglePick(`f:${r.agentId}:${r.file.path}`, fileLabel(r.file), () => rowItems(r)) } : undefined} />
           )
         ) : view === "experts" ? (
           <ByExpert all={all.filter((d) => !hidden.has(d.path) && matches(d.name))} projects={projects} experts={experts} onOpen={openDeliverable} onAll={(href) => router.push(href)} />
@@ -217,7 +279,13 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
                 <ul className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] sm:gap-3">
                   {shownProjects.map((p) => (
                     <li key={p.key}>
-                      <Card d={p.face} title={p.name} onClick={() => openProject(p)} fresh={p.rows.some(isNew)}>
+                      <Card
+                        d={p.face}
+                        title={p.name}
+                        onClick={() => (picking ? trees && togglePick(`p:${p.key}`, `« ${p.name} »`, () => projectItems(p)) : openProject(p))}
+                        fresh={p.rows.some(isNew)}
+                        checked={picking ? picked.has(`p:${p.key}`) : undefined}
+                      >
                         <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-3">
                           <Avatars experts={p.experts} />
                           <span className="truncate">
@@ -262,7 +330,13 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
                   <ul className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] sm:gap-3">
                     {rows.map((d) => (
                       <li key={`${d.agentId}:${d.path}`}>
-                        <Card d={d} title={d.name} onClick={() => openDeliverable(d)} fresh={isNew(d)}>
+                        <Card
+                          d={d}
+                          title={d.name}
+                          onClick={() => (picking ? togglePick(`d:${d.agentId}:${d.path}`, `« ${d.name} »`, () => [{ agentId: d.agentId, path: d.path }]) : openDeliverable(d))}
+                          fresh={isNew(d)}
+                          checked={picking ? picked.has(`d:${d.agentId}:${d.path}`) : undefined}
+                        >
                           <Maker d={d} />
                           <span className="truncate text-xs text-ink-3">{formatMtime(d.modified)}</span>
                         </Card>
@@ -289,10 +363,57 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
         confirmText="Supprimer"
         destructive
         onConfirm={async () => {
-          if (asked) remove(asked.agentId, [asked.file.path, ...asked.older.map((o) => o.path)], `« ${fileLabel(asked.file)} »`);
+          if (asked) removeAll(withEmptiedProject(rowItems(asked)), `« ${fileLabel(asked.file)} »`);
           setAsked(null);
         }}
       />
+      <ConfirmDialog
+        open={!!askedProject}
+        onOpenChange={(o) => !o && setAskedProject(null)}
+        title="Supprimer ce projet ?"
+        description={askedProject ? `« ${askedProject.name} » et ${askedProject.files === 1 ? "son fichier disparaissent" : `ses ${askedProject.files} fichiers disparaissent`} pour toute l’entreprise. Les Experts ne pourront plus s’en servir.` : undefined}
+        confirmText="Supprimer le projet"
+        destructive
+        onConfirm={async () => {
+          if (askedProject) {
+            removeAll(projectItems(askedProject), `« ${askedProject.name} »`);
+            setOpenKey(null);
+          }
+          setAskedProject(null);
+        }}
+      />
+      <ConfirmDialog
+        open={askedMany}
+        onOpenChange={setAskedMany}
+        title={picked.size === 1 ? "Supprimer cet élément ?" : `Supprimer ces ${picked.size} éléments ?`}
+        description={`${pickedNames([...picked.values()].map((p) => p.label))} ${picked.size === 1 ? "disparaît" : "disparaissent"} pour toute l’entreprise, un projet avec tous ses fichiers. Les Experts ne pourront plus s’en servir.`}
+        confirmText="Supprimer"
+        destructive
+        onConfirm={async () => {
+          const items = [...picked.values()].flatMap((p) => p.items);
+          removeAll(withEmptiedProject(items), picked.size === 1 ? [...picked.values()][0].label : `${picked.size} éléments`);
+          setAskedMany(false);
+          stopPicking();
+        }}
+      />
+      {picking && (
+        <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+          <div className="flex w-full max-w-md items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-lg">
+            <span className="min-w-0 flex-1 text-sm font-semibold text-ink">{picked.size === 0 ? "Touchez pour choisir" : picked.size === 1 ? "1 sélectionné" : `${picked.size} sélectionnés`}</span>
+            <button type="button" onClick={stopPicking} className="h-11 rounded-xl px-3 text-sm font-semibold text-ink-2 hover:bg-soft">
+              Annuler
+            </button>
+            <button
+              type="button"
+              disabled={picked.size === 0}
+              onClick={() => setAskedMany(true)}
+              className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-destructive px-4 text-sm font-semibold text-white disabled:opacity-40"
+            >
+              <Trash2 className="size-4" /> Supprimer
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -354,7 +475,19 @@ function ByExpert({ all, projects, experts, onOpen, onAll }: { all: Deliverable[
 }
 
 // A project's files, or the imported ones: one row each, who made it, when, its versions, and its menu.
-function FileRows({ rows, onOpen, onAsk, onFolder }: { rows: Row[]; onOpen: (r: Row) => void; onAsk: (r: Row) => void; onFolder?: (r: Row) => void }) {
+function FileRows({
+  rows,
+  onOpen,
+  onAsk,
+  onFolder,
+  pick,
+}: {
+  rows: Row[];
+  onOpen: (r: Row) => void;
+  onAsk: (r: Row) => void;
+  onFolder?: (r: Row) => void;
+  pick?: { picked: ReadonlyMap<string, unknown>; toggle: (r: Row) => void };
+}) {
   return (
     <ul className="overflow-hidden rounded-card border border-line bg-surface">
       <li className="hidden grid-cols-[minmax(0,1fr)_180px_150px_170px_44px] gap-4 border-b border-line px-4 py-2.5 text-xs font-semibold text-ink-3 md:grid">
@@ -368,7 +501,8 @@ function FileRows({ rows, onOpen, onAsk, onFolder }: { rows: Row[]; onOpen: (r: 
         const who = r.expert?.displayName ?? (r.imported ? "dans le chat" : "Chat d’entreprise");
         return (
           <li key={`${r.agentId}:${r.file.path}`} className="grid min-h-16 grid-cols-[minmax(0,1fr)_44px] items-center gap-x-4 border-b border-line px-4 py-2 last:border-0 md:grid-cols-[minmax(0,1fr)_180px_150px_170px_44px]">
-            <button type="button" onClick={() => onOpen(r)} className="flex min-w-0 items-center gap-3 py-1 text-left">
+            <button type="button" onClick={() => (pick ? pick.toggle(r) : onOpen(r))} aria-pressed={pick ? pick.picked.has(`f:${r.agentId}:${r.file.path}`) : undefined} className="flex min-w-0 items-center gap-3 py-1 text-left">
+              {pick && <Tick on={pick.picked.has(`f:${r.agentId}:${r.file.path}`)} />}
               <FileIcon name={r.file.name} imported={r.imported} />
               <span className="min-w-0">
                 <span className="block truncate text-sm font-semibold text-ink">{fileLabel(r.file)}</span>
@@ -473,9 +607,15 @@ function Avatars({ experts }: { experts: (Expert | null)[] }) {
   );
 }
 
-function Card({ d, title, onClick, fresh, children }: { d: Deliverable; title: string; onClick: () => void; fresh: boolean; children: React.ReactNode }) {
+function Card({ d, title, onClick, fresh, checked, children }: { d: Deliverable; title: string; onClick: () => void; fresh: boolean; checked?: boolean; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="flex w-full flex-col overflow-hidden rounded-card border border-line bg-surface text-left hover:border-brand/40">
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={checked}
+      className={cn("relative flex w-full flex-col overflow-hidden rounded-card border bg-surface text-left hover:border-brand/40", checked ? "border-brand ring-2 ring-brand/40" : "border-line")}
+    >
+      {checked !== undefined && <Tick on={checked} className="absolute right-2.5 top-2.5 z-10" />}
       {/* The cover sits in a box of its own: a spreadsheet or a long document never stretches the card
           (Leslie, 04/12: « ça respecte plus les cartes »), and its page counter stays out of the tile. */}
       <span className="relative block aspect-[4/3] overflow-hidden bg-soft [&_[data-page-count]]:hidden">
@@ -488,6 +628,34 @@ function Card({ d, title, onClick, fresh, children }: { d: Deliverable; title: s
         <span className="truncate text-sm font-semibold text-ink">{title}</span>
         {children}
       </span>
+    </button>
+  );
+}
+
+/** « A », « A et B », « A, B et C », « A, B, C et 2 autres ». */
+function pickedNames(labels: string[]): string {
+  if (labels.length <= 1) return labels[0] ?? "";
+  const shown = labels.length > 4 ? [...labels.slice(0, 3), `${labels.length - 3} autres`] : labels;
+  return `${shown.slice(0, -1).join(", ")} et ${shown[shown.length - 1]}`;
+}
+
+function Tick({ on, className }: { on: boolean; className?: string }) {
+  return (
+    <span aria-hidden className={cn("grid size-6 shrink-0 place-items-center rounded-full border-2", on ? "border-brand bg-brand text-white" : "border-line bg-surface/90", className)}>
+      {on && <Check className="size-3.5" strokeWidth={3} />}
+    </span>
+  );
+}
+
+function SelectButton({ picking, onClick }: { picking: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={picking}
+      className={cn("inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold", picking ? "border-brand bg-tint text-brand-ink" : "border-line bg-surface text-ink-2 hover:bg-soft")}
+    >
+      <CheckSquare className="size-4" /> Sélectionner
     </button>
   );
 }
