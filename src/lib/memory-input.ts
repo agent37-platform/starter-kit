@@ -92,3 +92,72 @@ export function memoryErrorText(raw: string | null | undefined): string | null {
   for (const [motif, texte] of ERRORS) if (motif.test(t)) return texte;
   return ENGLISH.test(t) ? "L’envoi n’a pas abouti. Supprimez-le puis ajoutez-le de nouveau ; si cela se répète, prévenez-nous." : t;
 }
+
+// Leslie, 12/12 : « dans le contexte, ça n'accepte pas du ppt ou du excel ou du html ». The back office only reads PDF,
+// Word and text: a PowerPoint, an Excel or a web page is made readable text in the browser before it is sent, under
+// its own name. An old binary .ppt or .xls cannot be opened here: the member saves it in the new format.
+const unxml = (s: string) =>
+  s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, "&");
+const byNumber = (a: string, b: string) => Number(a.match(/(\d+)\.xml$/)?.[1] ?? 0) - Number(b.match(/(\d+)\.xml$/)?.[1] ?? 0);
+
+/** Converted before sending: PowerPoint, Excel, HTML. */
+export const needsReading = (file: File) => /\.(pptx|xlsx|html?)$/i.test(file.name);
+/** Old Office formats the browser cannot open. */
+export const oldOffice = (file: File) => /\.(ppt|xls|pps)$/i.test(file.name);
+
+async function slidesText(file: File): Promise<string> {
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const slides = Object.keys(zip.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort(byNumber);
+  const out: string[] = [];
+  for (const [i, n] of slides.entries()) {
+    const xml = await zip.file(n)!.async("string");
+    const paras = xml.split(/<\/a:p>/).map((p) => unxml([...p.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join("")).trim()).filter(Boolean);
+    const notes = zip.file(`ppt/notesSlides/notesSlide${i + 1}.xml`);
+    const said = notes ? unxml([...(await notes.async("string")).matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join(" ")).trim() : "";
+    out.push(`## Diapositive ${i + 1}\n\n${paras.join("\n")}${said && !/^\d+$/.test(said) ? `\n\nNotes : ${said}` : ""}`);
+  }
+  return out.join("\n\n");
+}
+
+async function sheetsText(file: File): Promise<string> {
+  const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const shared = zip.file("xl/sharedStrings.xml");
+  const strings = shared ? (await shared.async("string")).split(/<\/si>/).map((si) => unxml([...si.matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map((m) => m[1]).join(""))) : [];
+  const book = (await zip.file("xl/workbook.xml")?.async("string")) ?? "";
+  const names = [...book.matchAll(/<sheet\b[^>]*name="([^"]*)"/g)].map((m) => unxml(m[1]));
+  const sheets = Object.keys(zip.files).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort(byNumber);
+  const out: string[] = [];
+  for (const [i, n] of sheets.entries()) {
+    const xml = await zip.file(n)!.async("string");
+    const rows = [...xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map((r) =>
+      [...r[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)].map((c) => {
+        const v = c[2]?.match(/<v>([^<]*)<\/v>/)?.[1] ?? c[2]?.match(/<t[^>]*>([^<]*)<\/t>/)?.[1] ?? "";
+        return /t="s"/.test(c[1]) ? (strings[Number(v)] ?? "") : unxml(v);
+      })
+    );
+    const kept = rows.filter((r) => r.some((c) => c.trim()));
+    if (!kept.length) continue;
+    out.push(`## ${names[i] ?? `Feuille ${i + 1}`}\n\n${kept.map((r) => r.map((c) => c.replace(/\s+/g, " ").trim()).join(" | ")).join("\n")}`);
+  }
+  return out.join("\n\n");
+}
+
+function pageText(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script, style, noscript, svg, template").forEach((n) => n.remove());
+  doc.querySelectorAll("br").forEach((n) => n.replaceWith("\n"));
+  doc.querySelectorAll("p, div, li, h1, h2, h3, h4, h5, h6, tr, section, article, header, footer").forEach((n) => n.append("\n"));
+  doc.querySelectorAll("a[href^='http']").forEach((a) => a.append(` (${a.getAttribute("href")})`));
+  const title = doc.title.trim();
+  const body = (doc.body?.textContent ?? "").replace(/[ \t ]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return title && !body.startsWith(title) ? `# ${title}\n\n${body}` : body;
+}
+
+/** The file the back office can read: the same name with .txt, holding the document's text. */
+export async function readableDocument(file: File): Promise<File> {
+  const text = /\.pptx$/i.test(file.name) ? await slidesText(file) : /\.xlsx$/i.test(file.name) ? await sheetsText(file) : pageText(await file.text());
+  if (!text.trim()) throw new Error("Ce document ne contient aucun texte lisible. Déposez-le en PDF.");
+  return new File([`${file.name}\n\n${text}\n`], `${file.name.replace(/\.[^.]+$/, "")}.txt`, { type: "text/plain" });
+}

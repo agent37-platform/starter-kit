@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deliveryLabel, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf } from "./routines.ts";
+import { deliveryLabel, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, readableTask, cronFor, cronParts, RECURRENCES, recurrenceOf } from "./routines.ts";
 
 const sp = (s: string) => s.replace(/\u00a0/g, " ");
 
@@ -165,4 +165,14 @@ test("toutes les N minutes en mots, jamais l’expression brute", () => {
   assert.equal(scheduleLabel("1d"), "Tous les jours");
   assert.equal(scheduleLabel("every 0m"), "Horaire : every 0m");
   assert.match(scheduleLabel("*/15 8-18 * * 1-5"), /^Toutes les 15 minutes de 8\sh à 18\sh, du lundi au vendredi$/);
+});
+
+test("readableTask : la consigne en phrases, sans compétences ni code (Leslie, 12/12)", () => {
+  const t = `Tu es Djénéba. Lundi 7 h 30 : rends le point de la semaine, avec la ligne 📊 de ton tableau dans le même message. Charge la compétence \`routines-par-defaut\` (dans \`transverse-outils-et-suivi\` : \`skill_view("transverse-outils-et-suivi", "references/routines-par-defaut/SKILL.md")\`) et suis le gabarit de la section 5, mot pour mot dans sa forme. Ce que ton métier regarde est dans \`skill_view("transverse-outils-et-suivi", "references/routines-par-defaut/references/mon-metier.md")\`. Tu ne travailles que sur ce qui est écrit (journal, documents, mémoire, outils branchés) : aucun chiffre, aucune personne, aucune date qui ne vienne d'une trace. Rien ne part vers l'extérieur sans l'accord écrit de la personne servie. Applique \`relecture-anti-machine\` (dans \`transverse-ecriture\` : \`skill_view("transverse-ecriture", "references/relecture-anti-machine/SKILL.md")\`) avant d'envoyer.`;
+  const r = readableTask(t);
+  assert.doesNotMatch(r, /skill|`|compétence|Tu es/);
+  assert.match(r, /^Lundi 7 h 30 : rends le point de la semaine/);
+  assert.match(r, /\(journal, documents, mémoire, outils branchés\)/);
+  assert.match(r, /Rien ne part vers l'extérieur sans l'accord écrit de la personne servie\.$/);
+  assert.equal(readableTask("Chaque matin, relis mes mails."), "Chaque matin, relis mes mails.");
 });

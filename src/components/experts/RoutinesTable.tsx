@@ -3,7 +3,7 @@
 import { Fragment, useState } from "react";
 import { ChevronDown, History, Loader2, MoreHorizontal, Paperclip, Pencil, Play, Send, Trash2 } from "lucide-react";
 import { absoluteFr, relativeFr } from "@/lib/fr-dates";
-import { ROUTINE_TIMEZONE, isOneOff, isUpkeep, scheduleLabel, type Routine } from "@/lib/routines";
+import { ROUTINE_TIMEZONE, isOneOff, isUpkeep, readableTask, scheduleLabel, type Routine } from "@/lib/routines";
 import type { GrantView } from "@/lib/routine-sends";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -155,7 +155,7 @@ export function RoutinesTable({ routines, ...act }: { routines: Routine[] } & Ro
                   </td>
                   <td className="max-w-[24rem] px-3 py-3">
                     <p className="font-semibold text-ink">{r.name}</p>
-                    {!open.has(r.id) && <p className="line-clamp-2 text-[13px] text-ink-2">{r.task || r.summary}</p>}
+                    {!open.has(r.id) && <p className="line-clamp-2 text-[13px] text-ink-2">{r.task ? readableTask(r.task) : r.summary}</p>}
                     <button
                       type="button"
                       aria-expanded={open.has(r.id)}
@@ -197,7 +197,7 @@ export function RoutinesTable({ routines, ...act }: { routines: Routine[] } & Ro
                     <td />
                     <td colSpan={columns - 1} className="px-3 pb-4">
                       <div className="rounded-xl bg-soft px-4 py-3 text-[13.5px] leading-relaxed text-ink">
-                        <p className="whitespace-pre-line">{r.task || r.summary}</p>
+                        <p className="whitespace-pre-line">{r.task ? readableTask(r.task) : r.summary}</p>
                         {r.skills.length > 0 && (
                           <p className="mt-2.5 flex flex-wrap items-center gap-1.5">
                             <span className="text-xs font-semibold text-ink-3">Compétences</span>
