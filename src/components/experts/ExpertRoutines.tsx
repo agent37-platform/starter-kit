@@ -1,11 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, ApiFetchError } from "@/lib/api";
 import { routineBulkMessage, runPool } from "@/lib/bulk";
+import { cached, cachedFetch } from "@/lib/client-cache";
+import { accountState } from "@/lib/connection-accounts";
+import { activationOf, connectedNeeds, recipeOffers, type RecipeOffer } from "@/lib/routine-recipes";
 import { isUpkeep, type Routine } from "@/lib/routines";
+import type { IntegrationConnection, IntegrationConnectionsResult } from "@/lib/types";
 import type { GrantView, PermissionChoice } from "@/lib/routine-sends";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -15,6 +19,7 @@ import { RoutineDialog, type RoutineExpert } from "./RoutineDialog";
 import { RoutineHistoryDialog } from "./RoutineHistoryDialog";
 import { RoutineSendDialog } from "./RoutineSendDialog";
 import { EVENT_TRIGGERS, RoutineKindDialog } from "./RoutineKindDialog";
+import { RoutineRecipes } from "./RoutineRecipes";
 import { RoutinesList } from "./RoutinesList";
 import { SendDialog } from "./SendDialog";
 import { useRouter } from "next/navigation";
@@ -38,7 +43,10 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
   const [loadError, setLoadError] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [editing, setEditing] = useState<{ routine: Routine | null; key: number } | null>(null);
+  // `template`: a recipe to create; `activate`: a pack routine turned on once its hour is set.
+  const [editing, setEditing] = useState<{ routine: Routine | null; key: number; template?: Pick<Routine, "name" | "task" | "schedule">; activate?: boolean } | null>(null);
+  // The instance's connections, as Connecteurs reads them: undefined while read, null when unreadable.
+  const [conns, setConns] = useState<IntegrationConnection[] | null | undefined>(() => cached<IntegrationConnection[]>(`conns:${agentId}`));
   const [removing, setRemoving] = useState<Routine | null>(null);
   const [history, setHistory] = useState<Routine | null>(null);
   const [view, setView] = useState<View>("schedule");
@@ -82,6 +90,17 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
     void load();
     void loadGrants();
   }, [load, loadGrants]);
+
+  useEffect(() => {
+    let live = true;
+    cachedFetch(`conns:${agentId}`, () => apiFetch<IntegrationConnectionsResult>(`/api/agents/${agentId}/integrations/connections`).then((d) => d.connections), 60_000).then(
+      (list) => live && setConns(list),
+      () => live && setConns((prev) => prev ?? null)
+    );
+    return () => {
+      live = false;
+    };
+  }, [agentId]);
 
   // The tab stays mounted once opened: read again on each return to it, so a routine the expert set up
   // in the chat or on a call meanwhile is there (Leslie, 29/10).
@@ -157,6 +176,23 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
     }
   }
 
+  // One click: the pack routine goes through the usual switch (and its agreement to send); a recipe the
+  // expert lacks is created as the form would, with no agreement to send.
+  async function activate(offer: RecipeOffer) {
+    const act = activationOf(offer, expertKey);
+    if (act.kind === "enable") return toggle(act.routine, true);
+    setBusyId(offer.recipe.id);
+    try {
+      const res = await apiFetch<{ routine: Routine }>(base, { method: "POST", body: JSON.stringify(act.body) });
+      replace(res.routine);
+      toast.success(`Routine activée : ${res.routine.name}.`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function runNow(r: Routine) {
     setBusyId(r.id);
     try {
@@ -189,8 +225,15 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
     onBulk: bulk,
     bulkBusy,
   };
+  const recipes = useMemo(() => {
+    if (!routines || conns === undefined) return null;
+    const out = recipeOffers(routines, connectedNeeds((conns ?? []).filter((c) => accountState(c) === "active").map((c) => c.toolkitSlug)));
+    return conns === null ? { ...out, missing: [] } : out;
+  }, [routines, conns]);
+  // A pack routine offered as a recipe shows there only, not again under « Proposées ».
+  const claimed = new Set(recipes?.offers.map((o) => o.routine?.id).filter(Boolean));
   const active = routines?.filter((r) => !r.suggested) ?? [];
-  const suggested = routines?.filter((r) => r.suggested) ?? [];
+  const suggested = routines?.filter((r) => r.suggested && !claimed.has(r.id)) ?? [];
   const panel = "mt-5 rounded-[22px] border bg-card p-4 sm:p-5";
 
   return (
@@ -241,12 +284,33 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
             </p>
           )}
         </div>
-      ) : routines.length > 0 ? (
-        <RoutinesList routines={[...active, ...suggested]} expertName={expert.name} {...actions} />
       ) : (
-        <section className={panel}>
-          <p className="text-sm text-ink-3">Aucune routine pour l’instant. Créez la première.</p>
-        </section>
+        <>
+          {recipes && (
+            <RoutineRecipes
+              offers={recipes.offers}
+              missing={recipes.missing}
+              busyId={busyId}
+              onActivate={(o) => void activate(o)}
+              onCustomize={(o) =>
+                setEditing(
+                  o.routine
+                    ? { routine: o.routine, key: Date.now(), activate: true }
+                    : { routine: null, key: Date.now(), template: { name: o.recipe.name, task: o.recipe.task, schedule: o.schedule } }
+                )
+              }
+            />
+          )}
+          {active.length + suggested.length > 0 ? (
+            <RoutinesList routines={[...active, ...suggested]} expertName={expert.name} {...actions} />
+          ) : (
+            !recipes?.offers.length && (
+              <section className={panel}>
+                <p className="text-sm text-ink-3">Aucune routine pour l’instant. Créez la première.</p>
+              </section>
+            )
+          )}
+        </>
       )}
 
       {choosing && (
@@ -290,9 +354,11 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
           agentId={agentId}
           expert={expert}
           routine={editing.routine}
+          template={editing.template}
           onSaved={(r) => {
             replace(r);
-            toast.success(editing.routine ? "Routine enregistrée." : `Routine créée : ${r.name}.`);
+            if (editing.activate && !r.enabled) toggle(r, true);
+            else toast.success(editing.routine ? "Routine enregistrée." : `Routine créée : ${r.name}.`);
           }}
         />
       )}
