@@ -1,5 +1,7 @@
 "use client";
 
+import { HANDED_LABEL } from "@/lib/session-rows";
+
 import { proposalBody, proposalLabel, proposalLine, proposalTitle } from "@/lib/proposals";
 import { lastAnswer } from "@/components/chat/thread-peek";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -333,7 +335,9 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         }
         // Nothing to report: a line in the bell, no conversation and no pop-up (Leslie, 28/10: « juste une notif »).
         if (ref && !silent && !instanceEvents.heard(ref.agentId, "files.changed")) driveChanged(ref.agentId);
-        if (ref && !silent) presenceRef.current.get(expertKey(ref.agentId, ref.profile))?.addSession({ session_id: sessionId, title: routine, last_active: at, routine });
+        // A task handed over is a conversation of the rail, never a routine's run (it would read as a proposal).
+        const handed = routine.startsWith(HANDED_LABEL);
+        if (ref && !silent) presenceRef.current.get(expertKey(ref.agentId, ref.profile))?.addSession(handed ? { session_id: sessionId, title: routine, last_active: at, routine: null, handed } : { session_id: sessionId, title: routine, last_active: at, routine });
         const now = Date.now();
         const r = routineFinished(stateRef.current, key, visible(), now, silent);
         commit(r.notice ? remember(r.state, r.notice, "", routine, now, silent) : r.state);

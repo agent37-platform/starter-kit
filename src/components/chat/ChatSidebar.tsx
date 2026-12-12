@@ -5,7 +5,7 @@ import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, us
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useConversationStatus } from "@/components/activity/hooks";
-import { Archive, Check, ChevronRight, CornerDownRight, Folder, FolderMinus, FolderPlus, Layers, Link2, Loader2, MoreHorizontal, Palette, Pencil, Pin, PinOff, Plus, RotateCw, Search, Sparkles, Trash2, X } from "lucide-react";
+import { Archive, Check, ChevronRight, ClipboardCheck, CornerDownRight, Folder, FolderMinus, FolderPlus, Layers, Link2, Loader2, MoreHorizontal, Palette, Pencil, Pin, PinOff, Plus, RotateCw, Search, Sparkles, Trash2, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
 import { convKey, expertKey } from "@/lib/activity";
@@ -482,7 +482,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
         >
           {/* A pinned thread carries its pin and a light tint (Leslie, 31/10): it stands out from the dates. */}
           {pinned && <Pin className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-label="Épinglée" />}
-          {s.background ? <Layers className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-label="Tâche de fond" /> : taken ? <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-label="Venue d’Updates" /> : proposal && <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-hidden />}
+          {s.background ? <Layers className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-label="Tâche de fond" /> : s.handed ? <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-label="Tâche confiée" /> : taken ? <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-label="Venue d’Updates" /> : proposal && <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-hidden />}
           <span className="min-w-0 flex-1">
             <span className={cn("block truncate", status === "unread" && "font-semibold text-ink")}>{label}</span>
             {proposal && !taken && !status && <span className="block text-[11.5px] font-semibold text-brand-ink">Proposition</span>}

@@ -162,4 +162,6 @@ export interface ChatSession {
   // A background task's own conversation (the worker side of a kanban task): filed under Routines with the
   // layers icon, never in « Tout » (Leslie, 23/11: « ça crée une nouvelle convo à chaque update »).
   background?: boolean;
+  /** A task another Expert handed over, its latest run: shown in « Tout » with the others (Leslie, 12/12). */
+  handed?: boolean;
 }
