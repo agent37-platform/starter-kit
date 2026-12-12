@@ -5,6 +5,7 @@ import { ChevronDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
 import { MAX_INSTRUCTION, MAX_NAME, SOURCE_LABELS, accountChoice, draftOf, hasKey, isMailSource, toolkitOf, triggerAccounts, triggerPayload, type Trigger, type TriggerDraft, type TriggerSource, type TriggerWithKey } from "@/lib/triggers";
+import { MODE_LABELS, MODE_NOTES, configOf, slugOfValue, typeGroups, typeValue, type ConfigValues, type TriggerType } from "@/lib/trigger-types";
 import type { IntegrationConnection, IntegrationConnectionsResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Picker } from "@/components/ui/picker";
 import { CopyField } from "./TriggerKeyDialog";
+import { TriggerConfigFields } from "./TriggerConfigFields";
 
 const area =
   "w-full resize-y rounded-xl border bg-card px-4 py-3 text-[15px] text-ink placeholder:text-ink-3 focus-visible:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/15";
@@ -32,24 +34,44 @@ export function TriggerDialog({
   onClose: () => void;
   onSaved: (t: TriggerWithKey) => void;
 }) {
-  const [draft, setDraft] = useState<TriggerDraft>(() => draftOf(trigger, sources[0]));
+  const [draft, setDraft] = useState<TriggerDraft>(() => draftOf(trigger, sources.find((s) => s !== "composio")));
   const [advanced, setAdvanced] = useState(() => Boolean(trigger && (trigger.filter.senders.length || trigger.filter.domains.length || trigger.filter.keywords.length)));
   const [busy, setBusy] = useState(false);
   // Comptes connectés du membre (null : en lecture). Illisibles : aucun choix, le back-office prend le défaut.
   const [conns, setConns] = useState<IntegrationConnection[] | null>(trigger ? [] : null);
   const [picked, setPicked] = useState("");
+  // Événements des applications connectées (Slack, Notion, Drive…) ; illisibles : seules les sources fixes.
+  const [types, setTypes] = useState<TriggerType[]>([]);
+  const [values, setValues] = useState<ConfigValues>({});
+  const offersApps = !trigger && sources.includes("composio");
   useEffect(() => {
     if (trigger) return;
     let live = true;
     apiFetch<IntegrationConnectionsResult>(`/api/agents/${agentId}/integrations/connections`)
       .then((r) => live && setConns(r.connections))
       .catch(() => live && setConns([]));
+    if (offersApps)
+      apiFetch<{ types: TriggerType[] }>("/api/triggers/types")
+        .then((r) => live && setTypes(r.types))
+        .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [agentId, trigger]);
-  const listening = !trigger && toolkitOf(draft.source) !== null;
-  const accounts = listening && conns ? triggerAccounts(conns, draft.source) : [];
+  }, [agentId, trigger, offersApps]);
+  const chosen = draft.source === "composio" ? (types.find((t) => t.slug === draft.composioSlug) ?? null) : null;
+  const toolkit = chosen ? chosen.toolkit : toolkitOf(draft.source);
+  const listening = !trigger && toolkit !== null;
+  const accounts = listening && conns ? triggerAccounts(conns, draft.source, toolkit) : [];
+  const appName = (slug: string): string => conns?.find((c) => c.toolkitSlug?.toLowerCase() === slug)?.toolkitName || slug;
+  const pickerGroups = [
+    { options: sources.filter((s) => s !== "composio").map((s) => ({ value: s, label: SOURCE_LABELS[s] })) },
+    ...typeGroups(types).map((g) => ({ label: appName(g.toolkit), options: g.types.map((t) => ({ value: typeValue(t.slug), label: `${t.name} (${MODE_LABELS[t.mode]})` })) })),
+  ];
+  const choose = (v: string) => {
+    const slug = slugOfValue(v);
+    setValues({});
+    set(slug ? { source: "composio", composioSlug: slug } : { source: v as TriggerSource, composioSlug: undefined });
+  };
   const accountId = accounts.some((a) => a.id === picked) ? picked : (accounts[0]?.id ?? "");
   const loadingAccounts = listening && conns === null;
   const set = (patch: Partial<TriggerDraft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -57,11 +79,13 @@ export function TriggerDialog({
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const out = triggerPayload(draft);
-    if ("error" in out) {
-      toast.error(out.error);
+    const out = triggerPayload(draft, chosen?.name ?? null);
+    const cfg = chosen ? configOf(chosen, values) : null;
+    if ("error" in out || (cfg && "error" in cfg)) {
+      toast.error("error" in out ? out.error : (cfg as { error: string }).error);
       return;
     }
+    const app = chosen && cfg ? { composioSlug: chosen.slug, triggerConfig: cfg.config } : {};
     const account = trigger ? {} : accountChoice(accounts, accountId);
     if ("error" in account) {
       toast.error(account.error);
@@ -71,7 +95,7 @@ export function TriggerDialog({
     try {
       const saved = trigger
         ? await apiFetch<TriggerWithKey>(`/api/triggers/${trigger.id}`, { method: "PATCH", body: JSON.stringify(out.body) })
-        : await apiFetch<TriggerWithKey>("/api/triggers", { method: "POST", body: JSON.stringify({ ...out.body, ...account, expert: expert.profileId, source: draft.source }) });
+        : await apiFetch<TriggerWithKey>("/api/triggers", { method: "POST", body: JSON.stringify({ ...out.body, ...account, ...app, expert: expert.profileId, source: draft.source }) });
       onSaved(saved);
       onClose();
     } catch (err) {
@@ -98,19 +122,29 @@ export function TriggerDialog({
             {trigger ? (
               <>
                 <p className="mt-1 text-[15px] text-ink">{SOURCE_LABELS[trigger.source]}</p>
+                {trigger.composioSlug && <p className="mt-0.5 text-[12.5px] text-ink-3">Type : {trigger.composioSlug}</p>}
                 <p className="mt-0.5 text-[12.5px] text-ink-3">Pour changer l’événement, l’expert ou le délai, supprimez ce déclencheur puis recréez-le.</p>
               </>
             ) : (
               <Picker
                 label="Événement"
                 placeholder="Choisissez un événement"
-                value={draft.source}
-                onChange={(v) => set({ source: v as TriggerSource })}
-                groups={[{ options: sources.map((s) => ({ value: s, label: SOURCE_LABELS[s] })) }]}
+                value={draft.source === "composio" && draft.composioSlug ? typeValue(draft.composioSlug) : draft.source}
+                onChange={choose}
+                groups={pickerGroups}
                 className="mt-1.5 w-full sm:h-11 sm:text-[15px]"
               />
             )}
           </div>
+
+          {chosen && (
+            <div className="grid gap-2">
+              {chosen.description && <p className="text-[12.5px] text-ink-3">{chosen.description}</p>}
+              <p className="text-[12.5px] text-ink-2">{MODE_NOTES[chosen.mode]}</p>
+              {chosen.requiresSetup && <p className="text-[12.5px] text-ink-3">Cette application doit d’abord être reliée par l’équipe Yelema pour envoyer ses événements.</p>}
+              <TriggerConfigFields fields={chosen.fields} values={values} onChange={(key, v) => setValues((cur) => ({ ...cur, [key]: v }))} />
+            </div>
+          )}
 
           {listening && conns !== null && accounts.length === 0 && (
             <p className="text-[12.5px] text-ink-3">Aucun compte connecté pour cet événement : connectez-le d’abord dans Intégrations.</p>
