@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { NO_MARKS, setMark, type ChatMarks } from "@/lib/chat-marks";
-import { MARKS_EVENT, changeMarks, readLocalMarks, refreshMarks, syncPrefs } from "@/lib/prefs-sync";
+import { toast } from "sonner";
+import { MARKS_EVENT, changeMarks, lostBeforeReload, readLocalMarks, refreshMarks, syncPrefs } from "@/lib/prefs-sync";
 
 // How often an open page reads the account's pins and projects again, for what another computer changed.
 const REFRESH_MS = 30_000;
@@ -12,6 +13,7 @@ let users = 0;
 let stop: (() => void) | null = null;
 function watchAccount(): () => void {
   if (users++ === 0) {
+    if (lostBeforeReload()) toast("Une épingle ou un projet fait hors connexion n’a pas été enregistré. Refaites-le.");
     const again = () => {
       if (document.visibilityState === "visible") void syncPrefs().then(refreshMarks);
     };

@@ -28,6 +28,9 @@ export function renamesOf(experts: readonly { displayName: string; defaultName?:
 
 // Before the name, a title or a first name: a person, never the Expert.
 const PERSON_BEFORE = /(?:\b(?:M|Mme|Mlle|Mr|Dr|Me|Pr)\.?|\b(?:Monsieur|Madame|Mademoiselle|Docteur))\s+$/u;
+// Before the name, a capitalised word inside a sentence (« Facture Jean Kouassi », « Appeler Konan Kouassi ») : a person's
+// first name. A capitalised word that opens the text or a sentence (« Relance Kouassi ») is a verb, not a name.
+const FIRST_NAME_BEFORE = /[^\s.!?:;«"(\[]\s+\p{Lu}[\p{Ll}'’-]+\s+$/u;
 // After the name, another capitalised name: a person's full name.
 const PERSON_AFTER = /^[  ]+\p{Lu}\p{Ll}/u;
 // « Yao », « Yves » begin with a consonant sound; « Ybrahim » would not.
@@ -42,7 +45,8 @@ export function withNewNames(text: string, renames: readonly Rename[]): string {
   const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:([Dd])(?:e |['’]))?(${names})(?![\\p{L}\\p{N}])`, "gu");
   return text.replace(re, (whole: string, d: string | undefined, name: string, at: number) => {
     const end = at + whole.length;
-    if (PERSON_BEFORE.test(text.slice(Math.max(0, at - 14), at)) || PERSON_AFTER.test(text.slice(end))) return whole;
+    const before = text.slice(Math.max(0, at - 40), at);
+    if (PERSON_BEFORE.test(before) || FIRST_NAME_BEFORE.test(before) || PERSON_AFTER.test(text.slice(end))) return whole;
     const now = byName.get(name) ?? name;
     // « de Djénéba » → « d’Alma », « d’Ibrahim » → « de Victor » : the French elision follows the new name.
     if (!d) return now;

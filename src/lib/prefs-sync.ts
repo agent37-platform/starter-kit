@@ -5,6 +5,7 @@ import type { ChatSettings } from "@/components/chat/types";
 import { apiFetch } from "@/lib/api";
 import { bootstrap } from "@/lib/bootstrap-client";
 import { keepLocalProjects, parseMarks, type ChatMarks } from "@/lib/chat-marks";
+import { marksQueue } from "@/lib/marks-queue";
 import { parseChatSettings } from "@/lib/chat-settings";
 import { DEFAULT_NOTIFY_PREFS, readNotifyPrefs, storeNotifyPrefs, type NotifyPrefs } from "@/lib/notify-prefs";
 
@@ -66,58 +67,46 @@ export function pushPrefs(part: Partial<Prefs>): void {
 
 // Two people on one account, or one person on two computers: the account's pins and projects are read again whenever
 // the page comes back, and each change is made on the account's latest copy, never by sending this browser's older
-// list over what the other one did meanwhile.
-let changing = 0;
-// Bumped by every change: a read that left before it and comes back after is dropped.
-let generation = 0;
-// Changes not on the account yet (its copy could not be read, or the write failed): made again with the next one.
-let pending: ((m: ChatMarks) => ChatMarks)[] = [];
-let chain: Promise<void> = Promise.resolve();
+// list over what the other one did meanwhile. A change that did not get through is sent again by the next read.
+const UNSENT_KEY = "yelema.chat-marks.unsent";
+const marks = marksQueue<ChatMarks>({
+  read: async () => {
+    const server = await apiFetch<Prefs>(URL).catch(() => null);
+    return server?.chatMarks ? parseMarks(JSON.stringify(server.chatMarks)) : null;
+  },
+  write: (next) =>
+    apiFetch(URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatMarks: next }) })
+      .then(() => true)
+      .catch(() => false),
+  local: readLocalMarks,
+  store: storeLocalMarks,
+  merge: keepLocalProjects,
+  waiting: (yes) => {
+    try {
+      if (yes) localStorage.setItem(UNSENT_KEY, "1");
+      else localStorage.removeItem(UNSENT_KEY);
+    } catch {
+      // No storage: nothing to say after a reload.
+    }
+  },
+});
 
-const serverMarks = async (): Promise<ChatMarks | null> => {
-  const server = await apiFetch<Prefs>(URL).catch(() => null);
-  return server?.chatMarks ? parseMarks(JSON.stringify(server.chatMarks)) : null;
-};
+/** The account's marks again, or first what this page could not send. */
+export const refreshMarks = (): Promise<void> => marks.refresh();
 
-/** The account's marks again, unless a change of this page is on its way or was made while reading. */
-export async function refreshMarks(): Promise<void> {
-  if (changing || pending.length) return;
-  const at = generation;
-  const server = await serverMarks();
-  if (!server || changing || pending.length || at !== generation) return;
-  const local = readLocalMarks();
-  const next = keepLocalProjects(server, local);
-  if (JSON.stringify(next) !== JSON.stringify(local)) storeLocalMarks(next);
-}
+/** One change: shown here at once, then made on the account's latest copy and sent. */
+export const changeMarks = (change: (m: ChatMarks) => ChatMarks): ChatMarks => marks.change(change);
 
-/** Every change waiting, made in order on a copy. Each one is idempotent (same id, same key). */
-export function replayChanges(base: ChatMarks, changes: readonly ((m: ChatMarks) => ChatMarks)[]): ChatMarks {
-  return changes.reduce((m, change) => change(m), base);
-}
-
-/** One change: shown here at once, then made on the account's latest copy and sent; the page shows that result. */
-export function changeMarks(change: (m: ChatMarks) => ChatMarks): ChatMarks {
-  const shown = change(readLocalMarks());
-  storeLocalMarks(shown);
-  changing++;
-  generation++;
-  pending.push(change);
-  chain = chain
-    .then(async () => {
-      const server = await serverMarks();
-      // The account's copy could not be read: nothing is sent over it, the change waits for the next one.
-      if (!server || !pending.length) return;
-      const waiting = pending;
-      const next = replayChanges(keepLocalProjects(server, readLocalMarks()), waiting);
-      storeLocalMarks(next);
-      const ok = await apiFetch(URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatMarks: next }) })
-        .then(() => true)
-        .catch(() => false);
-      if (ok) pending = pending.filter((c) => !waiting.includes(c));
-    })
-    .catch(() => undefined)
-    .finally(() => {
-      changing--;
-    });
-  return shown;
+/** Once per page: true if the page before it was left with a pin or a project that never reached the account. */
+let lostChecked = false;
+export function lostBeforeReload(): boolean {
+  if (lostChecked) return false;
+  lostChecked = true;
+  try {
+    const lost = localStorage.getItem(UNSENT_KEY) === "1";
+    localStorage.removeItem(UNSENT_KEY);
+    return lost;
+  } catch {
+    return false;
+  }
 }
