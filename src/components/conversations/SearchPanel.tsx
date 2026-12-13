@@ -36,7 +36,7 @@ export function SearchPanel() {
 
   const needle = fold(q.trim());
   const foundConvs = useMemo(
-    () => (convs ?? []).filter((c) => !needle || fold(c.session.routine ?? c.session.title ?? "").includes(needle)).slice(0, needle ? SHOWN * 3 : SHOWN),
+    () => (convs ?? []).filter((c) => !needle || fold(renamed(c.session.routine ?? c.session.title ?? "")).includes(needle)).slice(0, needle ? SHOWN * 3 : SHOWN),
     [convs, needle]
   );
   // Typed something: the conversations by where they live, the chat d'entreprise first then each
@@ -55,7 +55,7 @@ export function SearchPanel() {
   }, [foundConvs, needle]);
   const foundFiles = useMemo(() => (files ?? []).filter((f) => !needle || fold(fileLabel(f)).includes(needle)).slice(0, SHOWN), [files, needle]);
   const foundFolders = useMemo(
-    () => (needle ? (folders ?? []).filter((d) => d.folder && fold(d.name).includes(needle)).slice(0, SHOWN) : []),
+    () => (needle ? (folders ?? []).filter((d) => d.folder && fold(renamed(d.name)).includes(needle)).slice(0, SHOWN) : []),
     [folders, needle]
   );
   const loading = convs === null || files === null;
@@ -127,7 +127,7 @@ export function SearchPanel() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-ink">
-                        <Highlight text={d.name} needle={needle} />
+                        <Highlight text={renamed(d.name)} needle={needle} />
                       </span>
                       <span className="block truncate text-xs text-ink-3">
                         {d.expert?.displayName ?? "Chat d’entreprise"} · {d.files === 1 ? "1 fichier" : `${d.files} fichiers`}
