@@ -104,8 +104,7 @@ function SortableRow({ id, disabled, children }: { id: string; disabled: boolean
     </div>
   );
 }
-// Any conversation, pinned or not, is dragged onto a project to file it there (Leslie, 11/12 : « on ne peut
-// toujours pas faire glisser une convo épinglée ou pas manuellement vers un projet »). Same gestures as above.
+// Any conversation, pinned or not, is dragged onto a project to file it there. Same gestures as above.
 function DraggableRow({ id, disabled, children }: { id: string; disabled: boolean; children: ReactNode }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useDraggable({ id, disabled });
   const fromRow = Object.fromEntries(
@@ -141,9 +140,12 @@ function ProjectDrop({ id, children }: { id: string; children: ReactNode }) {
 }
 
 // A project under the pointer wins; otherwise the nearest pinned row (to reorder the pinned ones).
+// A project takes a row only when the pointer is on it; otherwise the closest pinned row, never a project
+// (a click that moves a few pixels or an abandoned drag would file the conversation).
 const railCollision: CollisionDetection = (args) => {
   const onProject = pointerWithin(args).filter((c) => String(c.id).startsWith(PROJECT_DROP));
-  return onProject.length ? onProject : closestCenter(args);
+  if (onProject.length) return onProject;
+  return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => !String(c.id).startsWith(PROJECT_DROP)) });
 };
 
 const FILTERS: { id: Filter; label: string }[] = [
@@ -254,6 +256,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     const target = String(over.id);
     if (target.startsWith(PROJECT_DROP)) {
       const id = target.slice(PROJECT_DROP.length);
+      if (marks.inProject?.[String(active.id)] === id) return;
       update((m) => placeIn(m, String(active.id), id));
       const name = projects.find((p) => p.id === id)?.name;
       if (name) toast.success(`Rangée dans ${name}`);
