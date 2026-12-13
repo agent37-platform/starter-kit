@@ -20,8 +20,11 @@ describe("expert renames", () => {
     assert.equal(withNewNames("Kouassiland", r), "Kouassiland");
     assert.equal(withNewNames("Plan de Fatima", r), "Plan de Fatima");
   });
-  it("renames a routine's consigne too (Leslie, 12/12)", () => {
+  it("renames a routine's consigne too", () => {
     assert.equal(withNewNames("Prépare le point du matin pour Kouassi : relances et devis.", r), "Prépare le point du matin pour Victor : relances et devis.");
+  });
+  it("never renames the person a consigne is about", () => {
+    assert.equal(withNewNames("Chaque lundi, envoie le devis à M. Kouassi", r), "Chaque lundi, envoie le devis à M. Kouassi");
   });
 });
 

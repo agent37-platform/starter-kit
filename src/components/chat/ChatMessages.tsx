@@ -133,7 +133,7 @@ function ThinkingBlock({ content, live }: { content: string; live: boolean }) {
 // A proposal (a routine's run) opens with its instructions, sent by the scheduler, not by the member: the routine's
 // name and what it asks in plain words, never its commands nor its files (Leslie, 28/10).
 function RoutineBrief({ content }: { content: string; name?: string | null }) {
-  // The consigne was written under the Expert's old name (« pour Kouassi ») : it shows under the new one (Leslie, 12/12).
+  // The consigne was written under the Expert's old name (« pour Kouassi ») : it shows under the new one.
   const text = renamed(routinePlainText(content));
   return (
     <div className="rounded-xl border border-line bg-surface px-3.5 py-2.5">
