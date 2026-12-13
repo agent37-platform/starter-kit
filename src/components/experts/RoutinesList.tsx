@@ -8,6 +8,7 @@ import { deliveryLabel, isUpkeep, nextRunChip, runDayLabel, scheduleLabel, type 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Check, RowMenu, Switch, type RoutineActions } from "./RoutinesTable";
+import { RoutineSheet } from "./RoutineSheet";
 
 // The expert's routines as white cards, as in the mockup: its work (the switch says its state), the
 // ones it proposes (« Voir la consigne » and « Activer »), then « Entretien » folded at the bottom: the
@@ -56,7 +57,10 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
   };
 
   const consigne = (r: Routine) =>
-    open.has(r.id) && (
+    open.has(r.id) &&
+    (act.sheet && !r.suggested ? (
+      <RoutineSheet routine={r} agentId={act.sheet.agentId} expertKey={act.sheet.expertKey} grant={act.grants?.[r.id]} onSends={act.onSends} onChanged={act.sheet.onChanged} />
+    ) : (
       <div className="mx-4 mb-3.5 ml-[4.25rem] rounded-xl bg-soft px-4 py-3 text-[13.5px] leading-relaxed text-ink">
         <p className="whitespace-pre-line">{r.task || r.summary}</p>
         {r.skills.length > 0 && (
@@ -75,7 +79,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
           </p>
         )}
       </div>
-    );
+    ));
 
   const voir = (r: Routine) => (
     <button
@@ -85,7 +89,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
       className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-3 hover:text-ink"
     >
       <ChevronDown className={cn("size-3.5 transition-transform", open.has(r.id) && "rotate-180")} />
-      {open.has(r.id) ? "Masquer la consigne" : "Voir la consigne"}
+      {open.has(r.id) ? (act.sheet && !r.suggested ? "Masquer la fiche" : "Masquer la consigne") : act.sheet && !r.suggested ? "Voir la fiche" : "Voir la consigne"}
     </button>
   );
 

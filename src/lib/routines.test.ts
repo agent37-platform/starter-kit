@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deliveryLabel, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf } from "./routines.ts";
+import { deliveryChoices, deliveryLabel, deliveryOf, keptDelivery, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf } from "./routines.ts";
 
 const sp = (s: string) => s.replace(/\u00a0/g, " ");
 
@@ -165,4 +165,16 @@ test("toutes les N minutes en mots, jamais l’expression brute", () => {
   assert.equal(scheduleLabel("1d"), "Tous les jours");
   assert.equal(scheduleLabel("every 0m"), "Horaire : every 0m");
   assert.match(scheduleLabel("*/15 8-18 * * 1-5"), /^Toutes les 15 minutes de 8\sh à 18\sh, du lundi au vendredi$/);
+});
+
+test("a routine keeps the channels the member ticked, and the app always", () => {
+  const all = "telegram:1:2,slack:C9";
+  assert.deepEqual(deliveryChoices("telegram:1:2", all).map((c) => [c.label, c.on]), [["Telegram", true], ["Slack", false]]);
+  assert.equal(keptDelivery("telegram:1:2", all), "telegram:1:2");
+  assert.equal(keptDelivery("local", all), "local");
+  assert.equal(keptDelivery("telegram:9:9", all), all); // a channel gone: every channel of today
+  assert.equal(keptDelivery("origin", all), all);
+  assert.equal(keptDelivery(null, all), all);
+  assert.equal(deliveryOf(all, ["slack:C9"]), "slack:C9");
+  assert.equal(deliveryOf(all, []), "local");
 });

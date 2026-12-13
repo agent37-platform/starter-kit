@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { parse } from "yaml";
 import { agent37, instanceFetch, instancePortFetch } from "@/lib/agent37";
 import { ApiError } from "@/lib/http";
-import { composePrompt, splitPrompt, summarize, type Routine } from "@/lib/routines";
+import { composePrompt, deliveryOf, keptDelivery, splitPrompt, summarize, type Routine } from "@/lib/routines";
 import { runPool } from "@/lib/bulk";
 import { parseGoals, type Goal } from "@/lib/objectifs";
 import type { NightTask } from "@/lib/nuit";
@@ -191,15 +191,25 @@ export const hermesCron = {
     const was = splitPrompt(current.prompt ?? "");
     const { prompt, ...rest } = fields;
     const changes = prompt === composePrompt(was.task, was.skills, was.attachment) ? rest : fields;
-    const { job } = await hermes<{ job: HermesJob }>(agentId, "PATCH", jobPath(profile, id), { ...changes, deliver });
+    const { job } = await hermes<{ job: HermesJob }>(agentId, "PATCH", jobPath(profile, id), { ...changes, deliver: keptDelivery(current.deliver, deliver) });
     return toRoutine(job, expertName);
   },
+
+  // The channels a routine delivers to, ticked by the member (Leslie, 13/12); the app always.
+  setDelivery: async (agentId: string, profile: string, expertName: string, id: string, ticked: string[]) => {
+    const deliver = deliveryOf(await deliveryFor(agentId, profile), ticked);
+    const { job } = await hermes<{ job: HermesJob }>(agentId, "PATCH", jobPath(profile, id), { deliver });
+    return toRoutine(job, expertName);
+  },
+
+  // The channels the Expert can deliver to today, for the routine's sheet.
+  deliveryTargets: (agentId: string, profile: string) => deliveryFor(agentId, profile),
 
   // Turning a routine on also points it at the expert's chats as they are today.
   setEnabled: async (agentId: string, profile: string, expertName: string, id: string, enabled: boolean) => {
     if (enabled) {
-      const deliver = await deliveryFor(agentId, profile);
-      await hermes<{ job: HermesJob }>(agentId, "PATCH", jobPath(profile, id), { deliver });
+      const [deliver, { job: current }] = await Promise.all([deliveryFor(agentId, profile), hermes<{ job: HermesJob }>(agentId, "GET", jobPath(profile, id))]);
+      await hermes<{ job: HermesJob }>(agentId, "PATCH", jobPath(profile, id), { deliver: keptDelivery(current.deliver, deliver) });
     }
     const { job } = await hermes<{ job: HermesJob }>(agentId, "POST", jobPath(profile, id, enabled ? "/resume" : "/pause"));
     return toRoutine(job, expertName);

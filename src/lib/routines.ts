@@ -410,6 +410,28 @@ export function deliveryLabel(deliver: string | null | undefined): { text: strin
   return { text: `Reçue dans ${list}`, ok: true };
 }
 
+/** Where a routine may deliver, each target with its name (« telegram:123:45 » → Telegram), and whether it is on. The
+ *  app is always on: every run shows there. */
+export function deliveryChoices(current: string | null | undefined, available: string): { target: string; label: string; on: boolean }[] {
+  const targets = (s: string | null | undefined) => (s ?? "").split(",").map((t) => t.trim()).filter((t) => t && t !== "origin" && t !== "local");
+  const on = new Set(targets(current));
+  return targets(available).map((t) => ({ target: t, label: PLATFORMS[t.split(":")[0].toLowerCase()] ?? t, on: on.has(t) }));
+}
+
+/** The deliver to keep when a routine is saved or switched on: the member's choice while every target of it still
+ *  exists (a channel unticked stays off), else every channel of the Expert as they are today. */
+export function keptDelivery(current: string | null | undefined, available: string): string {
+  const have = new Set(available.split(",").map((t) => t.trim()).concat("local"));
+  const mine = (current ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+  return mine.length && !mine.includes("origin") && mine.every((t) => have.has(t)) ? mine.join(",") : available;
+}
+
+/** The deliver for the channels ticked, among those that exist; none ticked: the app only. */
+export function deliveryOf(available: string, ticked: readonly string[]): string {
+  const keep = available.split(",").map((t) => t.trim()).filter((t) => t && t !== "local" && ticked.includes(t));
+  return keep.length ? keep.join(",") : "local";
+}
+
 // Today, or a day ahead, as "YYYY-MM-DD" (the form's date field).
 export function todayIso(offsetDays = 0): string {
   const d = new Date(Date.now() + offsetDays * 86_400_000);
