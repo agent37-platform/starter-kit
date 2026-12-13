@@ -63,6 +63,11 @@ export const FAMILIES: readonly { label: string; actions: readonly ActionKind[] 
 export const ACTIONS: readonly ActionKind[] = FAMILIES.flatMap((f) => f.actions);
 const ACTION_IDS = new Set(ACTIONS.map((a) => a.id));
 
+/** Leslie, option B (13/12): paying, deleting or changing an access always waits for someone, never « Autonome ». */
+export const NEVER_ALONE: ReadonlySet<string> = new Set(FAMILIES[3].actions.map((a) => a.id));
+/** The choices a cell offers. */
+export const choicesFor = (action: string): readonly Autonomy[] => (NEVER_ALONE.has(action) ? AUTONOMIES.filter((v) => v !== "auto") : AUTONOMIES);
+
 /** What Yelema applies before anyone changes anything: reading and preparing alone, the rest asks, the sensitive never. */
 export function defaultAutonomy(action: string): Autonomy {
   const family = FAMILIES.findIndex((f) => f.actions.some((a) => a.id === action));
@@ -101,7 +106,8 @@ export function parseSecurity(raw: unknown): SecuritySettings {
   for (const [expert, row] of Object.entries(a)) {
     if (!KEY.test(expert) || !row || typeof row !== "object") continue;
     const cells: Record<string, Autonomy> = {};
-    for (const [action, v] of Object.entries(row as Record<string, unknown>)) if (ACTION_IDS.has(action) && isAutonomy(v)) cells[action] = v;
+    for (const [action, v] of Object.entries(row as Record<string, unknown>))
+      if (ACTION_IDS.has(action) && isAutonomy(v) && !(v === "auto" && NEVER_ALONE.has(action))) cells[action] = v;
     autonomy[expert] = cells;
   }
   const senders: Sender[] = [];
@@ -124,10 +130,12 @@ export const autonomyOf = (s: SecuritySettings, expert: string, action: string):
 
 /** Every cell of every Expert set to one value (« Pour tous »). */
 export function setAll(s: SecuritySettings, experts: readonly string[], value: Autonomy): SecuritySettings {
-  return { ...s, autonomy: Object.fromEntries(experts.map((e) => [e, Object.fromEntries(ACTIONS.map((a) => [a.id, value]))])) };
+  const cell = (id: string): Autonomy => (value === "auto" && NEVER_ALONE.has(id) ? "accord" : value);
+  return { ...s, autonomy: Object.fromEntries(experts.map((e) => [e, Object.fromEntries(ACTIONS.map((a) => [a.id, cell(a.id)]))])) };
 }
 
 export function setCell(s: SecuritySettings, expert: string, action: string, value: Autonomy): SecuritySettings {
+  if (value === "auto" && NEVER_ALONE.has(action)) return s;
   return { ...s, autonomy: { ...s.autonomy, [expert]: { ...s.autonomy[expert], [action]: value } } };
 }
 

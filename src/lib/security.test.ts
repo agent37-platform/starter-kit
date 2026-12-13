@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ACTIONS, autonomyOf, defaultAutonomy, parseSecurity, setAll, setCell, setSenderExpert } from "./security.ts";
+import { ACTIONS, NEVER_ALONE, autonomyOf, choicesFor, defaultAutonomy, parseSecurity, setAll, setCell, setSenderExpert } from "./security.ts";
 
 test("23 actions, reading alone, sending asks, the sensitive never by default", () => {
   assert.equal(ACTIONS.length, 23);
@@ -38,4 +38,17 @@ test("a cell, everyone at once, and an address shared by several Experts", () =>
   assert.deepEqual(s.senders[0].experts, ["awa", "kouassi"]);
   s = setSenderExpert(s, "a@b.ci", "awa", false);
   assert.deepEqual(s.senders[0].experts, ["kouassi"]);
+});
+
+test("paying, deleting or changing an access is never « Autonome »", () => {
+  assert.equal(NEVER_ALONE.size, 4);
+  assert.deepEqual(choicesFor("pay"), ["accord", "jamais"]);
+  assert.equal(choicesFor("mail_send").length, 3);
+  let s = parseSecurity({ autonomy: { awa: { pay: "auto", file_delete: "auto" } } });
+  assert.equal(autonomyOf(s, "awa", "pay"), "jamais");
+  s = setCell(s, "awa", "pay", "auto");
+  assert.equal(autonomyOf(s, "awa", "pay"), "jamais");
+  s = setAll(s, ["awa"], "auto");
+  assert.equal(autonomyOf(s, "awa", "pay"), "accord");
+  assert.equal(autonomyOf(s, "awa", "mail_send"), "auto");
 });

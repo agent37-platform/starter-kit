@@ -36,11 +36,18 @@ Paramètres › Sécurité, caché dans l'app tant que `SECURITY_PAGE` (`src/lib
   depuis cette boîte.
 - `dailyCap` : envois par Expert et par jour, tous canaux, de 1 à 500.
 
-Le `PUT` reçoit l'objet entier et rend ce qui est gardé. Le back-office écrit sur chaque instance ce que son moteur lit
-(`~/.yelema/securite.json` proposé), et le moteur :
-- `jamais` : refuse l'outil, sans carte ;
-- `accord` : carte d'accord (comme aujourd'hui) ;
-- `auto` : pas de carte. Une routine autorisée envoie seule même si la case dit `accord` (accord signé de l'app).
-- n'envoie que depuis une boîte `enabled` dont `experts` contient cet Expert.
+Le `PUT` reçoit l'objet entier et rend ce qui est gardé. `auto` est refusé pour la famille Sensible (`file_delete`,
+`mail_delete`, `pay`, `access_change` : jamais seul, option B de Leslie).
+
+Le back-office écrit sur chaque instance `~/.yelema/securite.json`, **signé** comme `destinataires-surs.json`
+(enveloppe Ed25519, `kind: "securite"`, `instance`, `env`, `emis`, `exp` à 31 jours au plus, `serie` croissante,
+`autonomy` comme ci-dessus), et le renouvelle avant `exp`. Un fichier non signé, réécrit, expiré ou d'une autre
+instance ne compte pas : le moteur fait comme sans réglage. Le moteur (yelema-hermes L39, `securite.py`) :
+- `jamais` : refuse l'outil, partout (chat, canaux, routines, appels), et l'Expert le dit à la personne ;
+- `accord` : une carte là où il n'y en avait pas ; pendant un appel, un oui dit à voix haute ; sur un canal sans
+  bouton (Telegram, WhatsApp…), un oui écrit. Une routine autorisée vaut l'accord ;
+- `auto` : ôte la carte d'un envoi vers le membre ou les domaines de son entreprise seulement (destinataires sûrs
+  signés) ; vers l'extérieur, la carte reste.
+- Les adresses d'envoi (`senders`) et `dailyCap` ne sont pas encore lus par le moteur.
 
 Tant que ces deux points ne sont pas là, la page reste cachée : une case qui ne change rien serait pire que pas de case.

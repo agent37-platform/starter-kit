@@ -35,7 +35,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
-import { AUTONOMIES, AUTONOMY_LABELS, FAMILIES, autonomyOf, setAll, setCell, setSenderExpert, type Autonomy, type SecuritySettings } from "@/lib/security";
+import { AUTONOMIES, AUTONOMY_LABELS, FAMILIES, autonomyOf, choicesFor, setAll, setCell, setSenderExpert, type Autonomy, type SecuritySettings } from "@/lib/security";
 import { cn } from "@/lib/utils";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
@@ -178,7 +178,7 @@ export function SecurityView() {
               Tout {AUTONOMY_LABELS[v].toLowerCase()}
             </button>
           ))}
-          <span>Une routine que vous avez autorisée envoie seule, même si la case dit Accord.</span>
+          <span>Autonome : envoie seul vers votre entreprise, demande pour le reste. Payer, supprimer, changer un accès : jamais seul.</span>
         </div>
       </section>
 
@@ -260,7 +260,7 @@ function GroupRows({ cycle, experts, s, onCell }: { cycle: string; experts: Expe
           {FAMILIES.flatMap((f, fi) =>
             f.actions.map((a, ai) => (
               <td key={a.id} className={cn("border-b border-line px-1 py-2 text-center", ai === 0 && fi > 0 && "border-l")}>
-                <Cell value={autonomyOf(s, keyOf(e), a.id)} label={`${e.displayName}, ${a.label}`} onChange={(v) => onCell(keyOf(e), a.id, v)} />
+                <Cell value={autonomyOf(s, keyOf(e), a.id)} choices={choicesFor(a.id)} label={`${e.displayName}, ${a.label}`} onChange={(v) => onCell(keyOf(e), a.id, v)} />
               </td>
             ))
           )}
@@ -270,7 +270,7 @@ function GroupRows({ cycle, experts, s, onCell }: { cycle: string; experts: Expe
   );
 }
 
-function Cell({ value, label, onChange }: { value: Autonomy; label: string; onChange: (v: Autonomy) => void }) {
+function Cell({ value, choices, label, onChange }: { value: Autonomy; choices: readonly Autonomy[]; label: string; onChange: (v: Autonomy) => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -286,19 +286,24 @@ function Cell({ value, label, onChange }: { value: Autonomy; label: string; onCh
       </button>
       {open && (
         <div className="absolute left-1/2 top-full z-20 mt-1 w-32 -translate-x-1/2 rounded-xl border bg-card p-1 shadow-lg">
-          {AUTONOMIES.map((v) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                if (v !== value) onChange(v);
-              }}
-              className={cn("block w-full rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-soft", v === value && "font-semibold")}
-            >
-              {AUTONOMY_LABELS[v]}
-            </button>
-          ))}
+          {AUTONOMIES.map((v) => {
+            const off = !choices.includes(v);
+            return (
+              <button
+                key={v}
+                type="button"
+                disabled={off}
+                title={off ? "Toujours avec votre accord" : undefined}
+                onClick={() => {
+                  setOpen(false);
+                  if (v !== value) onChange(v);
+                }}
+                className={cn("block w-full rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-soft disabled:cursor-not-allowed disabled:text-ink-3 disabled:hover:bg-transparent", v === value && "font-semibold")}
+              >
+                {AUTONOMY_LABELS[v]}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
