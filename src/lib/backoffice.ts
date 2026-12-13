@@ -510,6 +510,10 @@ export const backoffice = {
   // team; nothing is installed or charged. Asking twice is the same as asking once.
   // An admin asks Yelema to open the company chat (salons), with who would use it (Leslie, 13/12). The back office
   // records it and tells Yelema's team; nothing opens here. Contract: docs/plans/securite-et-chat-entreprise.md.
+  // Sécurité: each Expert's autonomy per kind of action, the mailboxes the Experts send from (back office keeps,
+  // engine applies). Admins only, checked there again.
+  security: (token: string) => call<unknown>("/app/security", { token }),
+  saveSecurity: (token: string, body: unknown) => call<unknown>("/app/security", { method: "PUT", token, body }),
   requestCompanyChat: (token: string, body: CompanyChatRequest) => call<{ ok: true }>("/app/company-chat/request", { method: "POST", token, body }),
   requestExpert: (token: string, key: string) => {
     if (!EXPERT_KEY.test(key)) throw new BackofficeError(404, "not_found", "Expert introuvable.");
