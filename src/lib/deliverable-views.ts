@@ -1,5 +1,4 @@
-// Livrables seen two ways (SACRI, Leslie 11/12: « la vue de base est trop messy », « comme Google Drive, par
-// projet », « aussi par Expert »): projects whatever Expert worked in them, the regular follow-ups apart, and
+// Livrables seen two ways, by project and by Expert: projects whatever Expert worked in them, the regular follow-ups apart, and
 // what the member imported apart from what the Experts made. Pure: `node --test` runs it as it is.
 import { isArchived, splitVersions } from "./drive-versions.ts";
 
@@ -98,7 +97,7 @@ export function emptiesProject(shown: readonly { agentId: string; path: string }
 }
 
 /** The « Supprimer ce projet ? » sentence: the number of files that really go (versions too) and whose folders they are
- * in, since a project groups the folders of the same name of several Experts (review of Sélim, 12/12). */
+ * in, since a project groups the folders of the same name of several Experts. */
 export function projectDeleteText(name: string, files: number, experts: readonly string[]): string {
   const what = files === 1 ? "1 fichier" : `${files} fichiers`;
   const who = experts.length > 1 ? ` chez ${experts.slice(0, -1).join(", ")} et ${experts[experts.length - 1]}` : experts.length === 1 ? ` chez ${experts[0]}` : "";

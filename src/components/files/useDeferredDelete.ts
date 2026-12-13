@@ -5,11 +5,10 @@ import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
 import { driveChanged } from "@/lib/drive-store";
 
-/** How long « Annuler » stays offered before the files really go (SACRI, 11/12). */
+/** How long « Annuler » stays offered before the files really go. */
 export const UNDO_MS = 10_000;
 
-/** One file to delete. Never a folder: the instance deletes a folder with everything in it, shown or not (review of
- * Sélim, 12/12), so an emptied project only leaves the page (`files > 0`). */
+/** One file to delete. Never a folder: the instance deletes a folder with everything in it, shown or not, so an emptied project only leaves the page (`files > 0`). */
 export interface DeleteItem {
   agentId: string;
   path: string;
@@ -39,14 +38,26 @@ export function useDeferredDelete() {
       const p = pending.current.get(id);
       if (!p) return;
       pending.current.delete(id);
-      try {
-        for (const i of p.items) await apiFetch(url(i.agentId, i.path), { method: "DELETE" });
-      } catch (e) {
-        unhide(keysOf(p.items));
-        toast.error((e as Error).message || "La suppression a échoué.");
-      } finally {
-        for (const a of new Set(p.items.map((i) => i.agentId))) driveChanged(a);
+      const failed: DeleteItem[] = [];
+      let reason = "";
+      for (const i of p.items) {
+        try {
+          await apiFetch(url(i.agentId, i.path), { method: "DELETE" });
+        } catch (e) {
+          failed.push(i);
+          reason ||= (e as Error).message;
+        }
       }
+      if (failed.length) {
+        unhide(keysOf(failed));
+        const n = failed.length;
+        const part = n < p.items.length ? `${n} fichier${n > 1 ? "s" : ""} sur ${p.items.length} n’${n > 1 ? "ont" : "a"} pas pu être supprimé${n > 1 ? "s" : ""}.` : "";
+        toast.error(part || reason || "La suppression a échoué.");
+      }
+      for (const a of new Set(p.items.map((i) => i.agentId))) driveChanged(a);
+      // Once the drive is read again, a file recreated under the same name shows.
+      const gone = p.items.filter((i) => !failed.includes(i));
+      if (gone.length) setTimeout(() => unhide(keysOf(gone)), 5_000);
     },
     [unhide]
   );
@@ -83,16 +94,22 @@ export function useDeferredDelete() {
     const flush = () => {
       for (const [id, p] of pending.current) {
         clearTimeout(p.timer);
+        toast.dismiss(id);
         for (const i of p.items)
           void fetch(url(i.agentId, i.path), { method: "DELETE", keepalive: true, credentials: "same-origin" });
         pending.current.delete(id);
       }
     };
+    // A phone may close a tab without « pagehide »: going to the background sends them too.
+    const hide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
     window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", hide);
     return () => {
       window.removeEventListener("pagehide", flush);
-      // Leaving Livrables inside the app: the deletions still happen.
-      // Its « Annuler » could no longer do anything: the toast goes with the page (review of Sélim, 12/12).
+      document.removeEventListener("visibilitychange", hide);
+      // Leaving Livrables inside the app: the deletions still happen, and « Annuler » leaves with the page.
       for (const id of [...pending.current.keys()]) {
         clearTimeout(pending.current.get(id)!.timer);
         toast.dismiss(id);

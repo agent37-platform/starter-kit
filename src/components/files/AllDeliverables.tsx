@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 
 type TreeEntry = DriveTree["entries"][number];
 
-/** A project: the folders of one name, whichever Experts worked in them (SACRI, 11/12: « comme Google Drive, par projet »). */
+/** A project: the folders of one name, whichever Experts worked in them. */
 interface Project {
   key: string;
   name: string;
@@ -50,8 +50,7 @@ interface Row extends ProjectFile<TreeEntry> {
 
 const expertKey = (e: Expert | null) => (e ? `${e.agentId}:${e.profileId}` : "entreprise");
 
-// Every deliverable of the company, seen by project or by Expert (SACRI, Leslie 11/12: « la vue de base est trop
-// messy », option C). Projects first, the regular follow-ups apart, then loose files by month; what the member
+// Every deliverable of the company, seen by project or by Expert. Projects first, the regular follow-ups apart, then loose files by month; what the member
 // imported sits behind its own switch. A project opens here, its files from every Expert in one list.
 export function AllDeliverables({ initial = null }: { initial?: ServerReading<Record<string, DriveTree>> }) {
   const router = useRouter();
@@ -68,7 +67,7 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
   const [preview, setPreview] = useState<{ agentId: string; entry: FileEntry } | null>(null);
   const [asked, setAsked] = useState<Row | null>(null);
   const { hidden, removeAll } = useDeferredDelete();
-  // Several at once (Leslie, 12/12 : « permettre aussi la suppression multiple »): a selection mode, cards and rows
+  // Several at once: a selection mode, cards and rows
   // tick instead of opening; one confirmation, one « Annuler ».
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Map<string, { label: string; items: DeleteItem[] }>>(new Map());
@@ -112,7 +111,7 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
   }, [trees, experts, hidden]);
 
   const matches = (name: string) => matchesDriveQuery(name, query);
-  // An emptied project leaves the page with its last file (Leslie, 12/12 : « que le carré ne reste pas vide »).
+  // An emptied project leaves the page with its last file.
   const shownProjects = byName(projects.filter((p) => p.files > 0 && !p.followUp && matches(p.name)), (p) => p.name, (p) => p.modified);
   const shownFollowUps = byName(projects.filter((p) => p.files > 0 && p.followUp && matches(p.name)), (p) => p.name, (p) => p.modified);
   const shownLoose = byName(loose.filter((d) => matches(d.name)), (d) => d.name, (d) => d.modified);
@@ -130,7 +129,7 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
   }, [open, trees, hidden, sort]);
 
   // What deleting a project takes: the files the page shows in its folders (versions too), never the folders, which
-  // the instance would empty of what the page does not show (review of Sélim, 12/12).
+  // the instance would empty of what the page does not show.
   function projectItems(p: Project): DeleteItem[] {
     return p.rows.flatMap((r) =>
       trees?.[r.agentId] ? projectFiles(trees[r.agentId].entries, r.path).flatMap((f) => [f.file.path, ...f.older.map((o) => o.path)].map((path) => ({ agentId: r.agentId, path }))) : []
