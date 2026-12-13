@@ -1,7 +1,7 @@
 "use client";
 
 import { HANDED_LABEL } from "@/lib/session-rows";
-
+import { firstTime } from "@/lib/announced-once";
 import { proposalBody, proposalLabel, proposalLine, proposalTitle } from "@/lib/proposals";
 import { lastAnswer } from "@/components/chat/thread-peek";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -326,6 +326,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       held: (agentId, profile, items) => setPending((l) => replaceHeld(l, agentId, profile, items)),
       routineDone: (key, routine, sessionId, at, loud, silent = false) => {
         const ref = parseConvKey(key);
+        // A task handed over goes on being read while it works and when the member answers: announced once.
+        if (routine.startsWith(HANDED_LABEL) && !firstTime(typeof localStorage === "undefined" ? null : localStorage, "yelema.handed-announced", `${key}:${sessionId}`)) return;
         if (ref) {
           void parkedAfterRun(ref.agentId, ref.profile, announcedRef.current).then((r) => {
             if (!r) return;

@@ -17,7 +17,7 @@ export type Outcomes = ReadonlyMap<string, RunOutcome>;
 const activeAt = (s: SessionSummary) => s.last_active ?? s.started_at ?? 0;
 
 export const BACKGROUND_LABEL = "Tâche de fond";
-/** A task another Expert (Djénéba, most often) handed over: a conversation of its own (Leslie, 12/12). */
+/** A task another Expert (Djénéba, most often) handed over: a conversation of its own. */
 export const HANDED_LABEL = "Tâche confiée";
 
 /** Whether a conversation is the one Hermes opens to run a background task (« work kanban task t_… », or one that
@@ -38,9 +38,8 @@ function backgroundName(s: SessionSummary): string {
 const taskOf = (s: SessionSummary) => kanbanWork(s.preview ?? "") ?? kanbanWork(s.title ?? "") ?? kanbanTaskOpening(s.preview ?? "")?.taskId ?? null;
 
 /** The rail: a routine run is a conversation only once it is known to have delivered. A task handed over by another
- * Expert is a conversation of its own, its latest run only, named « Tâche confiée : … » (Leslie, 12/12 : « quand
- * Djénéba confie une tâche à un autre expert, ce dernier ne reçoit pas la notif, ne crée pas une convo »); its earlier
- * runs sit with the routines, as before (23/11 : « ça crée une nouvelle convo à chaque update »). */
+ * Expert is a conversation of its own, its latest run only, named « Tâche confiée : … »; its earlier runs sit
+ * with the routines, as before (a new conversation at each update was noise). */
 export function railOf(data: readonly SessionSummary[], outcomes: Outcomes): ChatSession[] {
   const latest = new Map<string, SessionSummary>();
   for (const s of data) {
@@ -68,7 +67,7 @@ export function railOf(data: readonly SessionSummary[], outcomes: Outcomes): Cha
 
 /** The latest routine runs, newest first; a run whose outcome is not read yet is `pending`. */
 export function runsOf(data: readonly SessionSummary[], outcomes: Outcomes, max = RUNS_PER_PROFILE): RoutineSession[] {
-  // A task handed over rings like a routine's run: a dot on the Expert, a pop-up, a notification (Leslie, 12/12).
+  // A task handed over rings like a routine's run: a dot on the Expert, a pop-up, a notification.
   const handed = new Map(railOf(data, outcomes).filter((r) => r.handed).map((r) => [r.session_id, r.title ?? HANDED_LABEL]));
   return data
     .filter((s) => !isMemoryRun(s) && !isSystemSession(s))
