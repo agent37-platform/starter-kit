@@ -278,6 +278,11 @@ export function FilesView({
       archiveDir: fb.visibleEntries.find(isArchiveDir) ?? null,
     };
   }, [fb.visibleEntries, variants, byVisual]);
+  // The files in the order the folder shows them: the visuals by variant, then the list, then older versions.
+  const previewOrder = useMemo(() => {
+    const shown = variants && byVisual ? variants.groups.flatMap((g) => g.formats.flatMap((f) => f.files.map((x) => x.file))) : [];
+    return [...shown, ...listEntries, ...olderVersions].filter((e) => !isDir(e));
+  }, [variants, byVisual, listEntries, olderVersions]);
   const inArchive = !!fb.path && isArchived(fb.path);
 
   // Archiving moves the files into « Archivées » beside them, made if needed; « Remettre » moves them back.
@@ -696,7 +701,7 @@ export function FilesView({
         )}
       </div>
 
-      <FilePreview agentId={agentId} entry={preview} onClose={() => setPreview(null)} />
+      <FilePreview agentId={agentId} entry={preview} onClose={() => setPreview(null)} siblings={previewOrder} />
       <MoveDialog agentId={agentId} entry={moving} onMove={(entry, dest) => void fb.move(entry, dest)} onClose={() => setMoving(null)} />
 
 

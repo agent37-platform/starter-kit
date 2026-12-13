@@ -25,10 +25,23 @@ export function candidateSessions(sessions: readonly SessionSummary[], modifiedM
     .map((s) => s.id);
 }
 
-/** Whether a reply of this history wrote the file, or names it. */
+/** Whether a reply of this history wrote the file, or names it (its path, or its file name: a reply often
+ *  gives the name alone, or a link, for a file a script of the turn made). */
 export function wroteFile(history: readonly ChatHistoryMessage[], path: string): boolean {
   const want = normDrivePath(path);
+  const name = want.split("/").pop() ?? "";
+  const named = (text: string) => name.length >= 12 && (text.includes(name) || safeDecode(text).includes(name));
   return history.some(
-    (m) => m.role === "assistant" && ((m.files ?? []).some((f) => normDrivePath(f) === want) || drivePathsIn(m.content ?? "").includes(want))
+    (m) =>
+      m.role === "assistant" &&
+      ((m.files ?? []).some((f) => normDrivePath(f) === want) || drivePathsIn(m.content ?? "").includes(want) || named(m.content ?? ""))
   );
 }
+
+const safeDecode = (t: string) => {
+  try {
+    return decodeURIComponent(t);
+  } catch {
+    return t;
+  }
+};

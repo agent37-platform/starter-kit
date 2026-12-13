@@ -33,3 +33,12 @@ test("sans date, les plus récentes, bornées", () => {
   assert.equal(got.length, MAX_READS);
   assert.equal(got[0], "s19");
 });
+
+test("a reply naming the file alone, or by a link, wrote it", () => {
+  const msg = (content: string) => [{ id: "1", session_id: "s", role: "assistant" as const, content, created_at: 0 }];
+  const p = "/home/node/Livrables/Fatima/flyers-cibles/Flyer-Entreprises_Shark-6_v1.png";
+  assert.equal(wroteFile(msg("Voici **Flyer-Entreprises_Shark-6_v1.png**, prêt."), p), true);
+  assert.equal(wroteFile(msg("https://x.app.yelema.ai/f/Flyer-Entreprises_Shark-6_v1.png"), p), true);
+  assert.equal(wroteFile(msg("Voici le flyer VTC."), p), false);
+  assert.equal(wroteFile(msg("Voici a_v1.png"), "/home/node/Livrables/Fatima/x/a_v1.png"), false);
+});

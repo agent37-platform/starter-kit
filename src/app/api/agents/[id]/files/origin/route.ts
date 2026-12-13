@@ -31,7 +31,9 @@ export async function GET(request: Request, { params }: Ctx) {
       const hit = found.find(Boolean);
       if (hit) return json({ session_id: hit });
     }
-    return json({ session_id: null });
+    // None names it (a routine, a file renamed after): the conversation active when it was written, the
+    // closest guess, rather than a new conversation that knows nothing of the file (Leslie, 13/12).
+    return json({ session_id: modified ? (ids[0] ?? null) : null });
   } catch (e) {
     return handleError(e);
   }
