@@ -508,6 +508,9 @@ export const backoffice = {
   },
   // A member asks for an expert they do not have. The back office records it and tells Yelema's
   // team; nothing is installed or charged. Asking twice is the same as asking once.
+  // An admin asks Yelema to open the company chat (salons), with who would use it (Leslie, 13/12). The back office
+  // records it and tells Yelema's team; nothing opens here. Contract: docs/plans/securite-et-chat-entreprise.md.
+  requestCompanyChat: (token: string, body: CompanyChatRequest) => call<{ ok: true }>("/app/company-chat/request", { method: "POST", token, body }),
   requestExpert: (token: string, key: string) => {
     if (!EXPERT_KEY.test(key)) throw new BackofficeError(404, "not_found", "Expert introuvable.");
     return call<{ ok: true }>(`/app/experts/${key}/request`, { method: "POST", token });
@@ -878,3 +881,14 @@ async function stream(path: string, token: string): Promise<Response> {
   console.error(`[backoffice] ${path}: ${res.status}`, text.slice(0, 300));
   throw unavailable();
 }
+
+/** What an admin says when asking to open the company chat: every field a short choice or a short « Autre ». */
+export interface CompanyChatRequest {
+  people: string;
+  departments: string[];
+  roles: string[];
+  seniority: string[];
+  networks: string[];
+  note: string;
+}
+
