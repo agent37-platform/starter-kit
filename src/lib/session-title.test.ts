@@ -35,7 +35,7 @@ test("a command's conversation named in English by Hermes reads in French; a ren
   assert.equal(sessionTitle("Mon point du lundi", "/onboarding"), "Mon point du lundi");
 });
 
-test("a title that says nothing (« Bot Chat ») gives way to the subject of the message (Leslie, 10/12)", () => {
+test("a title that says nothing (« Bot Chat ») gives way to the subject of the message", () => {
   const veille = "Veille des appels d'offres du 9/12 : aucun nouvel avis dans la gamme SACRI. Une seule décision est à prendre.";
   assert.equal(sessionTitle("Bot Chat", veille), "Veille des appels d'offres du 9/12");
   assert.equal(sessionTitle("New chat", "**Point du matin**\nTrois rendez-vous aujourd'hui."), "Point du matin");
@@ -51,9 +51,9 @@ test("a title that says nothing (« Bot Chat ») gives way to the subject of the
   assert.equal(sessionTitle("Bot Chat", "/brief"), null);
 });
 
-test("jamais « Commande x » ; un passage de routine à son nom, en français (Leslie, 11/12)", () => {
+test("jamais « Commande x » ; un passage de routine à son nom, en français", () => {
   assert.equal(sessionTitle("Run devis command #1", "/devis pour Pharmacie du Plateau"), "Préparer un devis");
   assert.equal(sessionTitle("/messages-de-routine", "/messages-de-routine [IMPORTANT: You are running as a sch"), null);
   assert.equal(sessionTitle("Échéances à 7 jours (Djénéba) · Dec 11 08:01", null), "Échéances à 7 jours, 11 déc. 8 h 01");
-  assert.equal(sessionTitle("Nouveaux e-mails alma@ (ALMA) · Dec 11 07:00", null), "Nouveaux e-mails alma@ (ALMA), 11 déc. 7 h");
+  assert.equal(sessionTitle("Nouveaux e-mails nova@ (NOVA) · Dec 11 07:00", null), "Nouveaux e-mails nova@ (NOVA), 11 déc. 7 h");
 });

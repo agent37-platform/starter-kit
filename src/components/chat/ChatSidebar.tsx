@@ -82,7 +82,7 @@ function groupSessions(sessions: ChatSession[]): { label: string; items: ChatSes
 type Filter = "all" | "unread" | "routines";
 const PINNED = "Épinglées";
 
-// A pinned conversation moves by dragging it (Leslie, 10/12): with the mouse after a few pixels, so a click still
+// A pinned conversation moves by dragging it: with the mouse after a few pixels, so a click still
 // opens it; on a touch screen after a long press, so the list still scrolls; with the keyboard by Space then the arrows.
 function SortableRow({ id, disabled, children }: { id: string; disabled: boolean; children: ReactNode }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled });

@@ -84,12 +84,13 @@ export function nameFrom(task: string): string {
 const RUN_PREAMBLE = "[IMPORTANT: You are running as a scheduled cron job.";
 
 // A run's opening, even cut short in a conversation's preview: the skills it loads as commands
-// (« /messages-de-routine ») then Hermes's preamble (Leslie, 11/12 : « /messages-de-routine [IMPORTANT: You are
-// running as a scheduled cron job. » shown on top of every run, and those runs in « Tout »).
-const RUN_OPENING = /^(?:\/[\w-]+\s+)*\[IMPORTANT:/;
+// (« /messages-de-routine ») then Hermes's preamble, whole or cut. A member's own « [IMPORTANT: … » is not one.
+const RUN_OPENING = /^(?:\/[\w-]+\s+)*(\[IMPORTANT:[\s\S]*)$/;
 
 export function isRoutineRun(content: string): boolean {
-  return content.includes(RUN_PREAMBLE) || RUN_OPENING.test(content.trimStart());
+  if (content.includes(RUN_PREAMBLE)) return true;
+  const rest = RUN_OPENING.exec(content.trimStart())?.[1].replace(/\s*…$/, "").trimEnd();
+  return !!rest && RUN_PREAMBLE.startsWith(rest);
 }
 
 /** Where the bracket opened at `from` closes (brackets inside it counted), or -1. */
@@ -105,6 +106,16 @@ function closingBracket(text: string, from: number): number {
 // The routine's own instructions, without Hermes's preamble nor the skills loaded before it. After the preamble
 // Hermes may add the run's time (« [CURRENT RUN TIME: …] ») and the previous run's output (« ## Your previous run's
 // output », in a fenced block), separated by blank lines or by a single space.
+/** The fence that closes the first one: a fence line followed by text is an opening, a bare one a closing. */
+function closingFence(text: string, fences: RegExpMatchArray[]): number {
+  let depth = 0;
+  for (let i = 0; i < fences.length; i++) {
+    if (fences[i][0].trim() !== "```" || (i > 0 && depth === 0)) depth++;
+    else if (--depth === 0) return i;
+  }
+  return fences.length - 1;
+}
+
 export function routineRunText(content: string): string {
   const start = content.indexOf("[IMPORTANT: You are running");
   if (start < 0) return content;
@@ -116,9 +127,11 @@ export function routineRunText(content: string): string {
       const e = rest.indexOf("]");
       rest = e < 0 ? "" : rest.slice(e + 1).trimStart();
     } else if (rest.startsWith("## Your previous run")) {
-      const open = rest.indexOf("```");
-      const close = open < 0 ? -1 : rest.indexOf("```", open + 3);
-      rest = close < 0 ? "" : rest.slice(close + 3).trimStart();
+      // The previous output sits between two fence lines; a « ``` » inside it does not close it.
+      const fences = [...rest.matchAll(/^```[^\n]*$/gm)];
+      const open = fences[0];
+      const close = fences.length > 1 ? fences[fences.length > 2 ? closingFence(rest, fences) : 1] : undefined;
+      rest = !open || !close ? "" : rest.slice((close.index ?? 0) + close[0].length).trimStart();
     } else break;
   }
   return rest.trim();
@@ -189,10 +202,10 @@ export function isRunTitle(title: string | null | undefined): boolean {
 }
 
 // The Expert's first name a pack puts after a routine's name (« Brief du matin (Djénéba) »): never shown, the
-// routine is already in that Expert's space (Leslie, 10/12). A name in capitals (« (ALMA) ») is the client's own.
+// routine is already in that Expert's space. A name in capitals (« (NOVA) ») is the client's own.
 const EXPERT_SUFFIX = /\s+\(\p{Lu}\p{Ll}+\)$/u;
 
-/** A run's title in French, without the Expert's name: « Échéances à 7 jours, 11 déc. 8 h 01 » (Leslie, 11/12). */
+/** A run's title in French, without the Expert's name: « Échéances à 7 jours, 11 déc. 8 h 01 ». */
 export function runTitle(title: string): string | null {
   const m = / · ([A-Z][a-z]{2}) (\d{1,2}) (\d{2}):(\d{2})( #\d+)?$/.exec(title.trim());
   if (!m) return null;
@@ -488,15 +501,17 @@ export function isUpkeep(r: Pick<Routine, "name" | "task">): boolean {
 }
 
 /**
- * One row per routine: its latest run (Leslie, 11/12 : « La routine perso de Leslie » made 18 rows since 3 h).
- * Earlier runs stay in Updates, « Non lues » and the routine's history; a background task keeps its own rows.
+ * One row per routine: its latest run. Earlier runs stay in Updates, « Non lues » and the routine's history; a
+ * background task keeps its own rows. Runs are grouped by the routine id in `cron_<routine>_…`, by name otherwise:
+ * two routines shown under the same name stay two rows.
  */
-export function latestRunPerRoutine<T extends { routine?: string | null; background?: boolean; last_active: number }>(rows: readonly T[]): T[] {
+export function latestRunPerRoutine<T extends { routine?: string | null; background?: boolean; last_active: number; session_id?: string }>(rows: readonly T[]): T[] {
+  const key = (r: T) => /^cron_([^_]+)_/.exec(r.session_id ?? "")?.[1] ?? `nom:${r.routine}`;
   const newest = new Map<string, T>();
   for (const r of rows) {
     if (!r.routine || r.background) continue;
-    const seen = newest.get(r.routine);
-    if (!seen || r.last_active > seen.last_active) newest.set(r.routine, r);
+    const seen = newest.get(key(r));
+    if (!seen || r.last_active > seen.last_active) newest.set(key(r), r);
   }
-  return rows.filter((r) => !r.routine || r.background || newest.get(r.routine) === r);
+  return rows.filter((r) => !r.routine || r.background || newest.get(key(r)) === r);
 }

@@ -36,7 +36,7 @@ export function sessionTitle(title: string | null | undefined, preview: string |
   const generic = GENERIC_TITLE.test(t);
   const auto = sent && (!t || generic || t.toLowerCase().includes(sent.toLowerCase())) ? sent : undefined;
   const command = (named?.[1] ?? named?.[2]) ?? auto;
-  // Never « Commande x » (Leslie, 11/12) : the button's words, else what follows the command, else nothing.
+  // Never « Commande x » : the button's words, else what follows the command, else nothing.
   if (command) return COMMANDS[command.toLowerCase()] ?? commandLabel(command) ?? (subjectOf(p.replace(/^\/[\w-]+\s*/, "")) || null);
   // A title that says nothing (« Bot Chat », « New chat », Leslie 10/12 : « une idée du contenu ») : its first words.
   if (generic) return subjectOf(p.replace(/^\/[\w-]+\s*/, "")) || null;

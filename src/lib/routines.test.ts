@@ -167,7 +167,7 @@ test("toutes les N minutes en mots, jamais l’expression brute", () => {
   assert.match(scheduleLabel("*/15 8-18 * * 1-5"), /^Toutes les 15 minutes de 8\sh à 18\sh, du lundi au vendredi$/);
 });
 
-test("passage de routine : commande de compétence devant le préambule, heure, sortie précédente (Leslie, 11/12)", () => {
+test("passage de routine : commande de compétence devant le préambule, heure, sortie précédente", () => {
   const pre = "[IMPORTANT: You are running as a scheduled cron job. DELIVERY: [x] fin.]";
   assert.equal(routineRunText(`/messages-de-routine ${pre} [CURRENT RUN TIME: Friday, 2026-12-11 06:45 GMT (UTC+00:00)] Tu es Djénéba. Fais le point.`), "Tu es Djénéba. Fais le point.");
   assert.equal(routineRunText(`${pre}\n\n[CURRENT RUN TIME: Friday]\n\n## Your previous run's output\nLa suite.\n\n\`\`\`\nancien\n\`\`\`\n\nRoutine autorisée.`), "Routine autorisée.");
@@ -179,12 +179,12 @@ test("passage de routine : commande de compétence devant le préambule, heure, 
   assert.equal(runTitle("Veille du jour · Dec 1 17:30"), "Veille du jour, 1 déc. 17 h 30");
 });
 
-test("ce que demande un passage, sans « Tu es … » (Leslie, 11/12)", () => {
+test("ce que demande un passage, sans « Tu es … »", () => {
   const pre = "/messages-de-routine [IMPORTANT: You are running as a scheduled cron job. x] [CURRENT RUN TIME: Friday] ";
   assert.equal(routinePlainText(`${pre}Tu es Djénéba. Il est 8 h : liste les échéances des 7 prochains jours.`), "Il est 8 h : liste les échéances des 7 prochains jours.");
 });
 
-test("une ligne par routine dans « Routines » : son dernier passage (Leslie, 11/12)", () => {
+test("une ligne par routine dans « Routines » : son dernier passage", () => {
   const rows = [
     { id: "a", routine: "Perso", last_active: 3 },
     { id: "b", routine: "Perso", last_active: 5 },
@@ -194,4 +194,26 @@ test("une ligne par routine dans « Routines » : son dernier passage (Leslie, 1
     { id: "f", routine: "Tâche", background: true, last_active: 6 },
   ];
   assert.deepEqual(latestRunPerRoutine(rows).map((r) => r.id), ["b", "c", "d", "e", "f"]);
+});
+
+test("un message du membre qui commence par « [IMPORTANT: » n'est jamais un passage de routine", () => {
+  assert.equal(isRoutineRun("[IMPORTANT: relance Prosuma avant midi] et envoie le devis"), false);
+  assert.equal(isRoutineRun("/devis [IMPORTANT: urgent] pour Prosuma"), false);
+  assert.equal(isRoutineRun("/messages-de-routine [IMPORTANT: You are running as a sch…"), true);
+  assert.equal(isRoutineRun("/messages-de-routine [IMPORTANT: You are running as a scheduled cron job. Do X"), true);
+  assert.equal(routineOfSession({ id: "s1", title: "Relance", preview: "[IMPORTANT: relance Prosuma avant midi]" }), null);
+});
+
+test("deux routines au même nom restent deux lignes : groupées par l'id cron_<routine>_", () => {
+  const rows = [
+    { id: "a", session_id: "cron_r1_1", routine: "Routine", last_active: 3 },
+    { id: "b", session_id: "cron_r2_1", routine: "Routine", last_active: 5 },
+    { id: "c", session_id: "cron_r1_2", routine: "Routine", last_active: 6 },
+  ];
+  assert.deepEqual(latestRunPerRoutine(rows).map((r) => r.id), ["b", "c"]);
+});
+
+test("la sortie précédente d'un passage garde ses « ``` » internes", () => {
+  const run = "[IMPORTANT: You are running as a scheduled cron job.]\n## Your previous run\n```\nVoici :\n```python\nprint(1)\n```\nfin\n```\nLa consigne du jour";
+  assert.equal(routineRunText(run), "La consigne du jour");
 });
