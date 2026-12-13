@@ -89,7 +89,8 @@ export function MembersView({ initial = null }: { initial?: Loaded | null }) {
             </p>
           )}
         </div>
-        {room && (
+        {/* Not open yet: the banner below asks for it, an invite button would only say no. */}
+        {room?.enterpriseOpen && (
           <div className="flex flex-col items-end gap-1">
             <Button onClick={() => setInviting(true)} disabled={blocked != null}>
               <UserPlus className="mr-1.5 h-4 w-4" /> Inviter au chat d’entreprise
@@ -108,7 +109,7 @@ export function MembersView({ initial = null }: { initial?: Loaded | null }) {
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-ink">Chat d’entreprise</p>
             <p className="text-[13px] text-ink-3">
-              {asked ? "Demande envoyée. L’équipe Yelema revient vers vous." : `Vos collègues sans Expert échangent avec ceux de ${current.name}.`}
+              {asked ? "Demande envoyée. L’équipe Yelema revient vers vous." : "Vos collègues sans Expert échangent avec l’équipe et vos Experts."}
             </p>
           </div>
           {!asked && <Button onClick={() => setAsking(true)}>Demander l’ouverture</Button>}

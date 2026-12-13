@@ -169,6 +169,8 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                       {deliveryLabel(r.deliver).text}.
                     </p>
                     {sends(r)}
+                    {/* On a phone the sheet opens under the text, the row has no room beside it. */}
+                    <span className="mt-1.5 block sm:hidden">{voir(r)}</span>
                   </div>
                   <span className="max-sm:hidden">{voir(r)}</span>
                   <Switch on={r.enabled} label={`${r.enabled ? "Mettre en pause" : "Activer"} ${r.name}`} disabled={busy} onChange={() => act.onToggle(r, !r.enabled)} />

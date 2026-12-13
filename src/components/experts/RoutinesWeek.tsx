@@ -51,6 +51,10 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
   }, [experts, monday]);
 
   const [h0, h1] = hoursShown(items);
+  const shownKeys = new Set([...items.map((i) => i.item.expert.key), ...frequent.map((f) => f.expert.key)]);
+  // More than two runs at once: one block across the day names how many, and opens the list.
+  const MAX_LANES = 2;
+  const [crowd, setCrowd] = useState<{ day: number; start: number; runs: Run[] } | null>(null);
   const today = Math.floor((now - monday) / DAY_MS);
   const nowMinute = Math.floor((now % DAY_MS) / 60_000);
   const many = experts.length > 1;
@@ -70,7 +74,7 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
         <p className="text-[15px] font-semibold text-ink">{weekLabel(monday)}</p>
         {many && (
           <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
-            {experts.map((e) => (
+            {experts.filter((e) => shownKeys.has(e.key)).map((e) => (
               <span key={e.key} className="flex items-center gap-1.5 text-xs text-ink-2">
                 <span className="size-2.5 rounded-full" style={{ background: e.color }} />
                 {e.name}
@@ -133,11 +137,32 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
                 ))}
                 {items
                   .filter((it) => it.day === day)
+                  .filter((it) => it.lanes <= MAX_LANES || it.lane === 0)
                   .map((it) => {
                     const { expert, routine } = it.item;
+                    if (it.lanes > MAX_LANES) {
+                      const runs = items.filter((o) => o.day === day && o.start < it.end && o.end > it.start).map((o) => o.item);
+                      const top = ((it.start - h0 * 60) / 60) * PX;
+                      return (
+                        <button
+                          key={`plus:${it.start}`}
+                          type="button"
+                          onClick={() => setCrowd({ day, start: it.start, runs })}
+                          className="absolute flex flex-col justify-center gap-1 overflow-hidden rounded-md border border-line bg-soft px-2 text-left hover:bg-soft-2"
+                          style={{ top, height: Math.max(20, ((it.end - it.start) / 60) * PX - 2), left: 2, right: 2 }}
+                        >
+                          <span className="text-[12px] font-semibold text-ink">{runs.length} routines</span>
+                          <span className="flex -space-x-0.5">
+                            {[...new Map(runs.map((r) => [r.expert.key, r.expert])).values()].slice(0, 6).map((e) => (
+                              <span key={e.key} className="size-2.5 rounded-full ring-2 ring-[var(--soft)]" style={{ background: e.color }} />
+                            ))}
+                          </span>
+                        </button>
+                      );
+                    }
                     const top = ((it.start - h0 * 60) / 60) * PX;
                     const height = Math.max(20, ((it.end - it.start) / 60) * PX - 2);
-                    const width = 100 / it.lanes;
+                    const width = 100 / Math.min(it.lanes, MAX_LANES);
                     const short = height < 38;
                     return (
                       <button
@@ -177,6 +202,29 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
                     <span className="-ml-1 size-2 rounded-full bg-[var(--chart-9)]" />
                     <span className="h-0.5 flex-1 bg-[var(--chart-9)]" />
                   </span>
+                )}
+                {crowd && crowd.day === day && (
+                  <div
+                    className="absolute z-20 w-64 rounded-xl border bg-card p-2 text-left shadow-lg"
+                    style={{ top: ((crowd.start - h0 * 60) / 60) * PX + 4, [day > 3 ? "right" : "left"]: "100%" }}
+                  >
+                    <p className="px-1.5 pb-1 text-xs font-semibold text-ink-3">{hhmm(crowd.start)}</p>
+                    {crowd.runs.map((r) => (
+                      <button
+                        key={`${r.expert.key}:${r.routine.id}`}
+                        type="button"
+                        onClick={() => {
+                          setCrowd(null);
+                          onOpen(r.expert, r.routine);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-[13px] hover:bg-soft"
+                      >
+                        <span className="size-2.5 shrink-0 rounded-full" style={{ background: r.expert.color }} />
+                        <span className="min-w-0 flex-1 truncate font-medium text-ink">{r.routine.name}</span>
+                        <span className="text-xs text-ink-3">{r.expert.name}</span>
+                      </button>
+                    ))}
+                  </div>
                 )}
                 {open && open.day === day && (
                   <div

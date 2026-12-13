@@ -64,6 +64,14 @@ export function SecurityView() {
   const [s, setS] = useState<SecuritySettings | null>(null);
   const [error, setError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [family, setFamily] = useState(0);
+  const jump = (i: number) => {
+    const el = scroller.current?.querySelector<HTMLElement>(`[data-family="${i}"]`);
+    const first = scroller.current?.querySelector<HTMLElement>(`[data-family="0"]`);
+    if (el && first && scroller.current) scroller.current.scrollTo({ left: el.offsetLeft - first.offsetLeft, behavior: "smooth" });
+    setFamily(i);
+  };
 
   useEffect(() => {
     apiFetch<SecuritySettings>("/api/security")
@@ -88,10 +96,11 @@ export function SecurityView() {
   const groups = useMemo(() => {
     const out = new Map<string, Expert[]>();
     for (const e of experts) {
-      const label = e.cycle?.label ?? "Autres";
+      const label = e.cycle?.label ?? "";
       out.set(label, [...(out.get(label) ?? []), e]);
     }
-    return [...out.entries()];
+    // The Experts without a cycle (Djénéba) first, without a heading.
+    return [...out.entries()].sort(([a], [b]) => (a === "" ? -1 : b === "" ? 1 : 0));
   }, [experts]);
 
   if (error) return <p className="text-sm text-ink-3">Impossible de lire les réglages de sécurité.</p>;
@@ -122,15 +131,22 @@ export function SecurityView() {
 
       <section className={block}>
         {head(ShieldCheck, "Autonomie des Experts", "Ce que chaque Expert fait seul, et ce pour quoi il vous demande votre accord.")}
-        <div className="overflow-x-auto rounded-2xl border border-line">
+        <div className="mb-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Familles d’actions">
+          {FAMILIES.map((f, i) => (
+            <button key={f.label} type="button" role="tab" aria-selected={family === i} onClick={() => jump(i)} className={cn("rounded-full border px-3 py-1.5 text-[13px] font-medium", family === i ? "border-brand bg-tint text-brand-ink" : "border-line bg-surface text-ink-2 hover:bg-soft")}>
+              {f.label} <span className="text-ink-3">{f.actions.length}</span>
+            </button>
+          ))}
+        </div>
+        <div ref={scroller} className="overflow-x-auto rounded-2xl border border-line">
           <table className="border-separate border-spacing-0 text-[13px]">
             <thead>
               <tr>
                 <th rowSpan={2} className="sticky left-0 z-10 min-w-36 border-b border-r border-line bg-card px-3 py-2 text-left font-medium text-ink-3">
                   Expert
                 </th>
-                {FAMILIES.map((f) => (
-                  <th key={f.label} colSpan={f.actions.length} className="border-b border-l border-line bg-soft px-2 py-2 text-center text-xs font-semibold text-ink-2">
+                {FAMILIES.map((f, i) => (
+                  <th key={f.label} data-family={i} colSpan={f.actions.length} className="border-b border-l border-line bg-soft px-3 py-2 text-left text-xs font-semibold text-ink-2">
                     {f.label}
                   </th>
                 ))}
@@ -229,10 +245,12 @@ function GroupRows({ cycle, experts, s, onCell }: { cycle: string; experts: Expe
   const span = FAMILIES.reduce((n, f) => n + f.actions.length, 0);
   return (
     <>
-      <tr>
-        <td className="sticky left-0 z-10 border-b border-line bg-soft px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">{cycle}</td>
-        <td colSpan={span} className="border-b border-line bg-soft" />
-      </tr>
+      {cycle && (
+        <tr>
+          <td className="sticky left-0 z-10 border-b border-line bg-soft px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">{cycle}</td>
+          <td colSpan={span} className="border-b border-line bg-soft" />
+        </tr>
+      )}
       {experts.map((e) => (
         <tr key={e.profileId}>
           <td className="sticky left-0 z-10 border-b border-r border-line bg-card px-3 py-2">
