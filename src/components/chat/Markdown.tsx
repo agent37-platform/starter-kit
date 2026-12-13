@@ -79,7 +79,7 @@ function linkDriveFiles(content: string, agentId: string, profileId?: string | n
       const l = folderLink(path, agentId, profileId);
       return l ? `${lead}${l}` : m;
     });
-  // Last: no link left for Streamdown to block (« [blocked] » after its text, Leslie 12/12).
+  // Last: no link left for Streamdown to block (« [blocked] » after its text).
   return unblockLinks(linked, (path) => {
     if (isHiddenInChat(path)) return null;
     files?.set(safeDecode(path.split("/").pop() ?? path), normDrivePath(path));
