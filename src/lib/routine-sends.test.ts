@@ -147,7 +147,7 @@ describe("plusieurs accords par routine (app + « Toujours » + I73)", () => {
     assert.ok(typeof read === "object" && read.grants);
     if (typeof read === "object" && read.grants) {
       const v = grantViews(read.grants).j9;
-      assert.deepEqual(v, { job: "j9", portee: "destinataires", canaux: [], destinataires: ["+2250700000000"], plafondJour: 5, ancien: true });
+      assert.deepEqual(v, { job: "j9", portee: "destinataires", canaux: [], destinataires: ["+2250700000000"], plafondJour: 50, ancien: true });
       assert.equal(grantLine(v), "Accord ancien, limité : écrit seule à +2250700000000 · 50 par passage");
     }
   });
