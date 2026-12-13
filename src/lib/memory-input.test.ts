@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { MemoryItem } from "./memory.ts";
-import { memoryErrorText, parseSites, sameDocument, sameSite, siteKey } from "./memory-input.ts";
+import { columnOf, memoryErrorText, parseSites, relTargets, sameDocument, sameSite, sheetRows, siteKey, slideOrder, unxml } from "./memory-input.ts";
 
 const item = (p: Partial<MemoryItem>): MemoryItem => ({
   id: "mem_1", title: "x", kind: "website", description: null, note: null, fileName: null, unit: null, active: true,
@@ -46,5 +46,23 @@ describe("erreurs en français", () => {
   it("un texte déjà en français reste tel quel", () => {
     assert.equal(memoryErrorText("Le fichier est vide."), "Le fichier est vide.");
     assert.equal(memoryErrorText(null), null);
+  });
+});
+
+describe("Office documents read in the browser", () => {
+  it("puts each Excel cell at its column, empty ones kept", () => {
+    const xml = `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Mil</t></is></c><c r="B2"><v>x</v></c><c r="C2"><v>900</v></c></row>`;
+    assert.deepEqual(sheetRows(xml, ["Produit", "Prix"]), [["Produit", "", "Prix"], ["Mil", "x", "900"]]);
+    assert.equal(columnOf("AB12"), 27);
+  });
+  it("orders the slides as the presentation does and resolves relations", () => {
+    const pres = `<p:sldIdLst><p:sldId id="257" r:id="rId3"/><p:sldId id="256" r:id="rId2"/></p:sldIdLst>`;
+    const rels = `<Relationship Id="rId2" Target="slides/slide1.xml"/><Relationship Id="rId3" Target="slides/slide2.xml"/>`;
+    assert.deepEqual(slideOrder(pres, rels), ["ppt/slides/slide2.xml", "ppt/slides/slide1.xml"]);
+    const slideRels = `<Relationship Id="rId2" Target="../notesSlides/notesSlide1.xml"/>`;
+    assert.equal(relTargets(slideRels, "ppt/slides").get("rId2"), "ppt/notesSlides/notesSlide1.xml");
+  });
+  it("decodes hexadecimal entities", () => {
+    assert.equal(unxml("caf&#xE9; &amp; th&#233;"), "café & thé");
   });
 });

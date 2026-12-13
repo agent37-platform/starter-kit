@@ -69,12 +69,14 @@ export function summarize(task: string): string {
   return sentence.length > 160 ? `${sentence.slice(0, 157)}…` : sentence;
 }
 
-// What a member reads under « Voir la consigne » (Leslie, 12/12 : « les descriptions des consignes ne sont pas
-// lisibles, ni compréhensibles »): the instruction in plain sentences, without « Tu es Djénéba. », the skills it
+// What a member reads under « Voir la consigne »: a consigne the Expert or the pack generated (it opens with
+// « Tu es X. » or loads a skill) in plain sentences, without « Tu es Djénéba. », the skills it
 // loads (`skill_view(…)`, « Charge la compétence … », « Applique … avant d'envoyer »), the file paths and the code
-// marks. The Expert still runs the full text; editing a routine still shows it whole.
+// marks. A consigne a member wrote is shown as written. The Expert still runs the full text; editing a routine
+// still shows it whole.
 const TECH = /skill_view|SKILL\.md|compétence\b|\bréférence[s]?\/|`|\.md\b|\.py\b|~\/|\/home\//i;
 export function readableTask(task: string): string {
+  if (!/^\s*Tu es [^.\n]+\./.test(task) && !/skill_view\(/.test(task)) return task.trim();
   const text = task
     .replace(/^Tu es [^.\n]+\.\s*/, "")
     .replace(/skill_view\([^)]*\)/g, "")

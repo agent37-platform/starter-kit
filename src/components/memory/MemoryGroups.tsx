@@ -42,8 +42,7 @@ type AddKind = "note" | "documents" | "site";
 // One line per department the member reads, empty ones too, so it is plain where a document may go
 // (Leslie, 06/11, option B): its count, its own « + » (a note, documents, a site, for that department),
 // and its documents folded under it. The first line with documents is open.
-// Leslie, 12/12 : « rendre plus facile la recherche de document déjà rentré par le contexte et par type, car là tout
-// est pêle-mêle ». A search (title, file name, address, note) and one type at a time; inside a type, by title.
+// Finding a document already in the Context: a search (title, file name, address, note) and one type at a time; inside a type, by title.
 type Kind = "all" | MemoryItem["kind"];
 const KINDS: { id: Kind; label: string }[] = [
   { id: "all", label: "Tout" },
