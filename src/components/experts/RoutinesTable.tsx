@@ -1,6 +1,6 @@
 "use client";
 
-import { renamed } from "@/lib/expert-renames";
+import { namesNote, renamed } from "@/lib/expert-renames";
 import { Fragment, useState } from "react";
 import { ChevronDown, History, Loader2, MoreHorizontal, Paperclip, Pencil, Play, Send, Trash2 } from "lucide-react";
 import { absoluteFr, relativeFr } from "@/lib/fr-dates";
@@ -156,7 +156,7 @@ export function RoutinesTable({ routines, ...act }: { routines: Routine[] } & Ro
                   </td>
                   <td className="max-w-[24rem] px-3 py-3">
                     <p className="font-semibold text-ink">{renamed(r.name)}</p>
-                    {!open.has(r.id) && <p className="line-clamp-2 text-[13px] text-ink-2">{renamed(r.task || r.summary)}</p>}
+                    {!open.has(r.id) && <p className="line-clamp-2 text-[13px] text-ink-2">{r.task || r.summary}</p>}
                     <button
                       type="button"
                       aria-expanded={open.has(r.id)}
@@ -198,7 +198,8 @@ export function RoutinesTable({ routines, ...act }: { routines: Routine[] } & Ro
                     <td />
                     <td colSpan={columns - 1} className="px-3 pb-4">
                       <div className="rounded-xl bg-soft px-4 py-3 text-[13.5px] leading-relaxed text-ink">
-                        <p className="whitespace-pre-line">{renamed(r.task || r.summary)}</p>
+                        <p className="whitespace-pre-line">{r.task || r.summary}</p>
+                        {namesNote(r.task || r.summary) && <p className="mt-1.5 text-xs text-ink-3">{namesNote(r.task || r.summary)}</p>}
                         {r.skills.length > 0 && (
                           <p className="mt-2.5 flex flex-wrap items-center gap-1.5">
                             <span className="text-xs font-semibold text-ink-3">Compétences</span>

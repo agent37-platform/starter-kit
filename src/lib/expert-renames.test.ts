@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { renamesOf, withNewNames } from "./expert-renames.ts";
+import { namesNote, renamesOf, withNewNames } from "./expert-renames.ts";
 
 describe("expert renames", () => {
   const r = renamesOf([
@@ -51,5 +51,14 @@ describe("a person who bears the Expert's former name", () => {
   it("elides as French does, and renames once", () => {
     assert.equal(withNewNames("Veille de Fatou", r), "Veille de Yao");
     assert.equal(withNewNames("Koffi et Djénéba", r), "Djénéba et Alma");
+  });
+});
+
+describe("a routine's consigne", () => {
+  const r = renamesOf([{ displayName: "Victor", defaultName: "Kouassi", driveFolder: "Kouassi" }]);
+  it("is shown as written, with the new name said under it", () => {
+    assert.equal(namesNote("Relance Kouassi avant midi", r), "Kouassi s’appelle désormais Victor.");
+    assert.equal(namesNote("Relance Kouassiville", r), null);
+    assert.equal(namesNote("Point du jour", r), null);
   });
 });
