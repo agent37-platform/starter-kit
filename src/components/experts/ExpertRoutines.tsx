@@ -87,9 +87,10 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
   }, [layout, scope, team, expertKey]);
   const weekExperts = useMemo<WeekExpert[]>(() => {
     const color = (i: number) => `var(--chart-${(i % 10) + 1})`;
-    const mine: WeekExpert = { key: expertKey, name: expert.name, color: color(Math.max(0, team.findIndex((e) => e.profileId === expertKey))), routines: routines ?? [] };
+    const at = team.findIndex((e) => e.profileId === expertKey);
+    const mine: WeekExpert = { key: expertKey, name: expert.name, photo: team[at]?.photoUrl ?? null, color: color(Math.max(0, at)), routines: routines ?? [] };
     if (scope === "un") return [mine];
-    return team.map((e, i) => (e.profileId === expertKey ? mine : { key: e.profileId, name: e.displayName, color: color(i), routines: others[e.profileId] ?? [] }));
+    return team.map((e, i) => (e.profileId === expertKey ? mine : { key: e.profileId, name: e.displayName, photo: e.photoUrl ?? null, color: color(i), routines: others[e.profileId] ?? [] }));
   }, [scope, team, others, routines, expertKey, expert.name]);
 
   const base = `/api/agents/${agentId}/routines`;

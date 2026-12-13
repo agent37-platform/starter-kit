@@ -30,7 +30,6 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
-  UserPlus,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -45,7 +44,7 @@ import type { Expert } from "@/lib/types";
 const ICONS: Record<string, LucideIcon> = {
   search: Search, globe: Globe, "mail-open": MailOpen, calendar: Calendar, "folder-open": FolderOpen, plug: Plug,
   "file-pen": FilePen, "file-plus": FilePlus, upload: Upload, "calendar-plus": CalendarPlus, repeat: Repeat, "pencil-line": PencilLine,
-  mail: Mail, reply: Reply, "message-circle": MessageCircle, hash: Hash, megaphone: Megaphone, "messages-square": MessagesSquare, link: Link, "user-plus": UserPlus,
+  mail: Mail, reply: Reply, "message-circle": MessageCircle, hash: Hash, megaphone: Megaphone, "messages-square": MessagesSquare, link: Link,
   "trash-2": Trash2, "mail-x": MailX, "credit-card": CreditCard, "key-round": KeyRound,
 };
 const TONE: Record<Autonomy, string> = {

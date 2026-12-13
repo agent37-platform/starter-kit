@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import { ACTIONS, autonomyOf, defaultAutonomy, parseSecurity, setAll, setCell, setSenderExpert } from "./security.ts";
 
-test("24 actions, reading alone, sending asks, the sensitive never by default", () => {
-  assert.equal(ACTIONS.length, 24);
+test("23 actions, reading alone, sending asks, the sensitive never by default", () => {
+  assert.equal(ACTIONS.length, 23);
   assert.equal(defaultAutonomy("web_search"), "auto");
   assert.equal(defaultAutonomy("draft"), "auto");
   assert.equal(defaultAutonomy("mail_send"), "accord");

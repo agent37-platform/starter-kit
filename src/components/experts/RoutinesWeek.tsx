@@ -6,6 +6,7 @@ import { frTime, isUpkeep, scheduleLabel, type Routine } from "@/lib/routines";
 import { hoursShown, isFrequent, layoutWeek, occurrences, weekLabel, weekStart } from "@/lib/routine-week";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { ExpertImage } from "./ExpertImage";
 
 // The week of the routines, as a calendar shows it (Leslie, 13/12: « voir de semaine en semaine, voir aujourd'hui,
 // comme Google »): one column per day, one block per run, coloured by Expert.
@@ -15,7 +16,23 @@ export interface WeekExpert {
   name: string;
   /** A `--chart-N` colour, the same everywhere the Expert is drawn here. */
   color: string;
+  /** The catalogue's picture, served small (48 px) once per Expert; the initial on the colour without it. */
+  photo?: string | null;
   routines: Routine[];
+}
+
+/** A light face: the same small picture everywhere on this view, ringed with the Expert's colour. */
+function Face({ expert, size = 16 }: { expert: WeekExpert; size?: number }) {
+  return (
+    <span
+      className="relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full text-[9px] font-semibold text-white"
+      style={{ width: size, height: size, background: expert.color, boxShadow: `0 0 0 1.5px ${expert.color}` }}
+      aria-hidden
+    >
+      {expert.name.slice(0, 1)}
+      {expert.photo && <ExpertImage src={expert.photo} size={48} className="absolute inset-0 size-full object-cover object-[50%_20%]" />}
+    </span>
+  );
 }
 
 const DAY_MS = 86_400_000;
@@ -76,7 +93,7 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
           <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
             {experts.filter((e) => shownKeys.has(e.key)).map((e) => (
               <span key={e.key} className="flex items-center gap-1.5 text-xs text-ink-2">
-                <span className="size-2.5 rounded-full" style={{ background: e.color }} />
+                <Face expert={e} size={20} />
                 {e.name}
               </span>
             ))}
@@ -114,7 +131,10 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
                     className={cn("truncate rounded-md px-2 py-1 text-left text-xs font-semibold text-ink", !run.routine.enabled && "opacity-60")}
                     style={{ background: `color-mix(in srgb, ${run.expert.color} 16%, transparent)`, borderLeft: `3px solid ${run.expert.color}` }}
                   >
-                    {run.routine.name} <span className="font-normal text-ink-2">· {scheduleLabel(run.routine.schedule)}</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Face expert={run.expert} />
+                      {run.routine.name} <span className="font-normal text-ink-2">· {scheduleLabel(run.routine.schedule)}</span>
+                    </span>
                   </button>
                 ))}
               </div>
@@ -152,9 +172,11 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
                           style={{ top, height: Math.max(20, ((it.end - it.start) / 60) * PX - 2), left: 2, right: 2 }}
                         >
                           <span className="text-[12px] font-semibold text-ink">{runs.length} routines</span>
-                          <span className="flex -space-x-0.5">
+                          <span className="flex -space-x-1">
                             {[...new Map(runs.map((r) => [r.expert.key, r.expert])).values()].slice(0, 6).map((e) => (
-                              <span key={e.key} className="size-2.5 rounded-full ring-2 ring-[var(--soft)]" style={{ background: e.color }} />
+                              <span key={e.key} className="rounded-full ring-2 ring-[var(--soft)]">
+                                <Face expert={e} size={18} />
+                              </span>
                             ))}
                           </span>
                         </button>
@@ -189,9 +211,12 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
                           {routine.name}
                         </span>
                         {!short && (
-                          <span className="block truncate text-ink-2">
-                            {hhmm(it.start)}
-                            {many ? ` · ${expert.name}` : ""}
+                          <span className="flex min-w-0 items-center gap-1 text-ink-2">
+                            {many && <Face expert={expert} size={14} />}
+                            <span className="truncate">
+                              {hhmm(it.start)}
+                              {many && <span className="sr-only">, {expert.name}</span>}
+                            </span>
                           </span>
                         )}
                       </button>
@@ -219,7 +244,7 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
                         }}
                         className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-[13px] hover:bg-soft"
                       >
-                        <span className="size-2.5 shrink-0 rounded-full" style={{ background: r.expert.color }} />
+                        <Face expert={r.expert} size={18} />
                         <span className="min-w-0 flex-1 truncate font-medium text-ink">{r.routine.name}</span>
                         <span className="text-xs text-ink-3">{r.expert.name}</span>
                       </button>

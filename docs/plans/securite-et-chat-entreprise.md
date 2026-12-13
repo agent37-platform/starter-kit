@@ -29,7 +29,7 @@ Paramètres › Sécurité, caché dans l'app tant que `SECURITY_PAGE` (`src/lib
 ```
 
 - `autonomy` : clé d'Expert (catalogue) → action → `auto | accord | jamais`. Une case absente vaut le défaut
-  (lire et préparer : `auto` ; envoyer et publier : `accord` ; sensible : `jamais`). Les 24 actions et leurs ids :
+  (lire et préparer : `auto` ; envoyer et publier : `accord` ; sensible : `jamais`). Les 23 actions et leurs ids :
   `src/lib/security.ts` (`FAMILIES`).
 - `senders` : les boîtes connectées (Composio : Gmail, Outlook ; et l'adresse de l'Expert). `experts` vide par
   défaut : c'est l'admin qui choisit ; plusieurs Experts peuvent partager une boîte. `enabled` faux : aucun envoi

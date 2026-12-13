@@ -48,7 +48,6 @@ export const FAMILIES: readonly { label: string; actions: readonly ActionKind[] 
       { id: "social_post", label: "Publier sur les réseaux", icon: "megaphone" },
       { id: "social_reply", label: "Répondre sur les réseaux", icon: "messages-square" },
       { id: "link_share", label: "Partager un lien", icon: "link" },
-      { id: "invite", label: "Inviter quelqu’un", icon: "user-plus" },
     ],
   },
   {
