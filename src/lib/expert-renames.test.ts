@@ -41,6 +41,13 @@ describe("a person who bears the Expert's former name", () => {
     assert.equal(withNewNames("Kouassi Konan Jean a appelé", r), "Kouassi Konan Jean a appelé");
     assert.equal(withNewNames("Devis de Kouassi relu", r), "Devis de Victor relu");
   });
+  it("is never renamed after a first name", () => {
+    assert.equal(withNewNames("Facture Jean Kouassi", r), "Facture Jean Kouassi");
+    assert.equal(withNewNames("Appeler Konan Kouassi demain", r), "Appeler Konan Kouassi demain");
+    assert.equal(withNewNames("Relance Jean Kouassi", r), "Relance Jean Kouassi");
+    assert.equal(withNewNames("Relance Kouassi", r), "Relance Victor");
+    assert.equal(withNewNames("Point du jour. Kouassi prépare les devis", r), "Point du jour. Victor prépare les devis");
+  });
   it("elides as French does, and renames once", () => {
     assert.equal(withNewNames("Veille de Fatou", r), "Veille de Yao");
     assert.equal(withNewNames("Koffi et Djénéba", r), "Djénéba et Alma");
