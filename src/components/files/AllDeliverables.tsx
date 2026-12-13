@@ -15,7 +15,7 @@ import { FilePreview } from "@/components/files/FilePreview";
 import { contentUrl, formatMtime, thumbUrl, type FileEntry } from "@/components/files/types";
 import { isNew, markSeen, useAllDeliverables, type Deliverable } from "@/components/files/useAllDeliverables";
 import { useDriveTrees } from "@/components/files/useDriveTrees";
-import { useDeferredDelete } from "@/components/files/useDeferredDelete";
+import { hiddenKey, useDeferredDelete } from "@/components/files/useDeferredDelete";
 import { fileLabel, seatFolderOf, type DriveTree } from "@/lib/drive-paths";
 import type { ServerReading } from "@/components/useServerReading";
 import { docKind } from "@/lib/drive-links";
@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 
 type TreeEntry = DriveTree["entries"][number];
 
-/** A project: the folders of one name, whichever Experts worked in them (SACRI, 11/12: « comme Google Drive, par projet »). */
+/** A project: the folders of one name, whichever Experts worked in them. */
 interface Project {
   key: string;
   name: string;
@@ -50,8 +50,7 @@ interface Row extends ProjectFile<TreeEntry> {
 
 const expertKey = (e: Expert | null) => (e ? `${e.agentId}:${e.profileId}` : "entreprise");
 
-// Every deliverable of the company, seen by project or by Expert (SACRI, Leslie 11/12: « la vue de base est trop
-// messy », option C). Projects first, the regular follow-ups apart, then loose files by month; what the member
+// Every deliverable of the company, seen by project or by Expert. Projects first, the regular follow-ups apart, then loose files by month; what the member
 // imported sits behind its own switch. A project opens here, its files from every Expert in one list.
 export function AllDeliverables({ initial = null }: { initial?: ServerReading<Record<string, DriveTree>> }) {
   const router = useRouter();
@@ -76,7 +75,7 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
   // A folder is a regular follow-up when most of what it holds are dated editions (a routine's output).
   const projects = useMemo(() => {
     const groups = new Map<string, Deliverable[]>();
-    for (const d of all ?? []) if (d.folder && !hidden.has(d.path)) groups.set(projectKey(d.name), [...(groups.get(projectKey(d.name)) ?? []), d]);
+    for (const d of all ?? []) if (d.folder && !hidden.has(hiddenKey(d.agentId, d.path))) groups.set(projectKey(d.name), [...(groups.get(projectKey(d.name)) ?? []), d]);
     return [...groups.entries()].map(([key, rows]): Project => {
       const sorted = [...rows].sort((a, b) => b.modified - a.modified);
       const names = trees ? rows.flatMap((r) => (trees[r.agentId] ? projectFiles(trees[r.agentId].entries, r.path).map((f) => f.file.name) : [])) : [];
@@ -84,12 +83,12 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
       return { key, name: projectTitle(sorted[0].name), rows: sorted, experts, files: rows.reduce((n, r) => n + r.files, 0), modified: sorted[0].modified, face: sorted.find((r) => r.cover) ?? sorted[0], followUp: isFollowUp(names) };
     });
   }, [all, trees, hidden]);
-  const loose = useMemo(() => (all ?? []).filter((d) => !d.folder && !hidden.has(d.path)), [all, hidden]);
+  const loose = useMemo(() => (all ?? []).filter((d) => !d.folder && !hidden.has(hiddenKey(d.agentId, d.path))), [all, hidden]);
   const imported = useMemo(() => {
     if (!trees) return [];
     return Object.entries(trees).flatMap(([agentId, tree]) =>
       importedFiles(tree.entries)
-        .filter((e) => !hidden.has(e.path))
+        .filter((e) => !hidden.has(hiddenKey(agentId, e.path)))
         .map((file): Row => ({ file, older: [], agentId, expert: expertOfFolder(experts, agentId, ownerFolderOf(file.path)), href: null, imported: true }))
     );
   }, [trees, experts, hidden]);
@@ -107,7 +106,7 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
     if (!trees) return null;
     return open.rows
       .flatMap((r) => (trees[r.agentId] ? projectFiles(trees[r.agentId].entries, r.path).map((f): Row => ({ ...f, agentId: r.agentId, expert: r.expert, href: r.href })) : []))
-      .filter((r) => !hidden.has(r.file.path))
+      .filter((r) => !hidden.has(hiddenKey(r.agentId, r.file.path)))
       .sort((a, b) => (sort === "name" ? fileLabel(a.file).localeCompare(fileLabel(b.file), "fr", { numeric: true }) : b.file.modified - a.file.modified));
   }, [open, trees, hidden, sort]);
 
@@ -206,7 +205,7 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
             <FileRows rows={shownImported} onOpen={(r) => show(r.agentId, r.file)} onAsk={setAsked} />
           )
         ) : view === "experts" ? (
-          <ByExpert all={all.filter((d) => !hidden.has(d.path) && matches(d.name))} projects={projects} experts={experts} onOpen={openDeliverable} onAll={(href) => router.push(href)} />
+          <ByExpert all={all.filter((d) => !hidden.has(hiddenKey(d.agentId, d.path)) && matches(d.name))} projects={projects} experts={experts} onOpen={openDeliverable} onAll={(href) => router.push(href)} />
         ) : shownProjects.length + shownFollowUps.length + shownLoose.length === 0 ? (
           <Empty text="Aucun livrable ne correspond." />
         ) : (

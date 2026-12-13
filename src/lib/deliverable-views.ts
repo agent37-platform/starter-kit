@@ -1,5 +1,4 @@
-// Livrables seen two ways (SACRI, Leslie 11/12: « la vue de base est trop messy », « comme Google Drive, par
-// projet », « aussi par Expert »): projects whatever Expert worked in them, the regular follow-ups apart, and
+// Livrables seen two ways, by project and by Expert: projects whatever Expert worked in them, the regular follow-ups apart, and
 // what the member imported apart from what the Experts made. Pure: `node --test` runs it as it is.
 import { isArchived, splitVersions } from "./drive-versions.ts";
 
