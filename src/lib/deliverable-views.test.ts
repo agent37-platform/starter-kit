@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { importedFiles, isFollowUp, ownerFolderOf, projectFiles, projectKey, projectTitle } from "./deliverable-views.ts";
+import { emptiesProject, importedFiles, isFollowUp, ownerFolderOf, projectDeleteText, projectFiles, projectKey, projectTitle } from "./deliverable-views.ts";
 
 const R = "/home/node/Livrables";
 const f = (p: string, modified = 0) => ({ name: p.split("/").pop()!, path: `${R}/${p}`, type: "file", modified });
@@ -51,4 +51,20 @@ test("a folder's name reads as a title", () => {
   assert.equal(projectTitle("Balance-agee"), "Balance agee");
   assert.equal(projectTitle("veille-concurrentielle"), "Veille concurrentielle");
   assert.equal(projectTitle("Suivi des devis"), "Suivi des devis");
+});
+
+test("emptying a project: every shown file, on its own instance, must go", () => {
+  const shown = [{ agentId: "a", path: "/x/1.pdf" }, { agentId: "a", path: "/x/2.pdf" }];
+  assert.equal(emptiesProject(shown, [{ agentId: "a", path: "/x/1.pdf" }]), false);
+  assert.equal(emptiesProject(shown, shown), true);
+  // the same path on another instance is not the same file
+  assert.equal(emptiesProject(shown, [{ agentId: "b", path: "/x/1.pdf" }, { agentId: "a", path: "/x/2.pdf" }]), false);
+  assert.equal(emptiesProject([], []), false);
+});
+
+test("deleting a project names its Experts and the files that really go, never the folders", () => {
+  const t = projectDeleteText("Devis", 5, ["Awa", "Koffi"]);
+  assert.match(t, /5 fichiers chez Awa et Koffi/);
+  assert.match(t, /Les dossiers et ce que la page ne montre pas restent/);
+  assert.match(projectDeleteText("Devis", 1, ["Awa"]), /1 fichier chez Awa,/);
 });

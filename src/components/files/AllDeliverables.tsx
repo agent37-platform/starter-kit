@@ -15,12 +15,12 @@ import { FilePreview } from "@/components/files/FilePreview";
 import { contentUrl, formatMtime, thumbUrl, type FileEntry } from "@/components/files/types";
 import { isNew, markSeen, useAllDeliverables, type Deliverable } from "@/components/files/useAllDeliverables";
 import { useDriveTrees } from "@/components/files/useDriveTrees";
-import { useDeferredDelete, type DeleteItem } from "@/components/files/useDeferredDelete";
+import { hiddenKey, useDeferredDelete, type DeleteItem } from "@/components/files/useDeferredDelete";
 import { fileLabel, seatFolderOf, type DriveTree } from "@/lib/drive-paths";
 import type { ServerReading } from "@/components/useServerReading";
 import { docKind } from "@/lib/drive-links";
 import { matchesDriveQuery } from "@/lib/drive-order";
-import { importedFiles, isFollowUp, ownerFolderOf, projectFiles, projectKey, projectTitle, type ProjectFile } from "@/lib/deliverable-views";
+import { emptiesProject, importedFiles, isFollowUp, ownerFolderOf, projectDeleteText, projectFiles, projectKey, projectTitle, type ProjectFile } from "@/lib/deliverable-views";
 import { agentTabPath } from "@/lib/expert-tabs";
 import type { Expert } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -93,20 +93,20 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
   // A folder is a regular follow-up when most of what it holds are dated editions (a routine's output).
   const projects = useMemo(() => {
     const groups = new Map<string, Deliverable[]>();
-    for (const d of all ?? []) if (d.folder && !hidden.has(d.path)) groups.set(projectKey(d.name), [...(groups.get(projectKey(d.name)) ?? []), d]);
+    for (const d of all ?? []) if (d.folder) groups.set(projectKey(d.name), [...(groups.get(projectKey(d.name)) ?? []), d]);
     return [...groups.entries()].map(([key, rows]): Project => {
       const sorted = [...rows].sort((a, b) => b.modified - a.modified);
       const names = trees ? rows.flatMap((r) => (trees[r.agentId] ? projectFiles(trees[r.agentId].entries, r.path).map((f) => f.file.name) : [])) : [];
       const experts = [...new Map(sorted.map((r) => [expertKey(r.expert), r.expert])).values()];
-      return { key, name: projectTitle(sorted[0].name), rows: sorted, experts, files: rows.reduce((n, r) => n + r.files, 0), modified: sorted[0].modified, face: sorted.find((r) => r.cover) ?? sorted[0], followUp: isFollowUp(names) };
+      return { key, name: projectTitle(sorted[0].name), rows: sorted, experts, files: trees ? rows.reduce((n, r) => n + (trees[r.agentId] ? projectFiles(trees[r.agentId].entries, r.path).filter((f) => !hidden.has(hiddenKey(r.agentId, f.file.path))).length : r.files), 0) : rows.reduce((n, r) => n + r.files, 0), modified: sorted[0].modified, face: sorted.find((r) => r.cover) ?? sorted[0], followUp: isFollowUp(names) };
     });
   }, [all, trees, hidden]);
-  const loose = useMemo(() => (all ?? []).filter((d) => !d.folder && !hidden.has(d.path)), [all, hidden]);
+  const loose = useMemo(() => (all ?? []).filter((d) => !d.folder && !hidden.has(hiddenKey(d.agentId, d.path))), [all, hidden]);
   const imported = useMemo(() => {
     if (!trees) return [];
     return Object.entries(trees).flatMap(([agentId, tree]) =>
       importedFiles(tree.entries)
-        .filter((e) => !hidden.has(e.path))
+        .filter((e) => !hidden.has(hiddenKey(agentId, e.path)))
         .map((file): Row => ({ file, older: [], agentId, expert: expertOfFolder(experts, agentId, ownerFolderOf(file.path)), href: null, imported: true }))
     );
   }, [trees, experts, hidden]);
@@ -125,25 +125,22 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
     if (!trees) return null;
     return open.rows
       .flatMap((r) => (trees[r.agentId] ? projectFiles(trees[r.agentId].entries, r.path).map((f): Row => ({ ...f, agentId: r.agentId, expert: r.expert, href: r.href })) : []))
-      .filter((r) => !hidden.has(r.file.path))
+      .filter((r) => !hidden.has(hiddenKey(r.agentId, r.file.path)))
       .sort((a, b) => (sort === "name" ? fileLabel(a.file).localeCompare(fileLabel(b.file), "fr", { numeric: true }) : b.file.modified - a.file.modified));
   }, [open, trees, hidden, sort]);
 
-  // What deleting a project takes: every file of its folders (versions too), then the folders themselves.
+  // What deleting a project takes: the files the page shows in its folders (versions too), never the folders, which
+  // the instance would empty of what the page does not show (review of Sélim, 12/12).
   function projectItems(p: Project): DeleteItem[] {
-    const files = p.rows.flatMap((r) =>
+    return p.rows.flatMap((r) =>
       trees?.[r.agentId] ? projectFiles(trees[r.agentId].entries, r.path).flatMap((f) => [f.file.path, ...f.older.map((o) => o.path)].map((path) => ({ agentId: r.agentId, path }))) : []
     );
-    return [...files, ...p.rows.map((r) => ({ agentId: r.agentId, path: r.path, quiet: true }))];
   }
   const rowItems = (r: Row): DeleteItem[] => [r.file.path, ...r.older.map((o) => o.path)].map((path) => ({ agentId: r.agentId, path }));
-  // Deleting the last files of the open project takes its folders too, and goes back to Livrables.
+  // Deleting the last files of the open project goes back to Livrables; its folders stay on the drive.
   function withEmptiedProject(items: DeleteItem[]): DeleteItem[] {
-    if (!open || !openRows) return items;
-    const gone = new Set(items.map((i) => i.path));
-    if (!openRows.every((r) => gone.has(r.file.path))) return items;
-    setOpenKey(null);
-    return [...items, ...open.rows.map((r) => ({ agentId: r.agentId, path: r.path, quiet: true }))];
+    if (open && openRows && emptiesProject(openRows.map((r) => ({ agentId: r.agentId, path: r.file.path })), items)) setOpenKey(null);
+    return items;
   }
 
   function show(agentId: string, entry: { name: string; path: string; modified: number }) {
@@ -304,7 +301,12 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
                 <ul className="grid gap-2 sm:grid-cols-2">
                   {shownFollowUps.map((p) => (
                     <li key={p.key}>
-                      <button type="button" onClick={() => openProject(p)} className="flex min-h-16 w-full items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 text-left hover:border-brand/40">
+                      <button
+                        type="button"
+                        onClick={() => (picking ? trees && togglePick(`p:${p.key}`, `« ${p.name} »`, () => projectItems(p)) : openProject(p))}
+                        aria-pressed={picking ? picked.has(`p:${p.key}`) : undefined}
+                        className={`flex min-h-16 w-full items-center gap-3 rounded-card border bg-surface px-4 py-3 text-left hover:border-brand/40 ${picking && picked.has(`p:${p.key}`) ? "border-brand ring-2 ring-brand/30" : "border-line"}`}
+                      >
                         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-tint text-brand-ink">
                           <Repeat className="size-5" />
                         </span>
@@ -371,7 +373,7 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
         open={!!askedProject}
         onOpenChange={(o) => !o && setAskedProject(null)}
         title="Supprimer ce projet ?"
-        description={askedProject ? `« ${askedProject.name} » et ${askedProject.files === 1 ? "son fichier disparaissent" : `ses ${askedProject.files} fichiers disparaissent`} pour toute l’entreprise. Les Experts ne pourront plus s’en servir.` : undefined}
+        description={askedProject ? projectDeleteText(askedProject.name, projectItems(askedProject).length, askedProject.experts.map((e) => e?.displayName ?? "Chat d’entreprise")) : undefined}
         confirmText="Supprimer le projet"
         destructive
         onConfirm={async () => {
