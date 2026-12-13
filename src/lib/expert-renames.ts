@@ -1,6 +1,7 @@
-// An Expert the company renamed (Djénéba → Alma) must never show its catalogue name again (Leslie, 11/12 : « dès
-// qu'un nom est changé, ça ne doit plus apparaître »). What the instance wrote before the rename keeps it: routine
-// names, conversation titles (« Votre journée (Djénéba) »), notifications. They show under the new name. No imports: tested.
+// An Expert the company renamed (Djénéba → Alma) never shows its catalogue name again. What the instance wrote
+// before the rename keeps it: routine names, conversation titles (« Votre journée (Djénéba) »), notifications.
+// They show under the new name. A person who bears that name stays as is (« M. Kouassi », « Kouassi Konan Jean »).
+// No imports: tested.
 
 export interface Rename {
   /** The names it had: the catalogue's first name and its drive folder (« Djénéba », « Djeneba »). */
@@ -25,17 +26,28 @@ export function renamesOf(experts: readonly { displayName: string; defaultName?:
   return out;
 }
 
-/** The text with each old name, as a whole word, replaced by the new one. */
+// Before the name, a title or a first name: a person, never the Expert.
+const PERSON_BEFORE = /(?:\b(?:M|Mme|Mlle|Mr|Dr|Me|Pr)\.?|\b(?:Monsieur|Madame|Mademoiselle|Docteur))\s+$/u;
+// After the name, another capitalised name: a person's full name.
+const PERSON_AFTER = /^[  ]+\p{Lu}\p{Ll}/u;
+// « Yao », « Yves » begin with a consonant sound; « Ybrahim » would not.
+const startsWithVowel = (name: string) => /^(?:[aeiouàâéèêëîïôöùûü]|h|y(?![aeiouàâéèêëîïôöùûü]))/i.test(plain(name));
+
+/** The text with each old name, as a whole word and meaning the Expert, replaced by the new one, in one pass. */
 export function withNewNames(text: string, renames: readonly Rename[]): string {
-  let t = text;
-  for (const r of renames) {
-    const names = r.old.map(escape).join("|");
-    const vowel = /^[aeiouyhàâéèêëîïôöùûü]/i.test(plain(r.now));
+  const byName = new Map<string, string>();
+  for (const r of renames) for (const o of r.old) byName.set(o, r.now);
+  if (!byName.size) return text;
+  const names = [...byName.keys()].sort((a, b) => b.length - a.length).map(escape).join("|");
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:([Dd])(?:e |['’]))?(${names})(?![\\p{L}\\p{N}])`, "gu");
+  return text.replace(re, (whole: string, d: string | undefined, name: string, at: number) => {
+    const end = at + whole.length;
+    if (PERSON_BEFORE.test(text.slice(Math.max(0, at - 14), at)) || PERSON_AFTER.test(text.slice(end))) return whole;
+    const now = byName.get(name) ?? name;
     // « de Djénéba » → « d’Alma », « d’Ibrahim » → « de Victor » : the French elision follows the new name.
-    t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])([Dd])(?:e |['’])(${names})(?![\\p{L}\\p{N}])`, "gu"), (_m, d: string) => (vowel ? `${d}’${r.now}` : `${d}e ${r.now}`));
-    t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${names})(?![\\p{L}\\p{N}])`, "gu"), r.now);
-  }
-  return t;
+    if (!d) return now;
+    return startsWithVowel(now) ? `${d}’${now}` : `${d}e ${now}`;
+  });
 }
 
 // The list the app shows, set by the Experts' provider: every title shown goes through `renamed`.

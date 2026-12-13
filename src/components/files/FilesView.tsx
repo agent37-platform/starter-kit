@@ -84,7 +84,7 @@ export function FilesView({
 }) {
   const fb = useFileBrowser(agentId, initialPath, inbox);
   // An Expert's folder keeps the catalogue's name on the drive (« Djeneba », « Kouassi »): it shows under the name the
-  // company gave it (Alma, Victor), in the list and in the path (Leslie, 11/12: « on voit toujours Djénéba partout »).
+  // company gave it (Alma, Victor), in the list and in the path.
   const experts = useExpertsIfAny();
   const shownName = useCallback(
     (path: string, name: string) => {

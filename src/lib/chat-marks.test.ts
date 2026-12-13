@@ -88,3 +88,12 @@ test("movePinned: a dragged pin moves among the shown ones, the others keep thei
   assert.equal(movePinned(marks, shown, "a", "a"), marks);
   assert.equal(movePinned(marks, shown, "zz", "a"), marks);
 });
+
+test("a project made again on the account's copy is not added twice, and keeps its conversation", () => {
+  const first = addProject(NO_MARKS, "s", "Rachat", "p1");
+  assert.ok(first);
+  const again = addProject(first.marks, "s", "Rachat", "p1");
+  assert.ok(again);
+  assert.equal(again.marks.projects?.length, 1);
+  assert.equal(placeIn(again.marks, "k", again.project.id).inProject?.k, "p1");
+});

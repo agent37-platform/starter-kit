@@ -24,3 +24,22 @@ describe("expert renames", () => {
     assert.equal(withNewNames("Prépare le point du matin pour Kouassi : relances et devis.", r), "Prépare le point du matin pour Victor : relances et devis.");
   });
 });
+
+describe("a person who bears the Expert's former name", () => {
+  const r = renamesOf([
+    { displayName: "Victor", defaultName: "Kouassi", driveFolder: "Kouassi" },
+    { displayName: "Yao", defaultName: "Fatou", driveFolder: "Fatou" },
+    { displayName: "Alma", defaultName: "Djénéba", driveFolder: "Djénéba" },
+    { displayName: "Djénéba", defaultName: "Koffi", driveFolder: "Koffi" },
+  ]);
+  it("is never renamed", () => {
+    assert.equal(withNewNames("Envoyer le devis à M. Kouassi", r), "Envoyer le devis à M. Kouassi");
+    assert.equal(withNewNames("Rappeler Mme Kouassi demain", r), "Rappeler Mme Kouassi demain");
+    assert.equal(withNewNames("Kouassi Konan Jean a appelé", r), "Kouassi Konan Jean a appelé");
+    assert.equal(withNewNames("Devis de Kouassi relu", r), "Devis de Victor relu");
+  });
+  it("elides as French does, and renames once", () => {
+    assert.equal(withNewNames("Veille de Fatou", r), "Veille de Yao");
+    assert.equal(withNewNames("Koffi et Djénéba", r), "Djénéba et Alma");
+  });
+});

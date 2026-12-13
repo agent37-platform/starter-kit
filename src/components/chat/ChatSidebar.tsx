@@ -325,8 +325,10 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     setNaming(null);
     if (!n) return;
     if (n.kind === "rename") return update((m) => editProject(m, n.id, { name: projectDraft }));
+    // The id is drawn once: the change is made again on the account's copy and must give the same project.
+    const id = crypto.randomUUID();
     update((m) => {
-      const made = addProject(m, space, projectDraft, crypto.randomUUID());
+      const made = addProject(m, space, projectDraft, id);
       if (!made) return m;
       setFold(`projet:${made.project.id}`, false);
       return n.forKey ? placeIn(made.marks, n.forKey, made.project.id) : made.marks;

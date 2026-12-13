@@ -21,8 +21,8 @@ const SAFE = /^https:\/\/(slack\.com|teams\.microsoft\.com|t\.me)\//;
 // l'entreprise, puis chaque membre relie son compte en envoyant au bot le code montré ici. Le nom de l'expert
 // en tête du message choisit à qui l'on parle.
 export function RelayChannel({ agentId, channel, canManage }: { agentId: string; channel: Channel; canManage: boolean }) {
-  // An Expert of the company, under the name it gave: never a catalogue name it may have changed (Leslie, 11/12).
-  const example = useExpertsIfAny()[0]?.displayName || "Djénéba";
+  // An Expert of the company, under the name it gave: never a catalogue name it may have changed.
+  const example = useExpertsIfAny()[0]?.displayName || "Votre Expert";
   const [status, setStatus] = useState<RelayStatus | null>(null);
   const [link, setLink] = useState<RelayLink | null>(null);
   const [busy, setBusy] = useState(false);

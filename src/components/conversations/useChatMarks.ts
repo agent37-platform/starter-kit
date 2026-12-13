@@ -2,10 +2,35 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { NO_MARKS, setMark, type ChatMarks } from "@/lib/chat-marks";
+import { MARKS_EVENT, changeMarks, readLocalMarks, refreshMarks, syncPrefs } from "@/lib/prefs-sync";
 
 // How often an open page reads the account's pins and projects again, for what another computer changed.
 const REFRESH_MS = 30_000;
-import { MARKS_EVENT, changeMarks, readLocalMarks, refreshMarks, syncPrefs } from "@/lib/prefs-sync";
+
+// One timer and one set of listeners for the whole tab, however many lists use the marks.
+let users = 0;
+let stop: (() => void) | null = null;
+function watchAccount(): () => void {
+  if (users++ === 0) {
+    const again = () => {
+      if (document.visibilityState === "visible") void syncPrefs().then(refreshMarks);
+    };
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("focus", again);
+    const timer = window.setInterval(again, REFRESH_MS);
+    stop = () => {
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("focus", again);
+      window.clearInterval(timer);
+    };
+  }
+  return () => {
+    if (--users === 0) {
+      stop?.();
+      stop = null;
+    }
+  };
+}
 
 // Pinned and archived conversations. Every list re-reads on the same event, so pinning in the rail
 // moves the row elsewhere at once; the back office keeps them for the member's other devices.
@@ -18,18 +43,11 @@ export function useChatMarks() {
     window.addEventListener(MARKS_EVENT, sync);
     window.addEventListener("storage", sync);
     // Back on the page, and every 30 s while it is shown: what the account's other computer pinned or moved.
-    const again = () => {
-      if (document.visibilityState === "visible") void syncPrefs().then(refreshMarks);
-    };
-    document.addEventListener("visibilitychange", again);
-    window.addEventListener("focus", again);
-    const timer = window.setInterval(again, REFRESH_MS);
+    const unwatch = watchAccount();
     return () => {
       window.removeEventListener(MARKS_EVENT, sync);
       window.removeEventListener("storage", sync);
-      document.removeEventListener("visibilitychange", again);
-      window.removeEventListener("focus", again);
-      window.clearInterval(timer);
+      unwatch();
     };
   }, []);
 
