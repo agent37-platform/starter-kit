@@ -225,10 +225,10 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
 }
 
 // A place that shows the live screen (the panel, the large view). Sized by `className`.
-// Past this, still no picture: say the screen does not answer and offer a new try, never an endless wait
-// (OpenBot's start screen, Leslie 03/12). 20 s, not 90 (Leslie 11/12) : measured on a real instance, the address
-// comes in under a second and the socket opens by 6 s; a screen that has sent nothing 14 s later is stuck, not slow.
-// The connection keeps trying behind the message: if the picture comes, it shows.
+// Past this, still no picture: say the screen does not answer and offer a new try, never an endless wait. Measured
+// on a real instance, the address comes in under a second and the socket opens by 6 s; a screen that has sent
+// nothing 14 s later is stuck, not slow. The connection keeps trying behind the message: if the picture comes, it
+// shows. Each « Réessayer » starts a new wait, even when the state stays « connecting ».
 const START_GRACE_MS = 20_000;
 
 export function ComputerScreen({ className }: { className?: string }) {
@@ -236,12 +236,17 @@ export function ComputerScreen({ className }: { className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => attach(ref.current!), [attach]);
   const [slow, setSlow] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     setSlow(false);
     if (status !== "connecting") return;
     const t = setTimeout(() => setSlow(true), START_GRACE_MS);
     return () => clearTimeout(t);
-  }, [status]);
+  }, [status, tries]);
+  const again = () => {
+    setTries((n) => n + 1);
+    retry();
+  };
   return (
     <div className={cn("relative overflow-hidden bg-soft", className)}>
       <div ref={ref} className="absolute inset-0" />
@@ -251,7 +256,7 @@ export function ComputerScreen({ className }: { className?: string }) {
             <>
               <p className="font-semibold text-ink">L’écran de cet ordinateur ne répond pas pour l’instant.</p>
               <p>Réessayez dans un instant. Votre Expert continue de travailler pendant ce temps.</p>
-              <Button variant="outline" size="sm" onClick={retry}>
+              <Button variant="outline" size="sm" onClick={again}>
                 <RotateCw /> Réessayer
               </Button>
             </>
