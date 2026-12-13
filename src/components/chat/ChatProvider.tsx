@@ -226,9 +226,11 @@ export function ChatProvider({
     (sessionId: string, title: string, opts?: { promote?: boolean }) => {
       // Give the freshly-minted thread its own URL (replace, so Back doesn't return to the blank
       // new-chat URL); off-tab it's adopted silently.
-      if (opts?.promote !== false) setOpenThread(sessionId, "replace");
-      // Started from a project: it goes in it (new-in-project.ts).
-      const placed = placeNew(readLocalMarks(), expertKey(agentId, profile), convKey(agentId, profile, sessionId));
+      const promote = opts?.promote !== false;
+      if (promote) setOpenThread(sessionId, "replace");
+      // Started from a project: it goes in it (new-in-project.ts). Only the conversation just opened: one that got
+      // its id in the background is another, which the project never asked for.
+      const placed = promote ? placeNew(readLocalMarks(), expertKey(agentId, profile), convKey(agentId, profile, sessionId)) : null;
       if (placed) {
         storeLocalMarks(placed);
         pushPrefs({ chatMarks: placed });
@@ -239,7 +241,7 @@ export function ChatProvider({
           : [{ session_id: sessionId, title: title.trim().slice(0, 80) || null, last_active: Date.now() }, ...prev]
       );
     },
-    [setOpenThread]
+    [setOpenThread, agentId, profile]
   );
 
   // The conversation pane's run-killer (deleting a thread must also stop any turn still

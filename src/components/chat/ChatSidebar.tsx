@@ -320,8 +320,8 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     keepFocus.current = false;
     e.preventDefault();
   };
-  // A conversation started from a project goes in it as soon as it has its id (Leslie, 12/12 : « permettre de créer
-  // une convo directement dans un projet déjà créé ») : the chat places it (src/lib/new-in-project.ts).
+  // A conversation started from a project goes in it as soon as it has its id:
+  // the chat places it (src/lib/new-in-project.ts).
   const startIn = (project: ChatProject) => {
     setFold(`projet:${project.id}`, false);
     startNewChat();
