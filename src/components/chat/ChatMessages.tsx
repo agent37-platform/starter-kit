@@ -483,6 +483,9 @@ const MessageRow = memo(function MessageRow({
     const tools = m.tools ?? [];
     // A finished reply with nothing to read (a silent turn, tags only): no avatar and « copier » alone.
     if (!live && !sheet && !m.thinking && !m.approvals?.length && !tools.length && !(m.files ?? []).length && (!cleanReply(m.content ?? "").trim() || (!routineThread && isSilentRun(m.content ?? "")))) return null;
+    // A routine's [SILENT] answer that reached a conversation (Leslie, 13/12: Alma, « [SILENT] » under « Réflexion »
+    // three times in a row): its thinking and its tools are not news either. Hidden unless it carries a card or a file.
+    if (!live && !sheet && !routineThread && !m.approvals?.length && !(m.files ?? []).length && isSilentRun(m.content ?? "")) return null;
     // While a tool runs, one live step line; what the expert has written so far stays above it, and the reply
     // it writes once its tools are done shows as it comes (Leslie, 23/11: the reply seemed to vanish mid-turn).
     const toolRunning = tools.some((t) => t.status === "running");
