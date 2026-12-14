@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { BookOpen, Check, CircleDashed, Plug, X } from "lucide-react";
+import { BookOpen, Check, CircleDashed, Plug, RotateCw, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { FIX, pointsLeft, readiness, stage, type JourZero, type Stage } from "@/lib/jour-zero";
 import { cn } from "@/lib/utils";
@@ -63,6 +63,11 @@ export function ExpertReadiness({
   const [jz, setJz] = useState<JourZero | null>(() => cached<JourZero>(jzKey) ?? null);
   const [open, setOpen] = useState(false);
   const updating = useDeployPhase() === "maintenance";
+  // /configuration redoes the checks and rewrites the day-zero file, read again a minute later.
+  const recheck = () => {
+    setOpen(false);
+    onCommand?.("/configuration");
+  };
 
   // Changes as the expert prepares itself: kept a minute, so moving between experts asks nothing.
   useEffect(() => {
@@ -187,8 +192,17 @@ export function ExpertReadiness({
             <DialogDescription>
               {r.state === "absent"
                 ? `${expertName} n’a pas encore fait sa préparation du premier jour.`
-                : `Vérifiée${jz.date ? ` le ${new Date(jz.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}` : ""}. ${pronoun === "il" ? "Il" : "Elle"} se revérifie dès qu’un point est réglé.`}
+                : `Vérifiée${jz.date ? ` le ${new Date(jz.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}` : ""}.`}
             </DialogDescription>
+            {onCommand && (
+              <button
+                type="button"
+                onClick={recheck}
+                className="mt-2 inline-flex h-9 w-fit items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] font-semibold text-ink hover:bg-soft"
+              >
+                <RotateCw className="size-3.5" /> Revérifier maintenant
+              </button>
+            )}
           </DialogHeader>
           {jz.checks.length > 0 &&
             (() => {

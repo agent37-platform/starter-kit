@@ -77,11 +77,14 @@ export function ExpertProfilePanel({
   expert,
   onTab,
   onOpenCall,
+  onCommand,
 }: {
   expert: ProfilePanelExpert;
   /** « Tout voir » of Livrables or Appels: that tab. */
   onTab: (tab: "files" | "calls" | "emails") => void;
   onOpenCall: (id: string) => void;
+  /** « Revérifier maintenant »: sent in a new conversation. */
+  onCommand?: (text: string) => void;
 }) {
   const router = useRouter();
   const open = useProfilePanel();
@@ -234,7 +237,7 @@ export function ExpertProfilePanel({
             {/* The job and the green check on one line (Leslie, 20/11). */}
             <div className="yp-role">
               {expert.role && <span>{expert.role}</span>}
-              <ExpertReadiness variant="dot" agentId={expert.agentId} profileId={expert.profileId} expertName={expert.name} onOpenTools={() => router.push("/integrations/connecteurs")} className="text-[12px]" />
+              <ExpertReadiness variant="dot" agentId={expert.agentId} profileId={expert.profileId} expertName={expert.name} onCommand={onCommand} onOpenTools={() => router.push("/integrations/connecteurs")} className="text-[12px]" />
             </div>
             {expert.email && (
               <button type="button" className="yp-mail" onClick={() => copy(expert.email!, "Adresse e-mail copiée.")} title="Copier l’adresse e-mail">

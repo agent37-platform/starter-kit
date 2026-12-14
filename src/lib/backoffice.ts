@@ -1,3 +1,4 @@
+import type { CompanyChatRequestBody } from "@/lib/company-chat-request";
 import type { AccountDraft, LayoutDraft, LlmAccount } from "@/lib/llm-accounts";
 import type { CheckWrite } from "@/lib/answer-check";
 import type { ModelGroup } from "@/lib/model-options";
@@ -12,7 +13,7 @@ import type { MailIndexView } from "@/lib/mail-index";
 import type { TriggersOverview, TriggerWithKey } from "@/lib/triggers";
 import { vaultPath, type VaultDraft, type VaultEntry, type VaultItem, type VaultList, type VaultOverview, type VaultRef, type VaultScope } from "@/lib/vault";
 import { scopePath, type LlmModelChoice, type LlmOverview, type LlmWritten, type SettingScope } from "@/lib/llm";
-import { isExpertKey, mailPath, mailTargetQuery, type CreateMailInboxInput, type MailTarget, type MailDetail, type MailDraft, type MailInbox, type MailRights, type MailRightsPatch, type MailSummary } from "@/lib/mail";
+import { isExpertKey, mailPath, mailTargetQuery, type CompanyInboxInput, type CreateMailInboxInput, type MailTarget, type MailDetail, type MailDraft, type MailInbox, type MailRights, type MailRightsPatch, type MailSummary } from "@/lib/mail";
 import { isPublicId, type MemoryList, type MemoryNote, type MemoryPatch, type OrgAssignmentDraft, type OrgChart, type OrgGrantDraft, type OrgMember, type OrgRole } from "@/lib/memory";
 import { backofficeUrl, resolverToken } from "@/lib/runtime-config";
 import { SIGNALING_METHOD, type CallRecord, type SignalingStep, type VoiceOption } from "@/lib/voice";
@@ -508,6 +509,13 @@ export const backoffice = {
       failedExperts: Array.isArray(d.failedExperts) ? d.failedExperts.filter((k): k is string => typeof k === "string") : [],
     };
   },
+  // Sécurité: each Expert's autonomy per kind of action, the mailboxes the Experts send from (back office keeps,
+  // engine applies). Admins only, checked there again. Contract: docs/plans/securite-et-chat-entreprise.md.
+  security: (token: string) => call<unknown>("/app/security", { token }),
+  saveSecurity: (token: string, body: unknown) => call<unknown>("/app/security", { method: "PUT", token, body }),
+  // An admin asks Yelema to open the company chat (salons), with who would use it (Leslie, 13/12). The back office
+  // records it and tells Yelema's team; nothing opens here.
+  requestCompanyChat: (token: string, body: CompanyChatRequestBody) => call<{ ok: true }>("/app/company-chat/request", { method: "POST", token, body }),
   // A member asks for an expert they do not have. The back office records it and tells Yelema's
   // team; nothing is installed or charged. Asking twice is the same as asking once.
   requestExpert: (token: string, key: string) => {
@@ -598,6 +606,12 @@ export const backoffice = {
   createMailInbox: (token: string, input: CreateMailInboxInput) => {
     if (!isExpertKey(input.expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
     return call<MailInbox>("/app/mail/inboxes", { method: "POST", token, body: input, timeoutMs: SETTING_WRITE_TIMEOUT_MS });
+  },
+  // The expert uses a Gmail or Outlook box the company already connected (docs/plans/boite-entreprise-expert.md).
+  // A route of its own: a back office that does not know it answers 404, never a Yelema address by mistake.
+  assignCompanyInbox: (token: string, input: CompanyInboxInput) => {
+    if (!isExpertKey(input.expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
+    return call<MailInbox>("/app/mail/inboxes/company", { method: "POST", token, body: input, timeoutMs: SETTING_WRITE_TIMEOUT_MS });
   },
   deleteMailInbox: (token: string, expert: string, target: MailTarget) => {
     if (!isExpertKey(expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
@@ -881,3 +895,5 @@ async function stream(path: string, token: string): Promise<Response> {
   console.error(`[backoffice] ${path}: ${res.status}`, text.slice(0, 300));
   throw unavailable();
 }
+
+

@@ -8,6 +8,9 @@ import type { ScreencastClient } from "@/lib/screencast-client";
 // What the provider drives: noVNC (the instance's desktop) or, for a team member, their experts' tabs.
 type ScreenClient = Pick<RFB, "disconnect" | "focus" | "viewOnly"> & { addEventListener(type: "connect" | "disconnect", fn: () => void): void };
 import { apiFetch } from "@/lib/api";
+import { SCREEN_WAIT_TEXT, screenWait, screenWaitMs, type ScreenWait } from "@/lib/computer-wait";
+import { useWorkspace } from "@/components/WorkspaceProvider";
+import { useMyAgents } from "@/components/useMyAgents";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -23,6 +26,8 @@ const LINGER_MS = 60_000;
 let novnc: Promise<typeof import("@novnc/novnc")> | null = null;
 const loadNoVnc = () => (novnc ??= import("@novnc/novnc").catch((e) => ((novnc = null), Promise.reject(e))));
 const PANEL_KEY = "yelema.computer.panel";
+// The instances whose screen was already asked for in this tab.
+const opened = new Set<string>();
 
 interface ComputerContextValue {
   status: ComputerStatus;
@@ -30,6 +35,8 @@ interface ComputerContextValue {
   // false hands the user the mouse and keyboard.
   setViewOnly: (viewOnly: boolean) => void;
   retry: () => void;
+  // How long the screen may take before « ne répond pas » (lib/computer-wait).
+  wait: ScreenWait;
   // Shows the screen inside `el` (the latest one attached wins); the returned function takes it back.
   attach: (el: HTMLElement) => () => void;
   // The panel beside an expert's chat, remembered across pages and visits.
@@ -58,6 +65,11 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
   const [viewOnly, setViewOnlyState] = useState(true);
   const [panelOpen, setPanelOpenState] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [first, setFirst] = useState(false);
+  const { current } = useWorkspace();
+  const { agents } = useMyAgents(current?.id);
+  const liveStatus = agents.find((a) => a.agent37_id === agentId)?.live_status;
+  const wait = screenWait(first, liveStatus);
   const statusRef = useRef<ComputerStatus>("idle");
   const viewOnlyRef = useRef(true);
   const rfbRef = useRef<ScreenClient | null>(null);
@@ -118,6 +130,8 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
   const connect = useCallback(async () => {
     if (!agentId) return;
     const gen = ++genRef.current;
+    setFirst(!opened.has(agentId));
+    opened.add(agentId);
     rfbRef.current?.disconnect();
     rfbRef.current = null;
     setViewOnly(true);
@@ -217,29 +231,33 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
   const retry = useCallback(() => void connect(), [connect]);
 
   const value = useMemo<ComputerContextValue>(
-    () => ({ status, viewOnly, setViewOnly, retry, attach, panelOpen, setPanelOpen, dialogOpen, setDialogOpen }),
-    [status, viewOnly, setViewOnly, retry, attach, panelOpen, setPanelOpen, dialogOpen]
+    () => ({ status, viewOnly, setViewOnly, retry, wait, attach, panelOpen, setPanelOpen, dialogOpen, setDialogOpen }),
+    [status, viewOnly, setViewOnly, retry, wait, attach, panelOpen, setPanelOpen, dialogOpen]
   );
 
   return <ComputerContext.Provider value={value}>{children}</ComputerContext.Provider>;
 }
 
 // A place that shows the live screen (the panel, the large view). Sized by `className`.
-// Past this, still no picture: say it is slow and offer a new try, never an endless « Connexion… » (OpenBot's
-// start screen, Leslie 03/12).
-const START_GRACE_MS = 90_000;
+// Past its wait (lib/computer-wait), still no picture: say the screen does not answer and offer a new try. The
+// connection keeps trying behind the message: if the picture comes, it shows. Each « Réessayer » starts a new wait.
 
 export function ComputerScreen({ className }: { className?: string }) {
-  const { attach, status, retry } = useComputer();
+  const { attach, status, retry, wait } = useComputer();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => attach(ref.current!), [attach]);
   const [slow, setSlow] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     setSlow(false);
     if (status !== "connecting") return;
-    const t = setTimeout(() => setSlow(true), START_GRACE_MS);
+    const t = setTimeout(() => setSlow(true), screenWaitMs(wait));
     return () => clearTimeout(t);
-  }, [status]);
+  }, [status, tries, wait]);
+  const again = () => {
+    setTries((n) => n + 1);
+    retry();
+  };
   return (
     <div className={cn("relative overflow-hidden bg-soft", className)}>
       <div ref={ref} className="absolute inset-0" />
@@ -247,16 +265,16 @@ export function ComputerScreen({ className }: { className?: string }) {
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-soft px-4 text-center text-sm text-ink-3">
           {status === "lost" || slow ? (
             <>
-              <p className="font-semibold text-ink">{slow ? "L’ordinateur met plus de temps que d’habitude." : "L’écran de cet ordinateur ne répond pas pour l’instant."}</p>
+              <p className="font-semibold text-ink">L’écran de cet ordinateur ne répond pas pour l’instant.</p>
               <p>Réessayez dans un instant. Votre Expert continue de travailler pendant ce temps.</p>
-              <Button variant="outline" size="sm" onClick={retry}>
+              <Button variant="outline" size="sm" onClick={again}>
                 <RotateCw /> Réessayer
               </Button>
             </>
           ) : (
             <div role="status" className="flex w-full max-w-[260px] flex-col items-center gap-2">
               <p className="font-semibold text-ink">Démarrage de l’ordinateur</p>
-              <p>Le premier démarrage prend environ une minute.</p>
+              <p>{SCREEN_WAIT_TEXT[wait ?? "usual"]}</p>
               <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-line">
                 <div className="h-full w-1/3 animate-[computer-start_1.4s_ease-in-out_infinite] rounded-full bg-brand" />
               </div>
