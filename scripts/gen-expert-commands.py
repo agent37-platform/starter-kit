@@ -22,6 +22,15 @@ COMMON = {  # libellé client, ce qui manque (None = rien d'obligatoire), un fic
  "routines": ("Ses routines", None, False),
  "tableau": ("Son tableau de bord", None, False),
 }
+# Ce que la commande fait VRAIMENT chez l'Expert (relu le 12/12) : prime sur la phrase gardée.
+PHRASE = {
+ "onboarding": "Accueillir, régler ce qui manque pour démarrer, et finir sur une liste cochée, sans rien effacer.",
+ "tableau": "Recevoir dans le chat le tableau de bord du métier de l'Expert, à jour.",
+ "configuration": "Faire l'état de l'Expert : ce qui marche, ce qui est cassé, ce qui manque, et le Contexte. « complet » pour le détail et l'autocritique.",
+ "feedback": "Donner un avis sur un livrable : l'Expert en fait une nouvelle version et retient la leçon.",
+}
+# Outils internes à Yelema, jamais montrés à un client.
+INTERNE = {"demo"}
 NEED = {"devis": "le client", "prospects": "la cible", "rdv": "le client", "appeldoffres": "l’appel d’offres",
         "contrat": "la personne ou le contrat", "attestation": "la personne", "mise-en-demeure": "le destinataire",
         "post": "le sujet du post", "visuel": "le visuel voulu", "maquette": "ce qu’il faut maquetter", "annonce": "le poste",
@@ -37,15 +46,34 @@ def examples(t):
     m = re.search(r"## Exemple\s*\n\s*\n(.*)", t)
     return re.findall(r"`([^`]+)`", m.group(1)) if m else []
 experts, defs = {}, {}
+# Les phrases déjà générées, pour une commande dont la fiche ne la porte plus.
+OLD = {}
+if os.path.exists(OUT):
+    for k, v in re.findall(r'^  "([^"]+)": (\{.*\})', open(OUT).read(), re.M):
+        OLD.setdefault(k.split(":")[-1], json.loads(v)["phrase"])
 for d in sorted(glob.glob(f"{SRC}/*/skills/*/8-commandes")):
     key = d[len(SRC)+1:].split("/")[0]
     names = []
     for c in sorted(os.listdir(d)):
         f = f"{d}/{c}/SKILL.md"
-        if not os.path.exists(f) or c in ("commandes",): continue
+        if not os.path.exists(f) or c in ("commandes", "bienvenue") or c in INTERNE: continue
         t = open(f).read()
-        desc = re.search(r'^description:\s*"(.*?)"\s*$', t, re.M).group(1)
-        phrase = re.search(r"Commande /\S+\.\s*(.*?)\s*Utiliser", desc).group(1)
+        # La description courte (« Quand on tape /x : … ») ne porte plus la phrase : elle vit dans la ligne
+        # « > Description détaillée : Commande /x. <phrase> Utiliser… » sous l'en-tête (index allégé, 22/10).
+        long = re.search(r"^> Description (?:détaillée|d'origine) : (.*)$", t, re.M)
+        desc = long.group(1) if long else re.search(r'^description:\s*"(.*?)"\s*$', t, re.M).group(1)
+        m = re.search(r"Commande /\S+\.\s*(.*?)\s*(?:Utiliser|À utiliser|$)", desc)
+        if c in PHRASE:
+            phrase = PHRASE[c]
+        elif c in COMMON and c in OLD:  # une commande commune garde la phrase écrite pour le client
+            phrase = OLD[c]
+        elif m:
+            phrase = m.group(1)
+        elif c in OLD:  # la phrase déjà montrée dans l'app
+            phrase = OLD[c]
+        else:  # « Quand on tape /x : <ce qu'elle fait> »
+            court = re.search(r'^description:\s*"[^":]*:\s*(.*?)"\s*$', t, re.M).group(1).rstrip(".")
+            phrase = court[0].upper() + court[1:] + "."
         exs = examples(t)
         bare = any(e.strip() == f"/{c}" for e in exs)
         cands = [e[len(c)+2:] for e in exs if e.startswith(f"/{c} ")]

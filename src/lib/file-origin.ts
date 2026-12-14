@@ -25,10 +25,35 @@ export function candidateSessions(sessions: readonly SessionSummary[], modifiedM
     .map((s) => s.id);
 }
 
-/** Whether a reply of this history wrote the file, or names it. */
-export function wroteFile(history: readonly ChatHistoryMessage[], path: string): boolean {
+/** Whether a reply of this history wrote the file or gives its path. With `byName`, a reply that gives its file
+ *  name alone, or in a link, counts too (a script of the turn made it): a weaker sign, tried after every path. */
+export function wroteFile(history: readonly ChatHistoryMessage[], path: string, byName = false): boolean {
   const want = normDrivePath(path);
+  const name = want.split("/").pop() ?? "";
   return history.some(
-    (m) => m.role === "assistant" && ((m.files ?? []).some((f) => normDrivePath(f) === want) || drivePathsIn(m.content ?? "").includes(want))
+    (m) =>
+      m.role === "assistant" &&
+      ((m.files ?? []).some((f) => normDrivePath(f) === want) ||
+        drivePathsIn(m.content ?? "").includes(want) ||
+        (byName && namesFile(m.content ?? "", name)))
   );
 }
+
+// The name whole: « Mon-rapport_v1.pdf » does not name « rapport_v1.pdf ».
+function namesFile(text: string, name: string): boolean {
+  if (name.length < 12) return false;
+  const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const whole = new RegExp(`(^|[\\s/("'\`*\\[>|:=])${esc}($|[\\s)"'\`*\\],.;:!?<|])`, "u");
+  return whole.test(text) || whole.test(safeDecode(text));
+}
+
+/** A routine's run (« cron_<routine>_<time> »): never where a member's request is reopened. */
+export const isRoutineSession = (id: string) => id.startsWith("cron_");
+
+const safeDecode = (t: string) => {
+  try {
+    return decodeURIComponent(t);
+  } catch {
+    return t;
+  }
+};
