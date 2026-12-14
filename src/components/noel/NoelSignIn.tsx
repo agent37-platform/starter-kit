@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { wipeDevice } from "@/lib/device-cache-client";
 import { within } from "@/lib/first-screen";
-import { GHOST_LINK, GOLD, GOLD_BUTTON, INPUT, NoelHeading, NoelShell } from "./NoelShell";
+import { GHOST_LINK, GOLD_BUTTON, INPUT, NoelHeading, NoelShell } from "./NoelShell";
 
 // Retrouver son Expert sans la carte : son e-mail, puis le lien reçu. Le lien est consommé par un POST de cette page,
 // jamais par la simple ouverture de l'adresse (les antivirus de messagerie l'ouvrent avant la personne).
@@ -86,7 +86,6 @@ export function NoelSignIn({ link }: { link: { tokenHash: string; type: string }
         </>
       )}
       {step === "sent" && <button type="button" onClick={() => setStep("form")} className={GHOST_LINK}>Changer d’adresse</button>}
-      <p className={`text-center text-[12px] ${GOLD} opacity-80`}>Yelema · Coffret de Noël 2026</p>
     </NoelShell>
   );
 }

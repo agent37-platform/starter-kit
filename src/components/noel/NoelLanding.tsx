@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { CoffretCard } from "@/lib/coffret";
 import { NoelRegister } from "./NoelRegister";
 import { NoelReturnForm } from "./NoelReturnForm";
-import { ExpertCard, GOLD, NoelHeading, NoelShell } from "./NoelShell";
+import { ExpertCard, NoelHeading, NoelShell } from "./NoelShell";
 
 const SWITCH = "min-h-11 text-center text-[15px] font-semibold text-[#F3E3AE] underline-offset-4 hover:underline";
 
@@ -33,7 +33,6 @@ export function NoelLanding({ card, photoUrl = null, notice = null }: { card?: C
           <button type="button" onClick={() => setRegister(true)} className={SWITCH}>Pas encore inscrit ? Inscris-toi</button>
         </>
       )}
-      <p className={`text-center text-[12px] ${GOLD} opacity-80`}>Yelema · Coffret de Noël 2026</p>
     </NoelShell>
   );
 }
