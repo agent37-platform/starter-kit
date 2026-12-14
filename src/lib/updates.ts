@@ -77,6 +77,88 @@ export function updateSummary(text: string, max = 260): string {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max / 2)).trimEnd()}…`;
 }
 
+// A routine pass may bring up several facts, one block each between `---` lines (Leslie, 10/12 : « vois si tout ça va
+// dans Updates »): each becomes its own card, named by its first bold words, else its first sentence.
+export interface UpdateFact {
+  title: string;
+  text: string;
+}
+
+const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/m;
+const ICON = /^\s*(\p{Extended_Pictographic}\uFE0F?)\s*/u;
+// A heading that is not the fact: « Mise à jour : le devis est signé. » is titled by what follows.
+const LABEL = /^(?:mise à jour|rappel|info|à noter)\s*:\s*/i;
+// A period that does not end a sentence: an initial or a choice (« A. »), « M. », « Dr. »… but « à 10 h. » does.
+const NO_END = /(?:^|[\s(«"])(?:\p{L}|Mmes?|Mlle|MM|Dr|Pr|Me|Mgr|Ste?|etc|cf|réf|tél|n°)\.$/iu;
+
+const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** The first sentence of a text, `.` after an abbreviation, an initial or a choice letter not ending it. */
+export function firstSentence(text: string): string {
+  for (const m of text.matchAll(/[.!?…]+(?=\s+["«(\p{Lu}\p{Extended_Pictographic}])/gu)) {
+    const head = text.slice(0, m.index + m[0].length);
+    if (!NO_END.test(head) || /\d\s?h\.$/.test(head)) return head;
+  }
+  return text;
+}
+
+/** The facts of a proposal's text: one per block between `---` lines; a single block gives a single fact. */
+export function updateFacts(text: string, maxTitle = 90): UpdateFact[] {
+  const blocks = text
+    .replace(/```[\s\S]*?(```|$)/g, (m) => m.replace(/^\s*-{3,}\s*$/gm, ""))
+    .split(RULE)
+    .map((b) => b.trim())
+    .filter((b) => b.replace(/[^\p{L}\p{N}]/gu, "").length >= 3);
+  if (blocks.length < 2) return [{ title: "", text: text.trim() }];
+  return blocks.map((b) => {
+    // The title is the fact's first sentence, on its first line (« Mon avis » or a list below is not in it).
+    const line = b.split("\n").map((l) => updateSummary(l, 1000)).find(Boolean) ?? "";
+    const icon = line.match(ICON)?.[1];
+    let title = firstSentence(capital(line.replace(ICON, "").replace(LABEL, ""))).replace(/[\s:;,]+$/, "");
+    if (title.length > maxTitle) title = `${title.slice(0, title.lastIndexOf(" ", maxTitle - 1)).trimEnd()}…`;
+    if (icon) title = `${icon} ${title}`;
+    return { title, text: b };
+  });
+}
+
+// A deliverable link: its card shows it under the text.
+const DELIVERABLE = /\s*:?\s*\[([^\]]*)\]\((?:<)?(?:file:\/\/|sandbox:)?(?:\/home\/node|~)?\/?Livrables\/[^)]*\)/g;
+
+/** A fact's card text: its summary without the title it already shows, starting on a capital. */
+export function factBody(text: string, title: string, max = 260): string {
+  const t = title.replace(/…$/, "").replace(ICON, "");
+  // A link closing its line leaves the text; inside a sentence, its name stays so the sentence still reads.
+  const bare = text
+    .replace(DELIVERABLE, (m, name: string, at: number, all: string) => (/^[ \t]*(?:\n|$)/.test(all.slice(at + m.length)) ? "." : m.replace(/\[[^\]]*\]\([^)]*\)/, name)))
+    .replace(/\.\s*\./g, ".");
+  let out = capital(updateSummary(bare, max + title.length).replace(ICON, "").replace(LABEL, ""));
+  if (t && out.startsWith(t)) out = out.slice(t.length).replace(/^[\s,;:.!?–-]+/, "");
+  out = capital(out);
+  if (out.length <= max) return out;
+  const cut = out.slice(0, max - 1);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max / 2)).trimEnd()}…`;
+}
+
+/** The card's text and the Expert's « Mon avis : », shown apart. */
+export function splitAvis(summary: string): { fact: string; avis: string } {
+  const at = summary.search(/(?:^|\s)Mon avis\s*:/);
+  if (at < 0) return { fact: summary, avis: "" };
+  return { fact: summary.slice(0, at).trim(), avis: summary.slice(at).replace(/^\s*Mon avis\s*:\s*/, "") };
+}
+
+/** The answer of a routine pass: its first turn's last words, never a reply to « Oui, vas-y » taken up after. */
+export function passAnswer(history: readonly { role: string; content?: string | null }[]): string {
+  let answer = "";
+  for (const m of history) {
+    if (m.role === "user" && answer) break;
+    if (m.role === "assistant" && m.content?.trim()) answer = m.content;
+  }
+  return answer;
+}
+
+/** A fact's own key, under its conversation's: « Plus tard » and « Oui, vas-y » act on one card, not the whole pass. */
+export const factKey = (key: string, index: number) => `${key}#${index}`;
+
 /** The day heading a card sits under: Aujourd’hui, Hier, else the weekday and date. */
 export function dayLabel(at: number, now = Date.now()): string {
   const start = new Date(now);

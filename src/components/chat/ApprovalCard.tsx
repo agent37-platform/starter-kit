@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, Ban, Check, ChevronDown, ChevronUp, Clock, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
-import { alwaysLabel, approvalKind, isOpen, timeLeft, type ApprovalChoice, type ApprovalKind, type ApprovalRequest } from "@/lib/approval";
+import { alwaysLabel, approvalKind, isOpen, standingLabel, timeLeft, type ApprovalChoice, type ApprovalKind, type ApprovalRequest } from "@/lib/approval";
 import { boldRuns, mailPreview } from "@/lib/mail-preview";
 import { cn } from "@/lib/utils";
 import { MailFrame } from "./MailFrame";
@@ -28,6 +28,16 @@ const WORDS: Record<ApprovalKind, { yes: string; always: string | null; done: Re
       deny: "Refusé : rien n’a changé.",
     },
     expired: "Demande expirée : rien n’a changé.",
+  },
+  delete: {
+    yes: "Supprimer",
+    always: null,
+    done: {
+      once: "Autorisé : l’Expert supprime.",
+      always: "Autorisé : l’Expert supprime.",
+      deny: "Annulé : rien n’a été supprimé.",
+    },
+    expired: "Demande expirée : rien n’a été supprimé.",
   },
   action: {
     yes: "Autoriser",
@@ -167,7 +177,7 @@ export function ApprovalCard({
   }
   if (answered && !unfolded) {
     const denied = approval.choice === "deny";
-    const request = firstLine(approval.message);
+    const request = standingLabel(firstLine(approval.message));
     return (
       <button
         type="button"

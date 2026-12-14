@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  alwaysOffer,
   answerOutcome,
   answerReply,
   applyOutcome,
   cardOf,
+  freshParked,
+  heldApprovals,
   isHeld,
   listReply,
   localAfter,
@@ -32,7 +35,7 @@ describe("pending-sends: the list", () => {
   it("reads a row of the contract", () => {
     assert.deepEqual(parseSends({ data: [row()] }), [{
       id: ID, sessionId: "s1", status: "pending", message: "Envoyer un message avec Gmail : awa@x.ci\nObjet : Devis\n\nBonjour", fingerprint: FP,
-      createdAt: Date.parse("2026-12-04T09:58:00Z"), expiresAt: Date.parse("2026-12-11T09:58:00Z"), result: null,
+      createdAt: Date.parse("2026-12-04T09:58:00Z"), expiresAt: Date.parse("2026-12-11T09:58:00Z"), result: null, routine: null, blocked: [], channel: null,
     }]);
   });
 
@@ -191,5 +194,57 @@ describe("pending-sends: in the conversation", () => {
     const cards = [{ state: "pending", expiresAt: NOW + 90_000 }, { state: "pending", expiresAt: NOW + 30_000 }, { state: "pending", expiresAt: NOW - 1 }, { state: "expired", expiresAt: NOW + 5 }, { state: "answered", expiresAt: NOW + 1 }, { state: "sending", expiresAt: NOW + 2 }];
     assert.deepEqual(turnCardSignals(cards, NOW), { nextDeadline: NOW + 30_000, expired: 1 });
     assert.deepEqual(turnCardSignals([], NOW), { nextDeadline: null, expired: 0 });
+  });
+});
+
+describe("envois mis de côté par une routine (R8/R9)", () => {
+  const routineRow = (over: Record<string, unknown> = {}) => row({ routine: { job: "a1b2c3", nom: "Relances" }, bloques: ["awa@x.ci"], canal: "gmail", ...over });
+
+  it("lit la routine, les destinataires bloqués et le canal ; un envoi de conversation n'en a pas", () => {
+    const [s] = parseSends({ data: [routineRow()] });
+    assert.deepEqual(s.routine, { job: "a1b2c3", name: "Relances" });
+    assert.deepEqual(s.blocked, ["awa@x.ci"]);
+    assert.equal(s.channel, "gmail");
+    assert.deepEqual(parseSends({ data: [routineRow({ routine: "a1b2c3" })] })[0].routine, { job: "a1b2c3", name: null });
+    const plain = parseSends({ data: [row()] })[0];
+    assert.equal(plain.routine, null);
+    assert.deepEqual(plain.blocked, []);
+  });
+
+  it("un destinataire illisible vide la liste : « Toujours » n'est pas proposé", () => {
+    const [s] = parseSends({ data: [routineRow({ bloques: ["awa@x.ci", "<script>"] })] });
+    assert.deepEqual(s.blocked, []);
+    assert.equal(alwaysOffer(s, () => true), null);
+  });
+
+  it("M4 : l'empreinte de la consigne avec laquelle la routine a tourné, si l'instance la donne et qu'elle est valable", () => {
+    const sha = "c".repeat(64);
+    assert.deepEqual(parseSends({ data: [routineRow({ routine: { job: "a1b2c3", nom: "Relances", consigne_sha256: sha } })] })[0].routine, { job: "a1b2c3", name: "Relances", consigneSha256: sha });
+    assert.deepEqual(parseSends({ data: [routineRow({ routine: { job: "a1b2c3", consigne_sha256: "pas-un-hash" } })] })[0].routine, { job: "a1b2c3", name: null });
+  });
+
+  it("« Toujours » : seulement d'une routine, par un canal connu, chaque destinataire accepté", () => {
+    const s = parseSends({ data: [routineRow()] })[0];
+    assert.deepEqual(alwaysOffer(s, () => true), { routine: "Relances", recipients: ["awa@x.ci"] });
+    assert.equal(alwaysOffer({ ...s, channel: null }, () => true), null);
+    assert.equal(alwaysOffer({ ...s, routine: null }, () => true), null);
+    assert.equal(alwaysOffer(s, () => false), null);
+  });
+
+  it("« Envoyer cette fois » ou « Toujours » non signé, ou refusé par l'instance : rien n'est parti, on peut réessayer", () => {
+    assert.deepEqual(answerReply(403, { error: { code: "forbidden" } }), { http: 409, body: { status: "unsigned" } });
+    const o = answerOutcome(409, { status: "unsigned", message: "Ajoutez au moins un destinataire." });
+    assert.deepEqual(o, { kind: "retry", note: "Rien n’est parti : Ajoutez au moins un destinataire." });
+    const bare = answerOutcome(409, { status: "unsigned" });
+    assert.equal(bare.kind, "retry");
+    assert.match(bare.kind === "retry" ? bare.note : "", /^Rien n’est parti/);
+  });
+
+  it("cloche : les envois en attente ; annonce : ceux d'une routine, une seule fois", () => {
+    const list = parseSends({ data: [routineRow(), row({ id: "1123456789abcdef" }), routineRow({ id: "2123456789abcdef", status: "done" })] });
+    assert.deepEqual(heldApprovals(list, "ag", "p", NOW).map((p) => p.sendId), [ID, "1123456789abcdef"]);
+    assert.deepEqual(freshParked(list, NOW - 3_600_000, new Set(), NOW).map((s) => s.id), [ID]);
+    assert.deepEqual(freshParked(list, NOW - 3_600_000, new Set([ID]), NOW), []);
+    assert.deepEqual(freshParked(list, NOW, new Set(), NOW), []);
   });
 });

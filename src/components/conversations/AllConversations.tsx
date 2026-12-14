@@ -1,5 +1,6 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArchiveRestore, CheckCheck, Lock, Pin, Repeat, Search } from "lucide-react";
@@ -73,6 +74,8 @@ export function AllConversations({ initial = null }: { initial?: ServerReading<R
         (!needle || fold(r.session.routine ?? r.session.title ?? "").includes(needle)) &&
         (filter !== "non-lues" || unreadIds.has(r.session.session_id)) &&
         (filter !== "routines" || Boolean(r.session.routine)) &&
+        // Routine runs never fill « Tout » (Leslie, 10/12 : « ça pollue »), unless taken up from Updates; a search finds them.
+        (filter !== "tout" || needle || !r.session.routine || (marks.dug ?? []).includes(keyOf(r))) &&
         (!who || (who === "entreprise" ? r.expert === null : r.expert?.profileId === who)) &&
         r.at >= from &&
         (filter === "archivees") === archivedKeys.has(keyOf(r))
@@ -205,7 +208,7 @@ export function AllConversations({ initial = null }: { initial?: ServerReading<R
                     <span className="min-w-0 flex-1">
                       <span className={cn("flex items-center gap-1.5 truncate text-sm text-ink", unread ? "font-bold" : "font-semibold")}>
                         {r.session.routine && <Repeat className="size-3.5 shrink-0 text-ink-3" />}
-                        <span className="truncate">{r.session.routine ?? (r.session.title || "Nouvelle conversation")}</span>
+                        <span className="truncate">{renamed(r.session.routine ?? (r.session.title || "Nouvelle conversation"))}</span>
                       </span>
                       <span className="block truncate text-xs text-ink-3">{r.expert ? r.expert.displayName : "Chat d’entreprise"}</span>
                     </span>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deliveryLabel, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf } from "./routines.ts";
+import { deliveryLabel, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentOnly, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf, withoutSilentMarker } from "./routines.ts";
 
 const sp = (s: string) => s.replace(/\u00a0/g, " ");
 
@@ -20,6 +20,19 @@ test("[SILENT] answers, alone or on their own line, never mid-sentence", () => {
   assert.equal(isSilentRun("  [silent] Rien de neuf"), true);
   assert.equal(isSilentRun("Rien de neuf aujourd’hui.\nNO_REPLY"), true);
   assert.equal(isSilentRun("Le mode [SILENT] est utile."), false);
+  // A run that only says it found nothing counts as a silent pass, but its message is still shown.
+  for (const nothing of ["Aucune nouvelle réunion terminée depuis mon dernier passage.", "Rien à signaler.", "Rien de neuf depuis 17 h 30.",
+    "Pas de nouvelle réunion avec une trace. Tout est déjà traité.", "**Aucune réunion** à traiter pour l’instant.", "RAS", "Tout est déjà traité."]) {
+    assert.equal(runOutcome(nothing), "silent", nothing);
+    assert.equal(isSilentRun(nothing), false, nothing);
+  }
+  for (const real of ["Aucune réunion n’a de compte rendu, mais le comité de 15 h a trois actions : 1. relancer Awa…" + " Détail du point. ".repeat(12),
+    "Compte rendu du comité de 15 h : trois actions à répartir.", "Rien de neuf côté prix, mais Hyper Lagune lance une promo : https://exemple.ci/promo",
+    "Aucune réponse de Konan depuis lundi : je propose de le relancer demain à 9 h. Je le fais ? Le devis expire vendredi et Prosuma attend notre prix. Dernier point : la facture 112 reste impayée.",
+    "Aucune réponse de Konan depuis lundi.", "Aucune nouvelle de Prosuma sur le devis.", "Pas de réunion demain : le comité est reporté à lundi.", "Pas de réunion demain : le comité est reporté à lundi, je préviens Awa ?",
+    "Pas de réunion demain, le comité est reporté.", "Rien à signaler sauf la facture 112 impayée.", "Aucune réunion à traiter mais Awa attend le devis."]) {
+    assert.equal(runOutcome(real), "sent", real.slice(0, 40));
+  }
   assert.equal(isSilentRun(""), false);
   assert.equal(runOutcome("[SILENT]"), "silent");
   assert.equal(runOutcome("Voici le point."), "sent");
@@ -152,4 +165,18 @@ test("toutes les N minutes en mots, jamais l’expression brute", () => {
   assert.equal(scheduleLabel("1d"), "Tous les jours");
   assert.equal(scheduleLabel("every 0m"), "Horaire : every 0m");
   assert.match(scheduleLabel("*/15 8-18 * * 1-5"), /^Toutes les 15 minutes de 8\sh à 18\sh, du lundi au vendredi$/);
+});
+
+test("a conversation hides a reply made only of the marker, keeps any text or file without it", () => {
+  for (const only of ["[SILENT]", "  NO_REPLY  ", "[SILENT]\nNO_REPLY", "[no_reply]."]) assert.equal(isSilentOnly(only), true, only);
+  const mail = "J’ai relancé Awa par mail, elle répond d’ici vendredi. [SILENT]";
+  assert.equal(isSilentOnly(mail), false);
+  assert.equal(withoutSilentMarker(mail), "J’ai relancé Awa par mail, elle répond d’ici vendredi.");
+  assert.equal(withoutSilentMarker("[SILENT] Rien de neuf côté Prosuma.\nNO_REPLY"), "Rien de neuf côté Prosuma.");
+  const file = "MEDIA:~/Livrables/devis-prosuma.pdf\n[SILENT]";
+  assert.equal(isSilentOnly(file), false);
+  assert.equal(withoutSilentMarker(file), "MEDIA:~/Livrables/devis-prosuma.pdf");
+  assert.equal(isSilentOnly("https://docs.google.com/document/d/abc\nNO_REPLY"), false);
+  assert.equal(withoutSilentMarker("Le mode [SILENT] est utile."), "Le mode [SILENT] est utile.");
+  assert.equal(isSilentOnly(""), false);
 });

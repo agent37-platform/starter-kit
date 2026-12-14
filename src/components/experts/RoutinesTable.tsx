@@ -1,9 +1,11 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { Fragment, useState } from "react";
-import { ChevronDown, History, Loader2, MoreHorizontal, Paperclip, Pencil, Play, Trash2 } from "lucide-react";
+import { ChevronDown, History, Loader2, MoreHorizontal, Paperclip, Pencil, Play, Send, Trash2 } from "lucide-react";
 import { absoluteFr, relativeFr } from "@/lib/fr-dates";
-import { ROUTINE_TIMEZONE, isOneOff, scheduleLabel, type Routine } from "@/lib/routines";
+import { ROUTINE_TIMEZONE, isOneOff, isUpkeep, scheduleLabel, type Routine } from "@/lib/routines";
+import type { GrantView } from "@/lib/routine-sends";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -58,6 +60,10 @@ export interface RoutineActions {
   /** Turn the chosen routines on or off; true when the whole selection went through. */
   onBulk: (routines: Routine[], enabled: boolean) => Promise<boolean>;
   bulkBusy: boolean;
+  /** Each routine's agreement to send on its own (`null`: the instance does not take one). */
+  grants?: Record<string, GrantView> | null;
+  /** Opens « Cette routine peut-elle envoyer seule ? » for a routine already on. */
+  onSends?: (r: Routine) => void;
 }
 
 // All of an expert's routines in one table: its own first (active or paused, with a switch and a
@@ -149,7 +155,7 @@ export function RoutinesTable({ routines, ...act }: { routines: Routine[] } & Ro
                     <Check label={`Sélectionner ${r.name}`} on={selected.has(r.id)} onChange={() => setMany([r], !selected.has(r.id))} />
                   </td>
                   <td className="max-w-[24rem] px-3 py-3">
-                    <p className="font-semibold text-ink">{r.name}</p>
+                    <p className="font-semibold text-ink">{renamed(r.name)}</p>
                     {!open.has(r.id) && <p className="line-clamp-2 text-[13px] text-ink-2">{r.task || r.summary}</p>}
                     <button
                       type="button"
@@ -230,7 +236,7 @@ export function RoutinesTable({ routines, ...act }: { routines: Routine[] } & Ro
   );
 }
 
-export function RowMenu({ routine: r, busy, onRunNow, onHistory, onEdit, onRemove }: { routine: Routine; busy: boolean } & RoutineActions) {
+export function RowMenu({ routine: r, busy, onRunNow, onHistory, onEdit, onRemove, grants, onSends }: { routine: Routine; busy: boolean } & RoutineActions) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -250,6 +256,11 @@ export function RowMenu({ routine: r, busy, onRunNow, onHistory, onEdit, onRemov
         <DropdownMenuItem onSelect={() => onEdit(r)}>
           <Pencil /> Modifier
         </DropdownMenuItem>
+        {grants && onSends && r.enabled && !isUpkeep(r) && (
+          <DropdownMenuItem onSelect={() => onSends(r)}>
+            <Send /> Envois autorisés
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => onRemove(r)}>
           <Trash2 /> Supprimer

@@ -1,6 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { renamed } from "@/lib/expert-renames";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
+import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useConversationStatus } from "@/components/activity/hooks";
 import { Archive, Check, ChevronRight, CornerDownRight, Folder, FolderMinus, FolderPlus, Layers, Link2, Loader2, MoreHorizontal, Palette, Pencil, Pin, PinOff, Plus, RotateCw, Search, Sparkles, Trash2, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -8,7 +12,8 @@ import { useNotifications, usePendingApprovals } from "@/components/activity/Act
 import { convKey, expertKey } from "@/lib/activity";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
-import { PROJECT_COLORS, PROJECT_NAME_MAX, addProject, arrangeWithProjects, editProject, placeIn, projectsOf, removeProject, type ChatProject } from "@/lib/chat-marks";
+import { PROJECT_COLORS, PROJECT_NAME_MAX, addProject, arrangeWithProjects, editProject, movePinned, placeIn, projectsOf, removeProject, type ChatProject } from "@/lib/chat-marks";
+import { startsDrag } from "@/lib/row-drag";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
@@ -25,7 +30,7 @@ import { isProposal, proposalLabel } from "@/lib/proposals";
 import { UPDATES_SESSION, inUpdates, isUpdates } from "@/lib/updates";
 
 // A proposal (a routine run that delivered) by its subject, a background task by its routine, else its title.
-const labelOf = (s: ChatSession) => (s.background ? s.routine ?? "" : isProposal(s) ? proposalLabel(s) : s.title || "Nouvelle conversation");
+const labelOf = (s: ChatSession) => renamed(s.background ? s.routine ?? "" : isProposal(s) ? proposalLabel(s) : s.title || "Nouvelle conversation");
 
 // Hermes reports seconds or milliseconds depending on the build.
 const activeAt = (s: ChatSession) => toMs(s.last_active);
@@ -76,6 +81,30 @@ function groupSessions(sessions: ChatSession[]): { label: string; items: ChatSes
 // No « Archivées » here (Leslie, 25/10): archived conversations are found under Toutes les conversations.
 type Filter = "all" | "unread" | "routines";
 const PINNED = "Épinglées";
+
+// A pinned conversation moves by dragging it (Leslie, 10/12): with the mouse after a few pixels, so a click still
+// opens it; on a touch screen after a long press, so the list still scrolls; with the keyboard by Space then the arrows.
+function SortableRow({ id, disabled, children }: { id: string; disabled: boolean; children: ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled });
+  const fromRow = Object.fromEntries(
+    Object.entries(listeners ?? {}).map(([name, on]) => [name, (e: SyntheticEvent) => startsDrag(e.currentTarget, e.target as Element, name === "onKeyDown") && on(e)])
+  );
+  return (
+    <div
+      ref={(el) => {
+        setNodeRef(el);
+        setActivatorNodeRef(el);
+      }}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      {...attributes}
+      {...fromRow}
+      aria-roledescription="conversation déplaçable"
+      className={cn("rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-brand/40", isDragging && "relative z-10 cursor-grabbing bg-surface shadow-lg")}
+    >
+      {children}
+    </div>
+  );
+}
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Tout" },
   { id: "unread", label: "Non lues" },
@@ -160,9 +189,10 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     // « Tout » holds what the expert proposed on its own too; background tasks stay under « Routines » with the routines'
     // runs. An unread one still shows in « Non lues » and the bell. A search still finds them.
     if (filter === "all" && !q) found = found.filter((s) => !s.background);
-    // What the expert proposes on its own waits in Updates until the member takes it up; without a profile there is
-    // no Updates row, so it stays in the list.
-    if (profile && filter === "all" && !q) found = found.filter((s) => !inUpdates(s, convKey(agentId, profile, s.session_id), marks));
+    // What the expert proposes on its own waits in Updates until the member takes it up. Without a profile there is
+    // no Updates row: its routine runs stay under « Routines » and « Non lues », never in « Tout » (Leslie, 10/12 :
+    // « les crons, routines ne doivent pas être dans tout, ça pollue »).
+    if (filter === "all" && !q) found = found.filter((s) => !inUpdates(s, convKey(agentId, profile, s.session_id), marks));
     const arranged = arrangeWithProjects(found, (s) => convKey(agentId, profile, s.session_id), marks, space);
     // Projects head « Tout »; a search or a filter lists what it finds by date.
     const inProjects = filter === "all" && !q;
@@ -170,6 +200,17 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     return { projects: inProjects ? arranged.projects : [], dated: [...(pinned.length ? [{ label: PINNED, items: pinned }] : []), ...groupSessions(rest)] };
   }, [sessions, query, filter, statusOf, marks, agentId, profile, space]);
   const groups = rail.dated;
+  // Pinned rows are put in order by dragging, in « Tout » without a search (a filter shows a part of them).
+  const canSort = filter === "all" && !query.trim();
+  const dndId = useId();
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 350, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+  const onPinnedDrop = (shown: string[]) => ({ active, over }: DragEndEvent) => {
+    if (over && active.id !== over.id) update((m) => movePinned(m, shown, String(active.id), String(over.id)));
+  };
   const projects = projectsOf(marks, space);
   const projectOf = (s: ChatSession) => marks.inProject?.[keyOf(s)] ?? null;
   // Updates, at the head of an expert's rail: its proposals not taken up yet, the unread ones counted.
@@ -284,8 +325,10 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     setNaming(null);
     if (!n) return;
     if (n.kind === "rename") return update((m) => editProject(m, n.id, { name: projectDraft }));
+    // The id is drawn once: the change is made again on the account's copy and must give the same project.
+    const id = crypto.randomUUID();
     update((m) => {
-      const made = addProject(m, space, projectDraft, crypto.randomUUID());
+      const made = addProject(m, space, projectDraft, id);
       if (!made) return m;
       setFold(`projet:${made.project.id}`, false);
       return n.forKey ? placeIn(made.marks, n.forKey, made.project.id) : made.marks;
@@ -676,7 +719,21 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                     {g.label}
                     <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-soft px-1.5 text-[11px] tabular-nums tracking-normal">{g.items.length}</span>
                   </button>
-                  {!shut && <nav className="flex flex-col gap-0.5">{g.items.map(renderRow)}</nav>}
+                  {!shut && g.label === PINNED && canSort && g.items.length > 1 ? (
+                    <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onPinnedDrop(g.items.map(keyOf))}>
+                      <SortableContext items={g.items.map(keyOf)} strategy={verticalListSortingStrategy}>
+                        <nav className="flex flex-col gap-0.5">
+                          {g.items.map((s) => (
+                            <SortableRow key={s.session_id} id={keyOf(s)} disabled={editingId === s.session_id}>
+                              {renderRow(s)}
+                            </SortableRow>
+                          ))}
+                        </nav>
+                      </SortableContext>
+                    </DndContext>
+                  ) : (
+                    !shut && <nav className="flex flex-col gap-0.5">{g.items.map(renderRow)}</nav>
+                  )}
                 </div>
               );
             })}

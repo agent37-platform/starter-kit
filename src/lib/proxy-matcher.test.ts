@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
+import { crossSiteWrite } from "./csrf.ts";
 import { PROXY_MATCHER } from "./proxy-matcher.ts";
 
 const passes = (path: string) => new RegExp(`^${PROXY_MATCHER}$`).test(path);
@@ -21,5 +22,12 @@ describe("PROXY_MATCHER", () => {
 
   it("laisse dehors les fichiers statiques et le trafic des instances", () => {
     for (const p of ["/_next/static/chunks/a.js", "/_next/image", "/favicon.ico", "/logos/yelema.svg", "/experts/pied/a.webp", "/yele/yele.mp4", "/api/yele-mcp", "/api/composio-mcp", "/api/firecrawl/v2/scrape", "/v2/scrape", "/v1/search", "/api/memory-mcp", "/api/stt/v1/audio/transcriptions", "/api/webhooks/meetstream", "/api/meetings/icons/video.png", "/api/meetings/photo/visage.png"]) assert.equal(passes(p), false, p);
+  });
+
+  it("les accords d'envoi des routines passent par la garde CSRF du proxy : un retrait venu d'un autre site est refusé", () => {
+    for (const p of ["/api/agents/x/routines/j1/send-permission", "/api/agents/x/routines/send-permissions", "/api/agents/x/chat/pending-approvals/0123456789abcdef"]) assert.equal(passes(p), true, p);
+    const h = (o: Record<string, string>) => ({ get: (n: string) => o[n.toLowerCase()] ?? null });
+    assert.equal(crossSiteWrite("DELETE", h({ "sec-fetch-site": "cross-site", origin: "https://pirate.example" }), "app.yelema.ai"), true);
+    assert.equal(crossSiteWrite("POST", h({ "sec-fetch-site": "same-origin" }), "app.yelema.ai"), false);
   });
 });

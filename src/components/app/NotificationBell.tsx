@@ -1,8 +1,9 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { proposalBody, proposalTitle } from "@/lib/proposals";
 import Link from "next/link";
-import { AlertTriangle, Bell, CheckCheck, MessageSquare, Repeat, SquarePen, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Bell, CheckCheck, ChevronRight, MessageSquare, Repeat, ShieldCheck, SquarePen, type LucideIcon } from "lucide-react";
 import { useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
@@ -128,7 +129,7 @@ export function NotificationBell() {
                   </span>
                   <span className="min-w-0 grow">
                     <span className="flex items-baseline gap-2">
-                      <span className={cn("min-w-0 grow text-[13.5px] leading-snug", i.unread ? "font-semibold text-ink" : "text-ink-2")}>{title}</span>
+                      <span className={cn("min-w-0 grow text-[13.5px] leading-snug", i.unread ? "font-semibold text-ink" : "text-ink-2")}>{renamed(title)}</span>
                       <span className="shrink-0 text-[11.5px] text-ink-3">{relativeFr(i.at)}</span>
                     </span>
                     {detail && <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-snug text-ink-3">{detail}</span>}
@@ -139,6 +140,16 @@ export function NotificationBell() {
             })}
           </div>
         )}
+        {/* The history of every answer, always reachable, even with nothing to approve (Leslie, 10/12). */}
+        <div className="border-t border-line p-1.5">
+          <DropdownMenuItem asChild className="gap-2.5 rounded-xl px-2.5 py-2.5">
+            <Link href="/a-valider?onglet=historique" data-bell-accords>
+              <ShieldCheck className="size-4 shrink-0 text-ok" />
+              <span className="grow text-[13.5px] font-semibold text-ink">Accords</span>
+              <ChevronRight className="size-4 text-ink-3" />
+            </Link>
+          </DropdownMenuItem>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

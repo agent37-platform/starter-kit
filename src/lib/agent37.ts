@@ -5,6 +5,7 @@ import type { DriveTree } from "./drive-paths";
 import { EXEC_TIMEOUT_MS, JSON_TIMEOUT_MS, withTimeout } from "./fetch-timeout";
 import { authViaBackoffice } from "./runtime-config";
 import type { RunOutcome } from "./routines";
+import { dropInit, routineSendsPath, type Envelope } from "./routine-sends";
 import { gatewayFetch, gatewayInstancePath, gatewayPortHeaders, runtimeGateway, withMemberSession, type RuntimeGateway } from "./runtime-gateway";
 import { gatewayUser, gatewayUserMode, serviceCaller } from "./service-call";
 import type {
@@ -355,8 +356,17 @@ export const agent37 = {
   // routes answers 404, and a 409 body names why. The answer lasts as long as the send, and is never asked twice.
   pendingSends: (id: string, profileQuery = "") =>
     instanceFetch(id, `/v1/pending-approvals${profileQuery}`, withTimeout({ headers: { Accept: "application/json" } }, JSON_TIMEOUT_MS)),
-  answerPendingSend: (id: string, sendId: string, body: { choice: "once" | "deny"; fingerprint?: string; profile?: string }) =>
+  // `always` carries the back office's signed agreement: the instance writes it, then runs this send once.
+  answerPendingSend: (id: string, sendId: string, body: { choice: "once" | "deny" | "always"; fingerprint?: string; profile?: string; envelope?: Envelope }) =>
     instanceFetch(id, `/v1/pending-approvals/${encodeURIComponent(sendId)}`, withTimeout({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, EXEC_TIMEOUT_MS)),
+
+  // A routine's agreement to send on its own (plan routines-envois-autorises §3 bis). Raw responses, never retried.
+  routineSends: (id: string, profileQuery = "") =>
+    instanceFetch(id, routineSendsPath("", profileQuery), withTimeout({ headers: { Accept: "application/json" } }, JSON_TIMEOUT_MS)),
+  setRoutineSend: (id: string, job: string, envelope: Envelope, profile?: string) =>
+    instanceFetch(id, routineSendsPath(job), withTimeout({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ envelope, ...(profile ? { profile } : {}) }) }, JSON_TIMEOUT_MS)),
+  dropRoutineSend: (id: string, job: string, profileQuery = "", envelope: Envelope | null = null) =>
+    instanceFetch(id, routineSendsPath(job, profileQuery), withTimeout(dropInit(envelope), JSON_TIMEOUT_MS)),
 
   // ---- Per-instance file browser (Agents API /v1/files) — JSON surfaces only. The byte surfaces
   // (GET/PUT /v1/files/content, GET /v1/files/archive) stream and so go through instanceFetch. ----

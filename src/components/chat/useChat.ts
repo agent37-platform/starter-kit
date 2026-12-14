@@ -9,6 +9,7 @@ import { chatFailureMessage, OFFLINE, restartingOr, TURN_FAILED } from "@/lib/ch
 import { failureFallback, parseTurnStatus, type TurnStatus } from "@/lib/turn-status";
 import { batchQueued, hasWritten, insertBefore, isSteer, placeSplit, splitReply, steerText, takeWaiting, unreadSteerCount } from "@/lib/chat-queue";
 import { profileQuery } from "@/lib/profile-id";
+import { keepAccord } from "@/components/approvals/useAccords";
 import { toolPhrase } from "@/lib/tool-steps";
 import { isNetworkError, newMessageKey, withoutRunningTurn } from "@/lib/turn-idempotency";
 import { forgetRunningTurn, keepRunningTurn, runningTurn } from "@/lib/running-turns";
@@ -1063,12 +1064,15 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
       }).then((res) => answerOutcome(res.status), () => "error" as const);
       if (outcome !== "error") {
         turns.settled(requestId);
+        // Kept in « Accords › Historique » (Leslie, 10/12): only what the instance took.
+        const asked = run.assistant.approvals?.find((a) => a.requestId === requestId);
+        if (outcome === "answered" && asked) void keepAccord(agentId, profile, asked.message, choice);
         return settle(outcome, choice);
       }
       settle("pending");
       setError("Votre réponse n’a pas pu être transmise. Réessayez.");
     },
-    [agentId, patchRun, turns]
+    [agentId, profile, patchRun, turns]
   );
 
   // Reads the open thread again once something outside a turn wrote into it (a parked send's outcome).

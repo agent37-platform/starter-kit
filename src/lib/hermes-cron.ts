@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { parse } from "yaml";
 import { agent37, instanceFetch, instancePortFetch } from "@/lib/agent37";
 import { ApiError } from "@/lib/http";
@@ -158,6 +159,7 @@ function toRoutine(job: HermesJob, expertName: string): Routine {
     lastRunAt: job.last_run_at ?? null,
     deliver: job.deliver ?? null,
     nextRunAt: job.enabled ? (job.next_run_at ?? null) : null,
+    promptSha256: createHash("sha256").update(job.prompt ?? "", "utf8").digest("hex"),
   };
 }
 
@@ -207,6 +209,12 @@ export const hermesCron = {
   hermesName: async (agentId: string, profile: string, id: string): Promise<string> => {
     const { job } = await hermes<{ job: HermesJob }>(agentId, "GET", jobPath(profile, id));
     return job.name ?? "";
+  },
+
+  // The prompt as Hermes keeps it, byte for byte: an agreement to send is checked against it when set (lib/routine-sends).
+  prompt: async (agentId: string, profile: string, id: string): Promise<string> => {
+    const { job } = await hermes<{ job: HermesJob }>(agentId, "GET", jobPath(profile, id));
+    return job.prompt ?? "";
   },
 
   // The expert's objectives, read-only (image I68); null on an image without them (404).

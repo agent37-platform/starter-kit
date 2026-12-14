@@ -64,6 +64,9 @@ export function projectsOf(marks: ChatMarks, space: string): ChatProject[] {
 export function addProject(marks: ChatMarks, space: string, name: string, id: string): { marks: ChatMarks; project: ChatProject } | null {
   const clean = name.trim().slice(0, PROJECT_NAME_MAX);
   if (!clean) return null;
+  // Made again on the account's copy: a project already there with this id is not added twice.
+  const there = (marks.projects ?? []).find((p) => p.id === id);
+  if (there) return { marks, project: there };
   const color = PROJECT_COLORS[projectsOf(marks, space).length % PROJECT_COLORS.length];
   const project = { id, name: clean, color, space };
   return { marks: { ...marks, projects: [...(marks.projects ?? []), project] }, project };
@@ -117,6 +120,20 @@ export function setMark(marks: ChatMarks, key: string, mark: "pinned" | "archive
     [mark]: on ? [key, ...without(marks[mark])] : without(marks[mark]),
     [other]: on ? without(marks[other]) : marks[other],
   } as ChatMarks;
+}
+
+/** Moves a pinned conversation among the ones a rail shows (Leslie, 10/12: « faire glisser »). `shown` is the
+ * pinned keys in the order the rail shows them; only their slots in `pinned` change, so the pins of other
+ * experts, and the ones a project or an archive hides, keep their place. */
+export function movePinned(marks: ChatMarks, shown: readonly string[], from: string, to: string): ChatMarks {
+  const a = shown.indexOf(from);
+  const b = shown.indexOf(to);
+  if (a < 0 || b < 0 || a === b) return marks;
+  const order = [...shown];
+  order.splice(b, 0, ...order.splice(a, 1));
+  const slots = new Set(shown);
+  let i = 0;
+  return { ...marks, pinned: marks.pinned.map((k) => (slots.has(k) ? order[i++]! : k)) };
 }
 
 /** The rows that stay in a list (archived ones out), the pinned first in the order they were pinned. */

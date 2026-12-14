@@ -108,12 +108,15 @@ export const hasOpenApproval = (list: ApprovalRequest[] | undefined): boolean =>
 export const isOpen = (a: ApprovalRequest, now = Date.now()): boolean => a.state === "pending" && now < a.expiresAt;
 
 /** What a card is about, for its buttons and its closing line: a sending, a routine's right to send, or another action. */
-export type ApprovalKind = "send" | "routine" | "action";
+export type ApprovalKind = "send" | "routine" | "delete" | "action";
 
 const ROUTINE = /^(?:Laisser la routine|Ne plus laisser la routine|Changer les routines)\b/;
 const SENDING = /^(?:Envoyer|Écrire|Répondre|Transférer|Réagir)\b/;
+// A deletion (Leslie, 09/12: « Toujours autorisé » given three times, a new card anyway): « always » would only
+// cover that one file, never the next, so a deletion offers none.
+const DELETING = /^Supprimer\b/;
 
-/** The « always » button of a request, by what it asks; none for a routine (its yes already holds). */
+/** The « always » button of a request, by what it asks; none for a routine (its yes already holds) nor a deletion. */
 export function alwaysLabel(kind: ApprovalKind): string | null {
   return kind === "send" ? "Toujours pour ce destinataire" : kind === "action" ? "Toujours autoriser" : null;
 }
@@ -126,6 +129,7 @@ export function offeredAlways(message: string, choices: readonly ApprovalChoice[
 export function approvalKind(message: string): ApprovalKind {
   const head = message.trim().split("\n")[0].trim();
   if (ROUTINE.test(head)) return "routine";
+  if (DELETING.test(head)) return "delete";
   return SENDING.test(head) ? "send" : "action";
 }
 
@@ -156,14 +160,14 @@ export function answerOutcome(status: number): ApprovalState | "error" {
  * What the member let the expert do without asking again (« Toujours… » on a card), once per action, latest first:
  * shown above the bar so a standing yes is never forgotten (idea taken from OpenBot, Leslie 03/12, A).
  */
-export function standingApprovals(messages: readonly { approvals?: readonly ApprovalRequest[] }[]): string[] {
+export function standingApprovals(messages: readonly { approvals?: readonly ApprovalRequest[] }[], revoked: ReadonlySet<string> = new Set()): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (let i = messages.length - 1; i >= 0; i--) {
     for (const a of messages[i].approvals ?? []) {
       if (a.state !== "answered" || a.choice !== "always") continue;
       const line = a.message.trim().split("\n")[0].trim();
-      if (line && !seen.has(line)) seen.add(line), out.push(line);
+      if (line && !seen.has(line) && !revoked.has(line)) seen.add(line), out.push(line);
     }
   }
   return out;
@@ -175,6 +179,9 @@ export function standingLabel(line: string): string {
   if (mail) return `Mails à ${mail[1]}`;
   const chat = /^(?:Écrire à quelqu'un sur WhatsApp ou LinkedIn|Envoyer un message WhatsApp ou LinkedIn dans une discussion existante) : (.+)$/.exec(line);
   if (chat) return `Messages à ${chat[1]}`;
+  // A Drive folder or file is named by its id (« 1tosv8kOkXHYNG1TVHS6u1NxE7GUHT11z »): unreadable, so left out (Leslie, 10/12).
+  const drive = /^(.+?) avec Google Drive : [A-Za-z0-9_-]{20,}$/.exec(line);
+  if (drive) return `${drive[1]} dans un dossier Drive`;
   return line;
 }
 

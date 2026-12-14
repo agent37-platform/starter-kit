@@ -9,11 +9,13 @@ import { convKey, expertKey, toMs } from "@/lib/activity";
 import { projectsOf, type ChatProject } from "@/lib/chat-marks";
 import { cleanReply } from "@/lib/chat-errors";
 import { isProposal, proposalLabel } from "@/lib/proposals";
-import { dayLabel, dig, projectNamed, setLater, updateSummary } from "@/lib/updates";
+import { DocumentCards } from "@/components/chat/DocumentCards";
+import { turnDocs } from "@/lib/drive-links";
+import { dayLabel, dig, factBody, factKey, projectNamed, setLater, splitAvis, updateFacts, updateSummary } from "@/lib/updates";
 import { cn } from "@/lib/utils";
 import { frenchSpacing } from "@/lib/voice";
 import { useChatContext } from "./ChatProvider";
-import { lastAnswer } from "./thread-peek";
+import { passText } from "./thread-peek";
 import type { ChatSession } from "./types";
 
 // « Updates »: the Expert's proposals as cards, newest first, by day. « Oui, vas-y » and
@@ -56,7 +58,7 @@ export function UpdatesFeed() {
         if (off) return;
         if (texts.has(`${agentId}|${sid}`)) continue;
         try {
-          const { text } = await lastAnswer(agentId, profile, sid);
+          const text = await passText(agentId, profile, sid);
           texts.set(`${agentId}|${sid}`, cleanReply(text));
         } catch {
           // Not kept: the next opening reads it again.
@@ -87,20 +89,32 @@ export function UpdatesFeed() {
     const placed = marks.inProject?.[keyOf(s)];
     return (placed && projects.find((p) => p.id === placed)) || projectNamed(proposalLabel(s), text, projects);
   };
-  const open = (s: ChatSession, project: ChatProject | null, reply?: string) => {
-    update((m) => dig(m, keyOf(s), project?.id));
-    if (reply) queued.set(s.session_id, reply);
-    selectSession(s.session_id);
+  // One card per fact of a pass (`---` between them), one per proposal otherwise; a fact has its own key for
+  // « Plus tard » and « Oui, vas-y », its conversation stays the pass's.
+  type Item = { s: ChatSession; index: number; key: string; title: string; text: string | undefined };
+  const items: Item[] = rows.flatMap((s) => {
+    const text = texts.get(`${agentId}|${s.session_id}`);
+    const facts = text === undefined ? [] : updateFacts(text);
+    if (facts.length < 2) return [{ s, index: -1, key: keyOf(s), title: proposalLabel(s), text }];
+    return facts.map((f, i) => ({ s, index: i, key: factKey(keyOf(s), i), title: f.title, text: f.text }));
+  });
+  const open = (it: Item, project: ChatProject | null, reply?: string) => {
+    update((m) => {
+      const next = dig(m, keyOf(it.s), project?.id);
+      return it.index < 0 ? next : dig(next, it.key);
+    });
+    if (reply) queued.set(it.s.session_id, reply);
+    selectSession(it.s.session_id);
   };
 
-  const shown = rows.filter((s) => !later.has(keyOf(s)));
-  const aside = rows.filter((s) => later.has(keyOf(s)));
-  const days: { label: string; items: ChatSession[] }[] = [];
-  for (const s of shown) {
-    const label = dayLabel(toMs(s.last_active));
+  const shown = items.filter((it) => !later.has(it.key));
+  const aside = items.filter((it) => later.has(it.key));
+  const days: { label: string; items: Item[] }[] = [];
+  for (const it of shown) {
+    const label = dayLabel(toMs(it.s.last_active));
     const last = days[days.length - 1];
-    if (last?.label === label) last.items.push(s);
-    else days.push({ label, items: [s] });
+    if (last?.label === label) last.items.push(it);
+    else days.push({ label, items: [it] });
   }
 
   if (!rows.length)
@@ -113,17 +127,19 @@ export function UpdatesFeed() {
       </div>
     );
 
-  const card = (s: ChatSession) => {
-    const text = texts.get(`${agentId}|${s.session_id}`);
+  const card = (it: Item) => {
+    const { s, text, title } = it;
     const project = projectOf(s, text ?? "");
-    const title = proposalLabel(s);
-    const taken = dug.has(keyOf(s));
-    const summary = text === undefined ? null : frenchSpacing(updateSummary(text));
+    const taken = dug.has(it.key);
+    const many = it.index >= 0;
+    // The work already done shows itself (Leslie, 10/12 : « le livrable quasi prêt, que ça soit plus visuel ») : its first page, then Télécharger.
+    const docs = text ? turnDocs(text, []) : [];
+    const summary = text === undefined ? null : frenchSpacing(many ? factBody(text, title) : updateSummary(text));
     const when = new Date(toMs(s.last_active)).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
     return (
       <article
-        key={s.session_id}
-        data-update={s.session_id}
+        key={it.key}
+        data-update={many ? `${s.session_id}#${it.index}` : s.session_id}
         className={cn(
           "rounded-2xl border bg-surface px-4 py-3.5 sm:px-5",
           taken ? "border-line bg-soft/60" : fresh.current?.has(s.session_id) ? "border-brand/40 shadow-[0_1px_6px_rgba(20,10,60,0.06)]" : "border-line"
@@ -144,8 +160,21 @@ export function UpdatesFeed() {
         {summary === null ? (
           <div className="mt-2 h-4 w-3/4 animate-pulse rounded bg-soft" aria-hidden />
         ) : (
-          summary && <p className="mt-1 text-[14.5px] leading-relaxed text-ink-2">{summary}</p>
+          summary && (() => {
+            const { fact, avis } = splitAvis(summary);
+            return (
+              <>
+                {fact && <p className="mt-1 text-[14.5px] leading-relaxed text-ink-2">{fact}</p>}
+                {avis && (
+                  <p className="mt-2 rounded-[10px] bg-soft px-3 py-2 text-[14px] leading-relaxed text-ink-2">
+                    <span className="font-semibold text-ink">Mon avis :</span> {avis}
+                  </p>
+                )}
+              </>
+            );
+          })()
         )}
+        {docs.length > 0 && <DocumentCards agentId={agentId} docs={docs} />}
         {taken ? (
           <button
             type="button"
@@ -158,16 +187,16 @@ export function UpdatesFeed() {
           </button>
         ) : (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => open(s, project, "Oui, vas-y.")} className="inline-flex min-h-9 items-center rounded-full bg-brand px-4 text-[13.5px] font-semibold text-on-brand hover:bg-brand/90">
+            <button type="button" onClick={() => open(it, project, many ? `Oui, vas-y pour : « ${title} »` : "Oui, vas-y.")} className="inline-flex min-h-9 items-center rounded-full bg-brand px-4 text-[13.5px] font-semibold text-on-brand hover:bg-brand/90">
               Oui, vas-y
             </button>
-            <button type="button" onClick={() => open(s, project)} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line px-4 text-[13.5px] font-semibold text-ink hover:bg-soft">
+            <button type="button" onClick={() => open(it, project, many ? `Creusons ce point : « ${title} »` : undefined)} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line px-4 text-[13.5px] font-semibold text-ink hover:bg-soft">
               <CornerDownRight className="size-4" aria-hidden /> Creuser
             </button>
             <button
               type="button"
               onClick={() => {
-                update((m) => setLater(m, keyOf(s), true));
+                update((m) => setLater(m, it.key, true));
                 markRead([keyOf(s)]);
               }}
               className="inline-flex min-h-9 items-center rounded-full px-3 text-[13.5px] font-semibold text-ink-3 hover:bg-soft hover:text-ink"
@@ -193,10 +222,10 @@ export function UpdatesFeed() {
           <p className="flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
             <Clock className="size-3.5" aria-hidden /> Pour plus tard
           </p>
-          {aside.map((s) => (
-            <div key={s.session_id} className="flex min-h-10 items-center gap-2 rounded-[10px] px-2.5 text-[13.5px] text-ink-2 hover:bg-soft">
-              <span className="min-w-0 flex-1 truncate">{proposalLabel(s)}</span>
-              <button type="button" onClick={() => update((m) => setLater(m, keyOf(s), false))} className="shrink-0 rounded-lg px-2 py-1 text-[12.5px] font-semibold text-brand-ink hover:bg-soft-2">
+          {aside.map((it) => (
+            <div key={it.key} className="flex min-h-10 items-center gap-2 rounded-[10px] px-2.5 text-[13.5px] text-ink-2 hover:bg-soft">
+              <span className="min-w-0 flex-1 truncate">{frenchSpacing(it.title)}</span>
+              <button type="button" onClick={() => update((m) => setLater(m, it.key, false))} className="shrink-0 rounded-lg px-2 py-1 text-[12.5px] font-semibold text-brand-ink hover:bg-soft-2">
                 Reprendre
               </button>
             </div>

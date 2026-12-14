@@ -3,7 +3,7 @@
 // Their text comes from the model: shown as text, never as HTML. No imports, so `node --test` runs it as is.
 
 export type SendStatus = "pending" | "running" | "interrupted" | "done" | "failed" | "denied" | "expired";
-export type SendChoice = "once" | "deny";
+export type SendChoice = "once" | "deny" | "always";
 
 export interface PendingSend {
   id: string;
@@ -16,6 +16,12 @@ export interface PendingSend {
   createdAt: number;
   expiresAt: number;
   result: string | null;
+  /** Parked by a routine (image R8): its job, for « Toujours autoriser cette routine ». */
+  routine: { job: string; name: string | null; consigneSha256?: string } | null;
+  /** The recipients the guard stopped: what « Toujours » adds to the routine's agreement. */
+  blocked: string[];
+  /** The tool it would leave through (toolkit), when the instance names it. */
+  channel: string | null;
 }
 
 const STATUSES: readonly SendStatus[] = ["pending", "running", "interrupted", "done", "failed", "denied", "expired"];
@@ -26,7 +32,10 @@ const MAX_RESULT = 2000;
 
 export const isSendId = (v: unknown): v is string => typeof v === "string" && SEND_ID.test(v);
 export const isFingerprint = (v: unknown): v is string => typeof v === "string" && FINGERPRINT.test(v);
-export const isSendChoice = (v: unknown): v is SendChoice => v === "once" || v === "deny";
+export const isSendChoice = (v: unknown): v is SendChoice => v === "once" || v === "deny" || v === "always";
+const JOB = /^[A-Za-z0-9_-]{1,64}$/;
+const RECIPIENT = /^[^\s<>"]{3,254}$/;
+const MAX_BLOCKED = 20;
 const isStatus = (v: unknown): v is SendStatus => typeof v === "string" && (STATUSES as readonly string[]).includes(v);
 
 const obj = (v: unknown): Record<string, unknown> => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -56,9 +65,24 @@ export function parseSends(body: unknown): PendingSend[] {
       createdAt: time(r.created_at),
       expiresAt: time(r.expires_at),
       result: cut(r.result, MAX_RESULT) || null,
+      ...routineOf(r),
     });
   }
   return out.sort((a, b) => a.createdAt - b.createdAt);
+}
+
+// The routine fields, as a string job or `{ job, nom }`; the recipients only when every one is readable.
+function routineOf(r: Record<string, unknown>): Pick<PendingSend, "routine" | "blocked" | "channel"> {
+  const raw = r.routine;
+  const o = obj(raw);
+  const job = typeof raw === "string" ? raw : (o.job ?? o.id);
+  const name = cut(o.nom ?? o.name, 120) || null;
+  // The prompt the routine ran with, when the instance says it: « Toujours » signs that one, not a later edit.
+  const sha = typeof o.consigne_sha256 === "string" && FINGERPRINT.test(o.consigne_sha256) ? { consigneSha256: o.consigne_sha256 } : {};
+  const list: unknown[] = Array.isArray(r.bloques) ? r.bloques : [];
+  const blocked = list.every((x) => typeof x === "string" && RECIPIENT.test(x)) ? [...new Set(list as string[])].slice(0, MAX_BLOCKED) : [];
+  const channel = typeof r.canal === "string" && /^[a-z_]{2,40}$/.test(r.canal) ? r.canal : null;
+  return { routine: typeof job === "string" && JOB.test(job) ? { job, name, ...sha } : null, blocked, channel };
 }
 
 /**
@@ -90,6 +114,8 @@ export function answerReply(http: number, raw: unknown): AnswerReply {
   if (http >= 200 && http < 300 && (code === "done" || code === "failed" || code === "denied")) {
     return { http: 200, body: { status: code, message: cut(r.message, MAX_RESULT), in_thread: r.in_thread === true } };
   }
+  // The instance refused the agreement of « always » (signature, prompt changed): nothing left.
+  if (http === 403) return { http: 409, body: { status: "unsigned" } };
   if (http === 409 || http === 404 || http === 400) return { http, body: { status: code || (http === 404 ? "unknown" : "error") } };
   // Anything else (a 2xx that names no outcome included): the app cannot tell whether the send left.
   return { http: 502, body: { status: "error" } };
@@ -117,6 +143,8 @@ export function answerOutcome(http: number | null, body: unknown): AnswerOutcome
   if (http === 409) {
     if (status === "session_busy") return { kind: "retry", note: "Votre Expert répond dans cette conversation. Réessayez dès qu’il a terminé." };
     if (status === "unavailable") return { kind: "retry", note: "L’envoi n’a pas pu être lancé. Réessayez dans un instant." };
+    // Not signed by the back office (or refused by the instance): nothing left, the same answer can be given again.
+    if (status === "unsigned") return { kind: "retry", note: `Rien n’est parti : ${typeof b.message === "string" && b.message.trim() ? b.message.trim() : "votre accord n’a pas pu être enregistré. Réessayez dans un instant."}` };
     if (status === "mismatch") return { kind: "stale", note: "Cette demande a changé. Relisez-la avant de répondre." };
     // Running, expired, or already settled: the list says which.
     return { kind: "stale", note: null };
@@ -196,4 +224,25 @@ export function turnCardSignals(cards: readonly { state: string; expiresAt: numb
     else if (c.state === "pending" && c.expiresAt > now && (nextDeadline === null || c.expiresAt < nextDeadline)) nextDeadline = c.expiresAt;
   }
   return { nextDeadline, expired };
+}
+
+/**
+ * « Toujours autoriser cette routine » is offered for a send a routine parked, through a known tool, when every
+ * stopped recipient can be written into its agreement (`ok`: the recipient check of lib/routine-sends).
+ */
+export function alwaysOffer(s: Pick<PendingSend, "routine" | "blocked" | "channel">, ok: (recipient: string) => boolean): { routine: string | null; recipients: string[] } | null {
+  if (!s.routine || !s.channel || !s.blocked.length || !s.blocked.every(ok)) return null;
+  return { routine: s.routine.name, recipients: s.blocked };
+}
+
+/** The bell's rows for an expert's parked sends still waiting (same shape as lib/pending-approvals). */
+export function heldApprovals(sends: readonly PendingSend[], agentId: string, profile: string | null, now: number) {
+  return sends
+    .filter((s) => isHeld(s, now))
+    .map((s) => ({ requestId: `envoi-${s.id}`, sendId: s.id, agentId, profile, sessionId: s.sessionId, responseId: "", message: s.message, expiresAt: s.expiresAt, askedAt: s.createdAt }));
+}
+
+/** Sends a routine set aside since `since` and not announced yet: each is announced once. */
+export function freshParked(sends: readonly PendingSend[], since: number, announced: ReadonlySet<string>, now: number): PendingSend[] {
+  return sends.filter((s) => s.routine && isHeld(s, now) && s.createdAt >= since && !announced.has(s.id));
 }

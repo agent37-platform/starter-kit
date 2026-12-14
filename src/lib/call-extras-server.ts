@@ -10,16 +10,20 @@ import { parseExpertScenarios, SCENARIOS_FILE, TRAINING_DIR, TRAINING_FILE, type
 // Ce que l'appel lit et écrit dans le dossier de l'Expert : le tableau blanc qu'il tient (`.tableaux/`) et le
 // client qu'il joue pendant un entraînement (`.entrainement/en-cours.json`, relu par le moteur à chaque tour).
 
-const roots = memo<string>({ ttlMs: 10 * 60_000 });
+// A folder not there yet is never kept: the engine creates it at the first turn of the call, and the board must be
+// read from it a poll later, not ten minutes later (Alma at SACRI, 10/12: the board stayed empty).
+const roots = memo<{ path: string; found: boolean }>({ ttlMs: 10 * 60_000, ttlOf: (r) => (r.found ? 10 * 60_000 : 0) });
 
 /** `~/Livrables/<Djénéba>` : le dossier où l'Expert écrit vraiment, sinon le premier nom attendu. */
-export function expertRoot(scope: MeetingScope): Promise<string> {
-  return roots.get([scope.agentId, scope.userId ?? "", scope.profile].join("\n"), async () => {
+export async function expertRoot(scope: MeetingScope): Promise<string> {
+  const root = await roots.get([scope.agentId, scope.userId ?? "", scope.profile].join("\n"), async () => {
     const candidates = await expertDriveFolders(scope.profile);
     if (!candidates.length) throw new Agent37Error(404, "not_found", `No drive folder for ${scope.profile}`);
     const present = new Set(((await listEntries(scope, DRIVE_ROOT)) ?? []).filter((e) => e.type === "directory").map((e) => e.name));
-    return `${DRIVE_ROOT}/${candidates.find((c) => present.has(c)) ?? candidates[0]}`;
+    const found = candidates.find((c) => present.has(c));
+    return { path: `${DRIVE_ROOT}/${found ?? candidates[0]}`, found: Boolean(found) };
   });
+  return root.path;
 }
 
 /** Le tableau tenu pendant cet appel, ou null tant que l'Expert n'en a pas commencé. */

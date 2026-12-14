@@ -89,4 +89,22 @@ it("le fil : la conversation d'un appel y est, nommée « Appel du … » ; les 
     new Map()
   );
   assert.deepEqual(rows.map((r) => [r.session_id, r.title]), [["c1", "Appel du 20 nov. à 14:05"], ["c3", "Appel du 19 nov. à 09:30"]]);
+
+  it("« Bot Chat » in the list and the header reads as the message's subject (Leslie, 10/12)", () => {
+    const rail = railOf([{ id: "b", title: "Bot Chat", preview: "Veille des appels d'offres du 9/12 : aucun nouvel avis dans la gamme SACRI.", last_active: 1 }], new Map());
+    assert.equal(rail[0]!.title, "Veille des appels d'offres du 9/12");
+  });
 });
+
+describe("empty conversations (Salif, Mstudio, 10/12)", () => {
+  it("an engine conversation with nothing in it is not in the list", () => {
+    const rail = railOf([
+      { id: "local-0eeaaf5b", title: null, preview: null, last_active: 3 },
+      { id: "s0", title: null, preview: "", message_count: 0, last_active: 2 },
+      { id: "local-1f", title: null, preview: "Point du matin", last_active: 1 },
+      { id: "s1", title: null, preview: null, last_active: 0 },
+    ], new Map());
+    assert.deepEqual(rail.map((r) => r.session_id), ["local-1f", "s1"]);
+  });
+});
+

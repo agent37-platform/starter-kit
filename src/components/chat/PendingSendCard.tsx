@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { Clock, Loader2, RotateCcw } from "lucide-react";
 import { timeLeft } from "@/lib/approval";
-import { cardOf, type PendingSend, type SendCardState, type SendChoice, type SendLocal } from "@/lib/pending-sends";
+import { checkRecipient } from "@/lib/routine-sends";
+import { alwaysOffer, cardOf, type PendingSend, type SendCardState, type SendChoice, type SendLocal } from "@/lib/pending-sends";
 import { cn } from "@/lib/utils";
 import { ApprovalFrame, approvalButton } from "./ApprovalCard";
 
@@ -43,17 +44,40 @@ export function PendingSendCard({
   const { state, clickable, note, recheck } = cardOf(send, local, now);
   const waiting = state === "pending" || state === "sending";
   const left = state === "pending" ? timeLeft(send.expiresAt, now) : null;
+  const always = alwaysOffer(send, (r) => "value" in checkRecipient(r));
+  const spin = (choice: SendChoice) => (state === "sending" && local?.choice === choice ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null);
 
   return (
     <ApprovalFrame label="Envoi en attente de votre accord" title={waiting ? "Envoi en attente de votre accord" : "Envoi soumis à votre accord"} message={send.message} agentId={agentId}>
+      {waiting && always && (
+        <div className="mt-3 rounded-xl bg-soft px-3 py-2.5 text-[13px] text-ink-2">
+          <p>
+            Mis de côté par la routine{always.routine ? ` « ${always.routine} »` : ""}. « Toujours » l’autorise à écrire seule à{" "}
+            {always.recipients.length > 1 ? "ces destinataires" : "ce destinataire"}, sans vous redemander :
+          </p>
+          <ul className="mt-1.5 flex flex-wrap gap-1.5">
+            {always.recipients.map((r) => (
+              <li key={r} className="rounded-full border border-line bg-surface px-2 py-0.5 text-xs text-ink [overflow-wrap:anywhere]">
+                {r}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {waiting ? (
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" disabled={!clickable} onClick={() => onAnswer(send, "once")} className={cn(approvalButton, "border-brand bg-brand text-on-brand hover:bg-brand/90")}>
-            {state === "sending" && local?.choice === "once" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Envoyer
+            {spin("once")}
+            {always ? "Envoyer cette fois" : "Envoyer"}
           </button>
+          {always && (
+            <button type="button" disabled={!clickable} onClick={() => onAnswer(send, "always")} className={cn(approvalButton, "border-brand/40 bg-surface text-ink hover:bg-tint/40")}>
+              {spin("always")}
+              Toujours autoriser cette routine
+            </button>
+          )}
           <button type="button" disabled={!clickable} onClick={() => onAnswer(send, "deny")} className={cn(approvalButton, "border-line bg-surface text-ink hover:bg-soft")}>
-            {state === "sending" && local?.choice === "deny" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {spin("deny")}
             Ne pas envoyer
           </button>
           {recheck && (
@@ -66,7 +90,7 @@ export function PendingSendCard({
       ) : (
         <p role="status" className={cn("mt-3 flex items-center gap-2 text-sm", state === "failed" || state === "interrupted" ? "font-semibold text-ko" : "text-ink-2")}>
           {state === "running" && <Loader2 className="h-4 w-4 shrink-0 animate-spin" />}
-          {CLOSED[state]}
+          {state === "done" && local?.choice === "always" ? "Envoyé. La routine écrira désormais seule à ces destinataires." : CLOSED[state]}
         </p>
       )}
       {state === "failed" && send.result && <p className="mt-1.5 whitespace-pre-wrap text-[13px] text-ink-2 [overflow-wrap:anywhere]">{send.result}</p>}

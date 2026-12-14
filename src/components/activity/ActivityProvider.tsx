@@ -43,8 +43,10 @@ import { useTurnWatch } from "./useTurnWatch";
 import { alertInTab } from "./DeliverableWatcher";
 import { responsePath } from "@/lib/api-paths";
 import { answerOutcome, type ApprovalChoice } from "@/lib/approval";
+import { keepAccord } from "@/components/approvals/useAccords";
 import { addPending, dropPending, openPending, pendingLine, replaceHeld, type PendingApproval } from "@/lib/pending-approvals";
 import { systemNotify } from "./system-notify";
+import { parkedAfterRun } from "./parked-sends";
 
 const STORAGE_PREFIX = "yelema.activity.";
 const GROUP_TOAST = "activity";
@@ -260,6 +262,9 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     if (responseId) setPending((l) => (l.some((p) => p.responseId === responseId) ? l.filter((p) => p.responseId !== responseId) : l));
   }, []);
 
+  // A routine's run may set a send aside for the member (plan routines-envois-autorises R7): bell + announcement.
+  const announcedRef = useRef(new Set<string>());
+  const actionsRef = useRef<ActivityActions | null>(null);
   const actions = useMemo<ActivityActions>(
     () => ({
       start: (t) => {
@@ -319,6 +324,13 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       held: (agentId, profile, items) => setPending((l) => replaceHeld(l, agentId, profile, items)),
       routineDone: (key, routine, sessionId, at, loud, silent = false) => {
         const ref = parseConvKey(key);
+        if (ref) {
+          void parkedAfterRun(ref.agentId, ref.profile, announcedRef.current).then((r) => {
+            if (!r) return;
+            setPending((l) => replaceHeld(l, ref.agentId, ref.profile, r.held));
+            r.fresh.forEach((p) => actionsRef.current?.asked(p, false));
+          });
+        }
         // Nothing to report: a line in the bell, no conversation and no pop-up (Leslie, 28/10: « juste une notif »).
         if (ref && !silent && !instanceEvents.heard(ref.agentId, "files.changed")) driveChanged(ref.agentId);
         if (ref && !silent) presenceRef.current.get(expertKey(ref.agentId, ref.profile))?.addSession({ session_id: sessionId, title: routine, last_active: at, routine });
@@ -342,6 +354,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     }),
     [announce, commit, load, openConversation, unask]
   );
+  actionsRef.current = actions;
 
   // Past their time, they leave the bell on their own.
   useEffect(() => {
@@ -368,6 +381,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           return;
         }
         actions.settled(p.requestId);
+        if (outcome === "answered") void keepAccord(p.agentId, p.profile, p.message, choice);
         if (outcome === "expired") toast("Cette demande n’attendait plus : l’Expert n’a rien fait.");
       },
       open: (p) => p.sessionId && openConversation(p.agentId, p.profile, p.sessionId),

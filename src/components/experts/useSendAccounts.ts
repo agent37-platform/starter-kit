@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { cached, cachedFetch, remember } from "@/lib/client-cache";
 import { inboxOf } from "@/lib/mail";
+import { accountState } from "@/lib/connection-accounts";
+import { routineChannels } from "@/lib/routine-sends";
 import { sendAccounts, type SendAccount } from "@/lib/send-accounts";
 import type { UnipileStatus } from "@/lib/unipile";
 import type { IntegrationConnection, IntegrationConnectionsResult } from "@/lib/types";
@@ -18,6 +20,8 @@ export function useSendAccounts(agentId: string, profileId: string | null): {
   accounts: SendAccount[];
   loaded: boolean;
   myEmail: string | null;
+  /** The same, as the tools a routine's agreement names (lib/routine-sends). */
+  toolkits: string[];
 } {
   const { userEmail } = useWorkspace();
   const { experts } = useExpertsContext();
@@ -54,5 +58,13 @@ export function useSendAccounts(agentId: string, profileId: string | null): {
     () => sendAccounts({ connections, inbox, unipile: unipile ?? null, profileId, expertName: name }),
     [connections, inbox, unipile, profileId, name]
   );
-  return { accounts, loaded: connections !== null && unipile !== undefined && mail.loaded, myEmail: userEmail || null };
+  const toolkits = useMemo(
+    () =>
+      routineChannels([
+        ...(connections ?? []).filter((c) => accountState(c) === "active").map((c) => c.toolkitSlug),
+        ...accounts.map((a) => (a.id === "agentmail" ? "agentmail" : a.id.startsWith("unipile:") && a.channel !== "mail" ? a.channel : null)),
+      ]),
+    [connections, accounts]
+  );
+  return { accounts, loaded: connections !== null && unipile !== undefined && mail.loaded, myEmail: userEmail || null, toolkits };
 }

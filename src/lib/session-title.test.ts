@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commandText, sessionTitle } from "./session-title.ts";
+import { commandText, sessionTitle, subjectOf } from "./session-title.ts";
 
 test("a conversation opened by a command is named in French", () => {
   assert.equal(sessionTitle("Run tableau command #4", "/tableau"), "Tableau de bord");
@@ -33,4 +33,20 @@ test("a command's conversation named in English by Hermes reads in French; a ren
   assert.equal(sessionTitle("Configuration setup", "/configuration"), "Ses outils");
   assert.equal(sessionTitle("Memoire command help", "/memoire"), "Sa mémoire");
   assert.equal(sessionTitle("Mon point du lundi", "/onboarding"), "Mon point du lundi");
+});
+
+test("a title that says nothing (« Bot Chat ») gives way to the subject of the message (Leslie, 10/12)", () => {
+  const veille = "Veille des appels d'offres du 9/12 : aucun nouvel avis dans la gamme SACRI. Une seule décision est à prendre.";
+  assert.equal(sessionTitle("Bot Chat", veille), "Veille des appels d'offres du 9/12");
+  assert.equal(sessionTitle("New chat", "**Point du matin**\nTrois rendez-vous aujourd'hui."), "Point du matin");
+  assert.equal(sessionTitle("Telegram Chat", null), null);
+  assert.equal(sessionTitle("Chat avec Awa", "x"), "Chat avec Awa");
+  assert.equal(sessionTitle("Bot Chat", "Bonjour"), "Bonjour");
+  assert.equal(subjectOf("Les relances des clients du mois de décembre qui n'ont pas encore payé leurs factures"), "Les relances des clients du mois de décembre qui n'ont pas…");
+  assert.equal(sessionTitle("Bot Chat", "Rendez-vous avec M. Konan demain. Il confirme."), "Rendez-vous avec M. Konan demain");
+  assert.equal(sessionTitle("Bot Chat", "Le Dr. Koné a rappelé"), "Le Dr. Koné a rappelé");
+  // A command is never the title: its French name, else the words after it.
+  assert.equal(sessionTitle("Bot Chat", "/tableau"), "Tableau de bord");
+  assert.equal(sessionTitle("New chat", "/brief Prosuma"), "Prosuma");
+  assert.equal(sessionTitle("Bot Chat", "/brief"), "Commande brief");
 });

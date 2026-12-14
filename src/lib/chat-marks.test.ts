@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { NO_MARKS, addProject, arrange, arrangeWithProjects, editProject, keepLocalProjects, parseMarks, placeIn, removeProject, setMark } from "./chat-marks.ts";
+import { NO_MARKS, addProject, arrange, arrangeWithProjects, editProject, keepLocalProjects, movePinned, parseMarks, placeIn, removeProject, setMark } from "./chat-marks.ts";
 
 test("pinning and archiving exclude each other", () => {
   let m = setMark(NO_MARKS, "a", "pinned", true);
@@ -75,4 +75,25 @@ test("a server copy without projects keeps the browser's", () => {
   const server = { pinned: ["s|z"], archived: [] };
   assert.deepEqual(keepLocalProjects(server, local), { pinned: ["s|z"], archived: [], projects: local.projects, inProject: local.inProject });
   assert.deepEqual(keepLocalProjects({ ...server, projects: [] }, local).projects, []);
+});
+
+test("movePinned: a dragged pin moves among the shown ones, the others keep their slot", () => {
+  // x1 belongs to another expert, h is hidden in a project: neither moves.
+  const marks = { ...NO_MARKS, pinned: ["a", "x1", "b", "h", "c", "d"] };
+  const shown = ["a", "b", "c", "d"];
+  assert.deepEqual(movePinned(marks, shown, "d", "a").pinned, ["d", "x1", "a", "h", "b", "c"]);
+  assert.deepEqual(movePinned(marks, shown, "a", "c").pinned, ["b", "x1", "c", "h", "a", "d"]);
+  const rows = arrange(["a", "b", "c", "d"], (r) => r, movePinned(marks, shown, "b", "d"));
+  assert.deepEqual(rows.pinned, ["a", "c", "d", "b"]);
+  assert.equal(movePinned(marks, shown, "a", "a"), marks);
+  assert.equal(movePinned(marks, shown, "zz", "a"), marks);
+});
+
+test("a project made again on the account's copy is not added twice, and keeps its conversation", () => {
+  const first = addProject(NO_MARKS, "s", "Rachat", "p1");
+  assert.ok(first);
+  const again = addProject(first.marks, "s", "Rachat", "p1");
+  assert.ok(again);
+  assert.equal(again.marks.projects?.length, 1);
+  assert.equal(placeIn(again.marks, "k", again.project.id).inProject?.k, "p1");
 });

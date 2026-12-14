@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useActivityActions } from "@/components/activity/ActivityProvider";
 import { apiFetch } from "@/lib/api";
 import { pendingSendsPath } from "@/lib/api-paths";
-import { answerOutcome, applyOutcome, isHeld, localAfter, localsAfterRead, threadSends, turnCardSignals, type PendingSend, type SendChoice, type SendLocal } from "@/lib/pending-sends";
+import { answerOutcome, applyOutcome, heldApprovals, localAfter, localsAfterRead, threadSends, turnCardSignals, type PendingSend, type SendChoice, type SendLocal } from "@/lib/pending-sends";
 import { profileQuery } from "@/lib/profile-id";
 import type { ChatMessage } from "./types";
 
@@ -112,7 +112,7 @@ export function usePendingSends({ agentId, profile, sessionId, isStreaming, mess
   useEffect(() => {
     if (state?.scope !== scope) return;
     const now = Date.now();
-    actions?.held(agentId, profile, sends.filter((s) => isHeld(s, now)).map((s) => ({ requestId: `envoi-${s.id}`, sendId: s.id, agentId, profile, sessionId: s.sessionId, responseId: "", message: s.message, expiresAt: s.expiresAt, askedAt: s.createdAt })));
+    actions?.held(agentId, profile, heldApprovals(sends, agentId, profile, now));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actions, state, scope]);
 
@@ -125,7 +125,12 @@ export function usePendingSends({ agentId, profile, sessionId, isStreaming, mess
       void fetch(pendingSendsPath(agentId, "", send.id), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ choice, profile: profile ?? undefined, ...(choice === "once" ? { fingerprint: send.fingerprint } : {}) }),
+        body: JSON.stringify({
+          choice,
+          profile: profile ?? undefined,
+          ...(choice === "deny" ? {} : { fingerprint: send.fingerprint }),
+          ...(choice === "always" ? { routine: send.routine?.job, consigneSha256: send.routine?.consigneSha256, recipients: send.blocked, channel: send.channel } : {}),
+        }),
       })
         .then(async (res) => answerOutcome(res.status, await res.json().catch(() => null)), () => answerOutcome(null, null))
         .then((o) => {
