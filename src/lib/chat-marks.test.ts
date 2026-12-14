@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { NO_MARKS, addProject, arrange, arrangeWithProjects, editProject, keepLocalProjects, movePinned, parseMarks, placeIn, removeProject, setMark } from "./chat-marks.ts";
+import { NO_MARKS, addProject, arrange, arrangeWithProjects, editProject, keepLocalProjects, movePinned, onlyHereMarks, parseMarks, placeIn, removeProject, setMark } from "./chat-marks.ts";
+import type { ChatMarks } from "./chat-marks.ts";
 
 test("pinning and archiving exclude each other", () => {
   let m = setMark(NO_MARKS, "a", "pinned", true);
@@ -96,4 +97,12 @@ test("a project made again on the account's copy is not added twice, and keeps i
   assert.ok(again);
   assert.equal(again.marks.projects?.length, 1);
   assert.equal(placeIn(again.marks, "k", again.project.id).inProject?.k, "p1");
+});
+
+test("onlyHereMarks: projects or Updates this browser alone holds are sent up once", () => {
+  const local: ChatMarks = { pinned: [], archived: [], projects: [{ id: "p", name: "A", color: "#E4765A", space: "s" }], inProject: {}, dug: ["u"] };
+  assert.equal(onlyHereMarks({ pinned: [], archived: [] }, local), true);
+  assert.equal(onlyHereMarks({ pinned: [], archived: [], projects: [], dug: [] }, local), false);
+  assert.equal(onlyHereMarks({ pinned: [], archived: [] }, { pinned: ["k"], archived: [] }), false);
+  assert.equal(onlyHereMarks(null, { pinned: [], archived: [], later: ["x"] }), true);
 });

@@ -111,6 +111,12 @@ export function keepLocalProjects(server: ChatMarks, local: ChatMarks): ChatMark
   return { ...kept, projects: local.projects, inProject: local.inProject };
 }
 
+/** True when this browser holds projects or Updates choices the account has never received (its copy has no such field). */
+export function onlyHereMarks(server: Partial<ChatMarks> | null | undefined, local: ChatMarks): boolean {
+  const s = server ?? {};
+  return (s.projects === undefined && !!local.projects?.length) || (s.dug === undefined && !!local.dug?.length) || (s.later === undefined && !!local.later?.length);
+}
+
 /** Pinning brings a conversation back from the archive; archiving unpins it. */
 export function setMark(marks: ChatMarks, key: string, mark: "pinned" | "archived", on: boolean): ChatMarks {
   const other = mark === "pinned" ? "archived" : "pinned";

@@ -4,7 +4,7 @@ import { adoptSettings, rememberedSettings } from "@/components/chat/rememberedS
 import type { ChatSettings } from "@/components/chat/types";
 import { apiFetch } from "@/lib/api";
 import { bootstrap } from "@/lib/bootstrap-client";
-import { keepLocalProjects, parseMarks, type ChatMarks } from "@/lib/chat-marks";
+import { keepLocalProjects, onlyHereMarks, parseMarks, type ChatMarks } from "@/lib/chat-marks";
 import { marksQueue } from "@/lib/marks-queue";
 import { parseChatSettings } from "@/lib/chat-settings";
 import { DEFAULT_NOTIFY_PREFS, readNotifyPrefs, storeNotifyPrefs, type NotifyPrefs } from "@/lib/notify-prefs";
@@ -45,7 +45,13 @@ export function syncPrefs(): Promise<void> {
     if (!server) return;
     const local = readLocalMarks();
     if (isEmpty(server.chatMarks) && !isEmpty(local)) pushPrefs({ chatMarks: local });
-    else storeLocalMarks(keepLocalProjects(parseMarks(JSON.stringify(server.chatMarks)), local));
+    else {
+      const kept = parseMarks(JSON.stringify(server.chatMarks));
+      storeLocalMarks(keepLocalProjects(kept, local));
+      // Projects or Updates only this browser holds, on an account that has none yet: sent up once, so the member's
+      // other browsers find them (they used to stay in each browser, Leslie 14/12).
+      if (onlyHereMarks(server.chatMarks, local)) changeMarks((m) => m);
+    }
     const notify = { ...DEFAULT_NOTIFY_PREFS, ...server.notify };
     const localNotify = readNotifyPrefs();
     if (sameNotify(notify, DEFAULT_NOTIFY_PREFS) && !sameNotify(localNotify, DEFAULT_NOTIFY_PREFS)) pushPrefs({ notify: localNotify });
