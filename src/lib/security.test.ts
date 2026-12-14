@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ACTIONS, NEVER_ALONE, autonomyOf, choicesFor, defaultAutonomy, parseSecurity, setAll, setCell, setSenderExpert } from "./security.ts";
+import { ACTIONS, NEVER_ALONE, autonomyOf, choicesFor, defaultAutonomy, isSecurityBody, parseSecurity, setAll, setCell, setSenderExpert } from "./security.ts";
 
 test("23 actions, reading alone, sending asks, the sensitive never by default", () => {
   assert.equal(ACTIONS.length, 23);
@@ -21,9 +21,19 @@ test("the settings are read field by field, unknown values dropped", () => {
     dailyCap: 9999,
   });
   assert.deepEqual(s.autonomy, { kouassi: { mail_send: "auto" } });
-  assert.deepEqual(s.senders, [{ address: "commercial@unifood.ci", provider: "outlook", enabled: true, experts: ["kouassi", "awa"] }]);
+  assert.deepEqual(s.senders, [{ address: "Commercial@Unifood.ci", provider: "outlook", enabled: true, experts: ["kouassi", "awa"] }]);
   assert.equal(s.dailyCap, 500);
   assert.equal(parseSecurity(null).dailyCap, 50);
+  // An address with an international domain comes back as the back office keeps it.
+  assert.equal(parseSecurity({ senders: [{ address: "équipe@société.ci" }] }).senders[0]?.address, "équipe@société.ci");
+});
+
+test("a partial body is refused, and « tout » keeps the Experts not on screen", () => {
+  assert.equal(isSecurityBody({}), false);
+  assert.equal(isSecurityBody({ autonomy: {}, senders: [], dailyCap: 50 }), true);
+  const s = setAll(parseSecurity({ autonomy: { mamadou: { pay: "jamais" } } }), ["awa"], "accord");
+  assert.equal(s.autonomy.mamadou.pay, "jamais");
+  assert.equal(s.autonomy.awa.pay, "accord");
 });
 
 test("a cell, everyone at once, and an address shared by several Experts", () => {

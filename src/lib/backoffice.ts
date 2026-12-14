@@ -1,3 +1,4 @@
+import type { CompanyChatRequestBody } from "@/lib/company-chat-request";
 import type { AccountDraft, LayoutDraft, LlmAccount } from "@/lib/llm-accounts";
 import type { CheckWrite } from "@/lib/answer-check";
 import type { ModelGroup } from "@/lib/model-options";
@@ -506,15 +507,15 @@ export const backoffice = {
       failedExperts: Array.isArray(d.failedExperts) ? d.failedExperts.filter((k): k is string => typeof k === "string") : [],
     };
   },
-  // A member asks for an expert they do not have. The back office records it and tells Yelema's
-  // team; nothing is installed or charged. Asking twice is the same as asking once.
-  // An admin asks Yelema to open the company chat (salons), with who would use it (Leslie, 13/12). The back office
-  // records it and tells Yelema's team; nothing opens here. Contract: docs/plans/securite-et-chat-entreprise.md.
   // Sécurité: each Expert's autonomy per kind of action, the mailboxes the Experts send from (back office keeps,
-  // engine applies). Admins only, checked there again.
+  // engine applies). Admins only, checked there again. Contract: docs/plans/securite-et-chat-entreprise.md.
   security: (token: string) => call<unknown>("/app/security", { token }),
   saveSecurity: (token: string, body: unknown) => call<unknown>("/app/security", { method: "PUT", token, body }),
-  requestCompanyChat: (token: string, body: CompanyChatRequest) => call<{ ok: true }>("/app/company-chat/request", { method: "POST", token, body }),
+  // An admin asks Yelema to open the company chat (salons), with who would use it (Leslie, 13/12). The back office
+  // records it and tells Yelema's team; nothing opens here.
+  requestCompanyChat: (token: string, body: CompanyChatRequestBody) => call<{ ok: true }>("/app/company-chat/request", { method: "POST", token, body }),
+  // A member asks for an expert they do not have. The back office records it and tells Yelema's
+  // team; nothing is installed or charged. Asking twice is the same as asking once.
   requestExpert: (token: string, key: string) => {
     if (!EXPERT_KEY.test(key)) throw new BackofficeError(404, "not_found", "Expert introuvable.");
     return call<{ ok: true }>(`/app/experts/${key}/request`, { method: "POST", token });
@@ -886,13 +887,4 @@ async function stream(path: string, token: string): Promise<Response> {
   throw unavailable();
 }
 
-/** What an admin says when asking to open the company chat: every field a short choice or a short « Autre ». */
-export interface CompanyChatRequest {
-  people: string;
-  departments: string[];
-  roles: string[];
-  seniority: string[];
-  networks: string[];
-  note: string;
-}
 

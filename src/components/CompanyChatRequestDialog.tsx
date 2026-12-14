@@ -46,7 +46,12 @@ export function CompanyChatRequestDialog({ company, onClose, onSent }: { company
           if (e.key === "Enter") {
             e.preventDefault();
             addOther();
-          } else if (e.key === "Escape") setTyping(null);
+          } else if (e.key === "Escape") {
+            // Closes this field only, never the whole request.
+            e.preventDefault();
+            e.stopPropagation();
+            setTyping(null);
+          }
         }}
         onBlur={addOther}
         placeholder="Précisez"

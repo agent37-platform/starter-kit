@@ -2,7 +2,7 @@ import { requireBackofficeToken } from "@/lib/auth";
 import { backoffice } from "@/lib/backoffice";
 import { SECURITY_PAGE } from "@/lib/features";
 import { ApiError, handleError, json, readJson } from "@/lib/http";
-import { parseSecurity } from "@/lib/security";
+import { isSecurityBody, parseSecurity } from "@/lib/security";
 
 const token = () => {
   if (!SECURITY_PAGE) throw new ApiError(404, "not_found", "Cette page n’est pas disponible.");
@@ -23,7 +23,9 @@ export async function GET() {
 export async function PUT(request: Request) {
   try {
     const t = await token();
-    return json(parseSecurity(await backoffice.saveSecurity(t, parseSecurity(await readJson(request)))));
+    const body = await readJson(request);
+    if (!isSecurityBody(body)) throw new ApiError(400, "invalid_request", "Ces réglages sont incomplets. Rechargez la page.");
+    return json(parseSecurity(await backoffice.saveSecurity(t, parseSecurity(body))));
   } catch (e) {
     return handleError(e);
   }

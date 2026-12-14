@@ -96,9 +96,16 @@ export const CAP_MAX = 500;
 
 const isAutonomy = (v: unknown): v is Autonomy => typeof v === "string" && (AUTONOMIES as readonly string[]).includes(v);
 const KEY = /^[a-z0-9_-]{1,64}$/;
-const EMAIL = /^[^\s@<>,;"]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,}$/i;
+// Loose on purpose: an address the back office keeps (international domain, unusual ending) must come back as is.
+const EMAIL = /^[^\s@<>,;"]{1,64}@[^\s@<>,;"]{1,190}\.[^\s@<>,;".]{2,}$/u;
 
 /** The back office's answer, or the browser's save, read field by field; anything unknown is dropped. */
+/** A settings body sent by the page: whole, or refused (never an empty grid that would wipe the saved one). */
+export function isSecurityBody(raw: unknown): boolean {
+  const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  return !!r && !!r.autonomy && typeof r.autonomy === "object" && !Array.isArray(r.autonomy) && Array.isArray(r.senders) && typeof r.dailyCap === "number";
+}
+
 export function parseSecurity(raw: unknown): SecuritySettings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const autonomy: SecuritySettings["autonomy"] = {};
@@ -115,7 +122,7 @@ export function parseSecurity(raw: unknown): SecuritySettings {
     const o = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
     if (typeof o.address !== "string" || !EMAIL.test(o.address.trim())) continue;
     senders.push({
-      address: o.address.trim().toLowerCase(),
+      address: o.address.trim(),
       provider: typeof o.provider === "string" && KEY.test(o.provider) ? o.provider : "email",
       enabled: o.enabled === true,
       experts: Array.isArray(o.experts) ? [...new Set(o.experts.filter((k): k is string => typeof k === "string" && KEY.test(k)))].slice(0, 50) : [],
@@ -131,7 +138,8 @@ export const autonomyOf = (s: SecuritySettings, expert: string, action: string):
 /** Every cell of every Expert set to one value (« Pour tous »). */
 export function setAll(s: SecuritySettings, experts: readonly string[], value: Autonomy): SecuritySettings {
   const cell = (id: string): Autonomy => (value === "auto" && NEVER_ALONE.has(id) ? "accord" : value);
-  return { ...s, autonomy: Object.fromEntries(experts.map((e) => [e, Object.fromEntries(ACTIONS.map((a) => [a.id, cell(a.id)]))])) };
+  // The Experts not on screen keep their row.
+  return { ...s, autonomy: { ...s.autonomy, ...Object.fromEntries(experts.map((e) => [e, Object.fromEntries(ACTIONS.map((a) => [a.id, cell(a.id)]))])) } };
 }
 
 export function setCell(s: SecuritySettings, expert: string, action: string, value: Autonomy): SecuritySettings {

@@ -7,6 +7,7 @@ export const ROLES = ["Dirigeants", "Responsables d’équipe", "Collaborateurs"
 export const SENIORITY = ["Moins d’un an", "1 à 3 ans", "3 à 10 ans", "Plus de 10 ans"] as const;
 export const NETWORKS = ["WhatsApp", "Teams", "Slack", "Telegram", "E-mail"] as const;
 
+/** What an admin says when asking to open the company chat: every field a short choice or a short « Autre ». */
 export interface CompanyChatRequestBody {
   people: string;
   departments: string[];

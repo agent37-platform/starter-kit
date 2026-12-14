@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { parse } from "yaml";
 import { agent37, instanceFetch, instancePortFetch } from "@/lib/agent37";
 import { ApiError } from "@/lib/http";
-import { composePrompt, deliveryOf, keptDelivery, splitPrompt, summarize, type Routine } from "@/lib/routines";
+import { composePrompt, deliveryOf, freshDelivery, keptDelivery, splitPrompt, summarize, type Routine } from "@/lib/routines";
 import { runPool } from "@/lib/bulk";
 import { parseGoals, type Goal } from "@/lib/objectifs";
 import type { NightTask } from "@/lib/nuit";
@@ -176,7 +176,7 @@ export const hermesCron = {
   },
 
   create: async (agentId: string, profile: string, expertName: string, fields: RoutineFields): Promise<Routine> => {
-    const deliver = await deliveryFor(agentId, profile);
+    const deliver = freshDelivery(await deliveryFor(agentId, profile));
     const { job } = await hermes<{ job: HermesJob }>(agentId, "POST", jobsPath(profile), { ...fields, deliver });
     return toRoutine(job, expertName);
   },
@@ -296,7 +296,8 @@ export async function repointRoutines(agentId: string, profiles: string[]): Prom
     if (deliver === "local") return;
     const { jobs } = await hermes<{ jobs: HermesJob[] }>(agentId, "GET", jobsPath(profile, "?include_disabled=true"));
     for (const job of jobs) {
-      if (job.deliver && job.deliver !== "local" && job.deliver !== "origin") continue;
+      // Only a routine nobody chose channels for: « local » is the member's « app only » (Leslie, 13/12).
+      if (job.deliver && job.deliver !== "origin") continue;
       await hermes<{ job: HermesJob }>(agentId, "PATCH", jobPath(profile, job.id), { deliver });
     }
   });

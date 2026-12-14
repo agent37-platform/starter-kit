@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deliveryChoices, deliveryLabel, deliveryOf, keptDelivery, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf } from "./routines.ts";
+import { deliveryChoices, deliveryLabel, deliveryOf, freshDelivery, keptDelivery, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf } from "./routines.ts";
 
 const sp = (s: string) => s.replace(/\u00a0/g, " ");
 
@@ -177,4 +177,11 @@ test("a routine keeps the channels the member ticked, and the app always", () =>
   assert.equal(keptDelivery(null, all), all);
   assert.equal(deliveryOf(all, ["slack:C9"]), "slack:C9");
   assert.equal(deliveryOf(all, []), "local");
+  // A routine nobody chose channels for shows every channel ticked, and never becomes « local » (the member's « app only »).
+  assert.deepEqual(deliveryChoices("origin", all).map((c) => c.on), [true, true]);
+  assert.deepEqual(deliveryChoices(null, all).map((c) => c.on), [true, true]);
+  assert.deepEqual(deliveryChoices("local", all).map((c) => c.on), [false, false]);
+  assert.equal(keptDelivery(null, "local"), "origin");
+  assert.equal(freshDelivery("local"), "origin");
+  assert.equal(freshDelivery(all), all);
 });

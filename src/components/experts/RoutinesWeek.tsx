@@ -72,6 +72,21 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
   // More than two runs at once: one block across the day names how many, and opens the list.
   const MAX_LANES = 2;
   const [crowd, setCrowd] = useState<{ day: number; start: number; runs: Run[] } | null>(null);
+  // One card at a time, gone with the week it belongs to, and on Escape.
+  useEffect(() => {
+    setOpen(null);
+    setCrowd(null);
+  }, [monday]);
+  useEffect(() => {
+    if (!open && !crowd) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(null);
+      setCrowd(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, crowd]);
   const today = Math.floor((now - monday) / DAY_MS);
   const nowMinute = Math.floor((now % DAY_MS) / 60_000);
   const many = experts.length > 1;
@@ -167,7 +182,10 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
                         <button
                           key={`plus:${it.start}`}
                           type="button"
-                          onClick={() => setCrowd({ day, start: it.start, runs })}
+                          onClick={() => {
+                            setOpen(null);
+                            setCrowd({ day, start: it.start, runs });
+                          }}
                           className="absolute flex flex-col justify-center gap-1 overflow-hidden rounded-md border border-line bg-soft px-2 text-left hover:bg-soft-2"
                           style={{ top, height: Math.max(20, ((it.end - it.start) / 60) * PX - 2), left: 2, right: 2 }}
                         >
@@ -190,7 +208,10 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
                       <button
                         key={`${expert.key}:${routine.id}:${it.start}`}
                         type="button"
-                        onClick={() => setOpen({ run: it.item, day, start: it.start })}
+                        onClick={() => {
+                          setCrowd(null);
+                          setOpen({ run: it.item, day, start: it.start });
+                        }}
                         title={`${routine.name}, ${hhmm(it.start)}`}
                         className={cn(
                           "absolute overflow-hidden rounded-md px-1.5 py-0.5 text-left text-[11.5px] leading-tight text-ink transition hover:brightness-95",

@@ -61,3 +61,10 @@ test("the week in words", () => {
   assert.equal(weekLabel(MON), "14 au 20 déc. 2026");
   assert.equal(weekLabel(Date.UTC(2026, 11, 28)), "28 déc. 2026 au 3 janv. 2027");
 });
+
+test("days by name, and a range that ends on Sunday as 7", () => {
+  const monday = Date.UTC(2026, 11, 14);
+  assert.deepEqual(occurrences("0 9 * * MON-FRI", monday).map((o) => o.day), [0, 1, 2, 3, 4]);
+  assert.deepEqual(occurrences("0 9 * * 5-7", monday).map((o) => o.day), [4, 5, 6]);
+  assert.deepEqual(occurrences("0 9 * * 7", monday).map((o) => o.day), [6]);
+});

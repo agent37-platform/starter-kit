@@ -50,7 +50,10 @@ export function occurrences(schedule: string, monday: number, limit = 500): Occu
   const hours = cronField(f[1], 0, 23);
   const doms = cronField(f[2], 1, 31);
   const months = cronField(f[3], 1, 12);
-  const dowsRaw = cronField(f[4].replace(/\b7\b/g, "0"), 0, 6);
+  // Days by name (« MON-FRI ») or number, Sunday as 0 or 7 (« 5-7 »).
+  const NAMES: Record<string, string> = { SUN: "0", MON: "1", TUE: "2", WED: "3", THU: "4", FRI: "5", SAT: "6" };
+  const dows7 = cronField(f[4].toUpperCase().replace(/[A-Z]{3}/g, (n) => NAMES[n] ?? n), 0, 7);
+  const dowsRaw = dows7 && new Set([...dows7].map((d) => d % 7));
   if (!minutes || !hours || !doms || !months || !dowsRaw) return [];
   const anyDom = f[2] === "*";
   const anyDow = f[4] === "*";

@@ -72,22 +72,44 @@ export function SecurityView() {
     setFamily(i);
   };
 
+  // Saves leave one at a time, the latest wins: a quick second change never comes back undone by the first reply.
+  const confirmed = useRef<SecuritySettings | null>(null);
+  const wanted = useRef<SecuritySettings | null>(null);
+  const flushing = useRef(false);
+
   useEffect(() => {
     apiFetch<SecuritySettings>("/api/security")
-      .then(setS)
+      .then((got) => {
+        confirmed.current = got;
+        setS(got);
+      })
       .catch(() => setError(true));
   }, []);
 
-  async function save(next: SecuritySettings) {
-    const before = s;
+  function save(next: SecuritySettings) {
+    wanted.current = next;
     setS(next);
+    if (!flushing.current) void flush();
+  }
+
+  async function flush() {
+    flushing.current = true;
     setSaving(true);
     try {
-      setS(await apiFetch<SecuritySettings>("/api/security", { method: "PUT", body: JSON.stringify(next) }));
-    } catch (e) {
-      setS(before);
-      toast.error((e as Error).message);
+      while (wanted.current) {
+        const send = wanted.current;
+        wanted.current = null;
+        try {
+          const got = await apiFetch<SecuritySettings>("/api/security", { method: "PUT", body: JSON.stringify(send) });
+          confirmed.current = got;
+          if (!wanted.current) setS(got);
+        } catch (e) {
+          if (!wanted.current && confirmed.current) setS(confirmed.current);
+          toast.error((e as Error).message);
+        }
+      }
     } finally {
+      flushing.current = false;
       setSaving(false);
     }
   }
@@ -166,7 +188,7 @@ export function SecurityView() {
             </thead>
             <tbody>
               {groups.map(([cycle, list]) => (
-                <GroupRows key={cycle} cycle={cycle} experts={list} s={s} onCell={(e, a, v) => void save(setCell(s, e, a, v))} />
+                <GroupRows key={cycle} cycle={cycle} experts={list} s={s} onCell={(e, a, v) => save(setCell(s, e, a, v))} />
               ))}
             </tbody>
           </table>
@@ -174,7 +196,7 @@ export function SecurityView() {
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
           <span>Pour tous :</span>
           {AUTONOMIES.map((v) => (
-            <button key={v} type="button" onClick={() => void save(setAll(s, experts.map(keyOf), v))} className={cn("rounded-full px-3 py-1 text-xs font-semibold", TONE[v])}>
+            <button key={v} type="button" onClick={() => save(setAll(s, experts.map(keyOf), v))} className={cn("rounded-full px-3 py-1 text-xs font-semibold", TONE[v])}>
               Tout {AUTONOMY_LABELS[v].toLowerCase()}
             </button>
           ))}
@@ -194,7 +216,7 @@ export function SecurityView() {
                   type="checkbox"
                   checked={x.enabled}
                   aria-label={`Autoriser ${x.address}`}
-                  onChange={() => void save({ ...s, senders: s.senders.map((y) => (y.address === x.address ? { ...y, enabled: !y.enabled } : y)) })}
+                  onChange={() => save({ ...s, senders: s.senders.map((y) => (y.address === x.address ? { ...y, enabled: !y.enabled } : y)) })}
                   className="size-4 accent-[var(--brand)]"
                 />
                 <div className="min-w-48 flex-1">
@@ -208,13 +230,13 @@ export function SecurityView() {
                       <span key={k} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 pl-0.5 pr-2 text-[12.5px] text-ink">
                         {e && <ExpertAvatar expert={e} size="xs" />}
                         {e?.displayName ?? k}
-                        <button type="button" aria-label={`Retirer ${e?.displayName ?? k}`} onClick={() => void save(setSenderExpert(s, x.address, k, false))} className="text-ink-3 hover:text-ink">
+                        <button type="button" aria-label={`Retirer ${e?.displayName ?? k}`} onClick={() => save(setSenderExpert(s, x.address, k, false))} className="text-ink-3 hover:text-ink">
                           <X className="size-3" />
                         </button>
                       </span>
                     );
                   })}
-                  <ChooseExpert experts={experts.filter((e) => !x.experts.includes(keyOf(e)))} onPick={(k) => void save(setSenderExpert(s, x.address, k, true))} />
+                  <ChooseExpert experts={experts.filter((e) => !x.experts.includes(keyOf(e)))} onPick={(k) => save(setSenderExpert(s, x.address, k, true))} />
                 </div>
               </div>
             ))}
@@ -226,12 +248,14 @@ export function SecurityView() {
             type="number"
             min={1}
             max={500}
+            key={s.dailyCap}
             defaultValue={s.dailyCap}
             onBlur={(e) => {
               const n = Number(e.target.value);
-              if (Number.isInteger(n) && n !== s.dailyCap) void save({ ...s, dailyCap: n });
+              if (Number.isInteger(n) && n !== s.dailyCap) save({ ...s, dailyCap: n });
+              else e.target.value = String(s.dailyCap);
             }}
-            className="w-20 rounded-lg border border-line bg-surface px-2 py-1 text-center"
+            className="h-11 w-20 rounded-lg border border-line bg-surface px-2 text-center"
           />
           envois par jour et par Expert
         </label>

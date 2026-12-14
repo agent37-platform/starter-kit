@@ -414,17 +414,22 @@ export function deliveryLabel(deliver: string | null | undefined): { text: strin
  *  app is always on: every run shows there. */
 export function deliveryChoices(current: string | null | undefined, available: string): { target: string; label: string; on: boolean }[] {
   const targets = (s: string | null | undefined) => (s ?? "").split(",").map((t) => t.trim()).filter((t) => t && t !== "origin" && t !== "local");
-  const on = new Set(targets(current));
+  const on = new Set(targets(keptDelivery(current, available)));
   return targets(available).map((t) => ({ target: t, label: PLATFORMS[t.split(":")[0].toLowerCase()] ?? t, on: on.has(t) }));
 }
 
 /** The deliver to keep when a routine is saved or switched on: the member's choice while every target of it still
- *  exists (a channel unticked stays off), else every channel of the Expert as they are today. */
+ *  exists (a channel unticked stays off; « local » = the app only, ticked by the member), else every channel of the
+ *  Expert as they are today (`freshDelivery`). */
 export function keptDelivery(current: string | null | undefined, available: string): string {
   const have = new Set(available.split(",").map((t) => t.trim()).concat("local"));
   const mine = (current ?? "").split(",").map((t) => t.trim()).filter(Boolean);
-  return mine.length && !mine.includes("origin") && mine.every((t) => have.has(t)) ? mine.join(",") : available;
+  return mine.length && !mine.includes("origin") && mine.every((t) => have.has(t)) ? mine.join(",") : freshDelivery(available);
 }
+
+/** A routine nobody chose channels for: every channel of the Expert today, else « origin », which the app points at
+ *  the channels once one is connected (`repointRoutines`). Never « local »: that is the member's « app only ». */
+export const freshDelivery = (available: string): string => (available.trim() && available !== "local" ? available : "origin");
 
 /** The deliver for the channels ticked, among those that exist; none ticked: the app only. */
 export function deliveryOf(available: string, ticked: readonly string[]): string {

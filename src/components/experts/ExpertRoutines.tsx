@@ -71,14 +71,17 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
   const [scope, setScope] = useState<"un" | "tous">("un");
   const { experts: team } = useExpertsContext();
   const [others, setOthers] = useState<Record<string, Routine[]>>({});
+  // Experts whose routines could not be read: named above the week, read again next time the view opens.
+  const [unread, setUnread] = useState<string[]>([]);
   useEffect(() => {
     if (layout !== "semaine" || scope !== "tous") return;
     let live = true;
+    setUnread([]);
     for (const e of team) {
       if (e.profileId === expertKey || others[e.profileId]) continue;
       apiFetch<{ routines: Routine[] }>(`/api/agents/${e.agentId}/routines?expert=${encodeURIComponent(e.profileId)}`)
         .then((res) => live && setOthers((o) => ({ ...o, [e.profileId]: res.routines })))
-        .catch(() => undefined);
+        .catch(() => live && setUnread((u) => (u.includes(e.displayName) ? u : [...u, e.displayName])));
     }
     return () => {
       live = false;
@@ -363,6 +366,9 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
                     </button>
                   ))}
                 </div>
+              )}
+              {scope === "tous" && unread.length > 0 && (
+                <p className="mb-2 text-xs text-ink-3">Routines non lues : {unread.join(", ")}.</p>
               )}
               <RoutinesWeek
                 experts={weekExperts}
