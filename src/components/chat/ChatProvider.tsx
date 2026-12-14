@@ -13,7 +13,8 @@ import { mergeRail, movedUpstream } from "@/lib/chat-rail";
 import { profileQuery } from "@/lib/profile-id";
 import { convKey, expertKey } from "@/lib/activity";
 import { dropNewInProject, placeNew } from "@/lib/new-in-project";
-import { pushPrefs, readLocalMarks, storeLocalMarks } from "@/lib/prefs-sync";
+import { placeIn } from "@/lib/chat-marks";
+import { changeMarks } from "@/lib/prefs-sync";
 import type { MergedAgent } from "@/lib/types";
 import { type ChatSession } from "./types";
 
@@ -230,11 +231,8 @@ export function ChatProvider({
       if (promote) setOpenThread(sessionId, "replace");
       // Started from a project: it goes in it (new-in-project.ts). Only the conversation just opened: one that got
       // its id in the background is another, which the project never asked for.
-      const placed = promote ? placeNew(readLocalMarks(), expertKey(agentId, profile), convKey(agentId, profile, sessionId)) : null;
-      if (placed) {
-        storeLocalMarks(placed);
-        pushPrefs({ chatMarks: placed });
-      }
+      const project = promote ? placeNew(expertKey(agentId, profile)) : null;
+      if (project) changeMarks((m) => placeIn(m, convKey(agentId, profile, sessionId), project));
       setSessions((prev) =>
         prev.some((s) => s.session_id === sessionId)
           ? prev

@@ -1,5 +1,3 @@
-import { placeIn, type ChatMarks } from "./chat-marks.ts";
-
 // A conversation started from a project goes in it as soon as it has its id.
 // The wish lives in the tab, not in the rail: on a phone the rail
 // closes when the new conversation opens, and the id only comes with the first answer. Opening any existing
@@ -18,10 +16,10 @@ export function dropNewInProject(): void {
   wish = null;
 }
 
-/** A conversation was just created in `space` under `key`: the marks with it placed in the wished project, or null. */
-export function placeNew(marks: ChatMarks, space: string, key: string, now = Date.now()): ChatMarks | null {
+/** A conversation was just created in `space`: the project it goes in, or null. Consumes the wish. */
+export function placeNew(space: string, now = Date.now()): string | null {
   const w = wish;
   wish = null;
   if (!w || w.space !== space || now - w.at > TTL_MS) return null;
-  return placeIn(marks, key, w.project);
+  return w.project;
 }
