@@ -186,6 +186,27 @@ export function isSilentRun(answer: string): boolean {
   return text.toUpperCase().startsWith("[SILENT]") || [text, lines[0], lines[lines.length - 1]].some((l) => SILENT_LINE.test(l));
 }
 
+// The marker at the very start or end of a reply: bracketed, or NO_REPLY (never a bare « silent » in a sentence).
+const EDGE_MARKER = /^\s*(?:\[(?:SILENT|NO[_ ]REPLY)\]|NO_REPLY\b)[.!]?|(?:\[(?:SILENT|NO[_ ]REPLY)\]|\bNO_REPLY)[.!]?\s*$/gi;
+
+/** The reply without its [SILENT] / NO_REPLY markers: the text and MEDIA lines it carries stay. */
+export function withoutSilentMarker(answer: string): string {
+  let text = answer.trim();
+  for (let prev = ""; prev !== text; ) {
+    prev = text;
+    const lines = text.split("\n");
+    while (lines.length && SILENT_LINE.test(lines[0].trim())) lines.shift();
+    while (lines.length && SILENT_LINE.test(lines[lines.length - 1].trim())) lines.pop();
+    text = lines.join("\n").replace(EDGE_MARKER, "").trim();
+  }
+  return text;
+}
+
+/** A reply made only of the marker(s): nothing else to read, no file. */
+export function isSilentOnly(answer: string): boolean {
+  return isSilentRun(answer) && !withoutSilentMarker(answer);
+}
+
 export const SILENT_RUN_LABEL = "Rien à signaler : la routine n’a rien envoyé.";
 
 // Hermes names a run's conversation "<routine name> · Oct 16 09:00" and its id "cron_<routine>_<time>".

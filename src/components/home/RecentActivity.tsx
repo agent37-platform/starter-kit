@@ -1,5 +1,6 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import dynamic from "next/dynamic";
 import { useEffect, useId, useState } from "react";
 import Link from "next/link";
@@ -183,7 +184,7 @@ function Activity({ agentId }: { agentId: string }) {
                   <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-tint text-brand-ink">
                     <MessageSquare className="size-4" />
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{s.title || "Nouvelle conversation"}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{renamed(s.title) || "Nouvelle conversation"}</span>
                   <span className="shrink-0 text-xs text-ink-3">{relativeFr(toMs(s.last_active))}</span>
                 </Link>
               </li>
