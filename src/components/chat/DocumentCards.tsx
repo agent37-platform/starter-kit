@@ -1,5 +1,6 @@
 "use client";
 
+import { PlayableVideo } from "@/components/files/PlayableVideo";
 import { isNumberCell, isTotalRow } from "@/lib/sheet-cells";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Download, File, Loader2, Palette, FileImage, FileSpreadsheet, FileText, Play, Presentation, Video, Music, type LucideIcon } from "lucide-react";
@@ -170,7 +171,7 @@ export function PreviewAt({ doc, url, thumb = url, full }: { doc: TurnDoc; url: 
     // In a card the whole tile opens the file (a touch on built-in controls would fight it): controls once opened.
     return (
       <div className="relative flex size-full items-center justify-center bg-black">
-        <video src={url} controls={full} muted={!full} playsInline className="size-full object-contain" preload="metadata" />
+        <PlayableVideo src={url} full={!!full} name={doc.name} download={url.replace(/([?&]disposition=)inline\b/, "$1attachment")} className="size-full object-contain" />
         {!full && (
           <span aria-hidden className="absolute grid size-14 place-items-center rounded-full bg-black/60 text-white">
             <Play className="ml-0.5 size-7" />
