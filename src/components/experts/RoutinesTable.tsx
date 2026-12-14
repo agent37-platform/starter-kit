@@ -64,6 +64,8 @@ export interface RoutineActions {
   grants?: Record<string, GrantView> | null;
   /** Opens « Cette routine peut-elle envoyer seule ? » for a routine already on. */
   onSends?: (r: Routine) => void;
+  /** Where the routine's sheet reads and writes its channels; without it the list shows the consigne only. */
+  sheet?: { agentId: string; expertKey: string; onChanged: (r: Routine) => void };
 }
 
 // All of an expert's routines in one table: its own first (active or paused, with a switch and a

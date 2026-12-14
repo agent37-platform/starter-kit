@@ -511,7 +511,7 @@ export function nextRunChip(nextRunAt: number, now = Date.now()): string {
   return `Prochaine : ${runDayLabel(nextRunAt, now)}`;
 }
 
-const PLATFORMS: Record<string, string> = { telegram: "Telegram", slack: "Slack", teams: "Teams", whatsapp: "WhatsApp", discord: "Discord", email: "e-mail", local: "l’app" };
+const PLATFORMS: Record<string, string> = { telegram: "Telegram", slack: "Slack", teams: "Teams", whatsapp: "WhatsApp", discord: "Discord", email: "e-mail", local: "l’app", app: "l’app" };
 
 // Where a routine's result arrives (PDF du 30/10 : « canal de réception »). The app always shows a run
 // that delivered; « origin » or nothing is a routine an Expert set up from a chat: its result is in the
@@ -522,6 +522,37 @@ export function deliveryLabel(deliver: string | null | undefined): { text: strin
   const names = [...new Set(["l’app", ...targets.filter((t) => t !== "origin").map((t) => PLATFORMS[t] ?? t)])];
   const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} et ${names[names.length - 1]}` : names[0];
   return { text: `Reçue dans ${list}`, ok: true };
+}
+
+/** « The app only », ticked off every channel in the routine's sheet. Hermes knows no platform « app » and sends
+ *  nowhere. A « local » is older: the Expert had no channel then, so it follows the channels like « origin ». */
+export const APP_ONLY = "app";
+
+/** Where a routine may deliver, each target with its name (« telegram:123:45 » → Telegram), and whether it is on. The
+ *  app is always on: every run shows there. */
+export function deliveryChoices(current: string | null | undefined, available: string): { target: string; label: string; on: boolean }[] {
+  const targets = (s: string | null | undefined) => (s ?? "").split(",").map((t) => t.trim()).filter((t) => t && t !== "origin" && t !== "local" && t !== APP_ONLY);
+  const on = new Set(targets(keptDelivery(current, available)));
+  return targets(available).map((t) => ({ target: t, label: PLATFORMS[t.split(":")[0].toLowerCase()] ?? t, on: on.has(t) }));
+}
+
+/** The deliver to keep when a routine is saved or switched on: the member's choice while every target of it still
+ *  exists (a channel unticked stays off; `APP_ONLY` stays), else every channel of the Expert as they are today
+ *  (`freshDelivery`): a former « local » too. */
+export function keptDelivery(current: string | null | undefined, available: string): string {
+  const have = new Set(available.split(",").map((t) => t.trim()).filter((t) => t !== "local").concat(APP_ONLY));
+  const mine = (current ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+  return mine.length && !mine.includes("origin") && mine.every((t) => have.has(t)) ? mine.join(",") : freshDelivery(available);
+}
+
+/** A routine nobody chose channels for: every channel of the Expert today, else « origin », which the app points at
+ *  the channels once one is connected (`repointRoutines`). */
+export const freshDelivery = (available: string): string => (available.trim() && available !== "local" ? available : "origin");
+
+/** The deliver for the channels ticked, among those that exist; none ticked: `APP_ONLY`. */
+export function deliveryOf(available: string, ticked: readonly string[]): string {
+  const keep = available.split(",").map((t) => t.trim()).filter((t) => t && t !== "local" && ticked.includes(t));
+  return keep.length ? keep.join(",") : APP_ONLY;
 }
 
 // Today, or a day ahead, as "YYYY-MM-DD" (the form's date field).
