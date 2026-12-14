@@ -26,7 +26,7 @@ const KINDS: Record<string, DeliverableKind> = {
   pdf: "pdf", xlsx: "xlsx", xls: "xlsx", csv: "xlsx", docx: "docx", doc: "docx", pptx: "pptx", ppt: "pptx",
   png: "image", jpg: "image", jpeg: "image", webp: "image", gif: "image", svg: "image", url: "link", webloc: "link",
 };
-const WORKING_FILE = /\.(md|markdown|srt|vtt|py|pyc|js|mjs|ts|sh|json|jsonl|yaml|yml|toml|log|lock|env|ini|cfg|sqlite|db|tmp|bak)$/i;
+const WORKING_FILE = /\.(md|markdown|srt|vtt|py|pyc|js|mjs|ts|sh|json|jsonl|yaml|yml|toml|log|lock|env|ini|cfg|sqlite|db|tmp|bak|css|scss|less|map|woff2?|ttf|otf|eot)$/i;
 const MEMORY_DIR = /^(m[eé]moire|memory)$/i;
 
 const kindOf = (name: string): DeliverableKind => KINDS[/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? ""] ?? "other";

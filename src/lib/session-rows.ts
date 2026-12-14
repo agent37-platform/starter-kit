@@ -36,7 +36,7 @@ function backgroundName(s: SessionSummary): string {
 /** The rail: a routine run is a conversation only once it is known to have delivered; a background task's sits with the routines. */
 export function railOf(data: readonly SessionSummary[], outcomes: Outcomes): ChatSession[] {
   return data
-    .filter((s) => (isCallSession(s.preview) || !isVoiceSession(s.preview)) && !isMemoryRun(s) && !isSystemSession(s) && !isEmptySession(s))
+    .filter((s) => (isCallSession(s.preview) || !isVoiceSession(s.preview, s.title)) && !isMemoryRun(s) && !isSystemSession(s) && !isEmptySession(s))
     .filter((s) => routineOfSession(s) === null || outcomes.get(s.id) === "sent")
     .map((s) => isBackgroundSession(s) ? { session_id: s.id, title: s.title ?? null, last_active: activeAt(s), routine: backgroundName(s), background: true } : ({
       session_id: s.id,

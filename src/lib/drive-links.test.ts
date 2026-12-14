@@ -123,3 +123,11 @@ test("cards: no pattern, no font, and no picture beside a delivered document (Le
   // Pictures alone are the deliverable, each name once.
   assert.deepEqual(turnDocs("", [], ["Livrables/Fatima/post.png", "Livrables/Fatima/copie/post.png"]).map((d) => d.name), ["post.png"]);
 });
+
+test("un dossier cité se lit sous le dossier de l'Expert, jamais avec son prénom d'origine (SACRI, 12/12)", async () => {
+  const { folderLabel } = await import("./drive-links.ts");
+  assert.equal(folderLabel("~/Livrables/Koffi/Campagnes/2026"), "Campagnes/2026");
+  assert.equal(folderLabel("/home/node/Livrables/Kouassi/opportunites-perdues/"), "opportunites-perdues");
+  assert.equal(folderLabel("~/Livrables/Djeneba"), "Livrables");
+  assert.equal(folderLabel("~/Livrables"), "Livrables");
+});

@@ -20,7 +20,7 @@ describe("livrables du mobile, depuis l'arbre", () => {
         dir("Kouassi", 0), dir("_memoire", 0), dir(".cache", 0), file("perdu.pdf", 0),
         file("_memoire/x.pdf", 1), file(".cache/y.pdf", 1),
         file("Kouassi/Relance.docx", 1, 1_761_100_000), dir("Kouassi/Tableau-de-bord", 1), dir("Kouassi/Mémoire", 1), file("Kouassi/.secret", 1),
-        file("Kouassi/notes-de-travail.md", 1), file("Kouassi/Brouillon.MD", 1), file("Kouassi/voix.srt", 1), file("Kouassi/calcul.py", 1), file("Kouassi/etat.json", 1),
+        file("Kouassi/notes-de-travail.md", 1), file("Kouassi/Brouillon.MD", 1), file("Kouassi/voix.srt", 1), file("Kouassi/calcul.py", 1), file("Kouassi/etat.json", 1), file("Kouassi/tokens.css", 1),
         file("Kouassi/Mémoire/client.pdf", 2), file("Kouassi/Tableau-de-bord/ventes.xlsx", 2, 1_761_200_000),
       ]),
       { profiles: ["kouassi"], only: null, link }
