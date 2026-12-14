@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
 import { driveChanged } from "@/lib/drive-store";
+import { sendsOnHide } from "@/lib/deferred-delete";
 
 /** How long « Annuler » stays offered before the files really go. */
 export const UNDO_MS = 10_000;
@@ -93,9 +94,8 @@ export function useDeferredDelete() {
         pending.current.delete(id);
       }
     };
-    // A phone may close a tab without « pagehide »: going to the background sends them too.
     const hide = () => {
-      if (document.visibilityState === "hidden") flush();
+      if (sendsOnHide(document.visibilityState, window.matchMedia("(pointer: coarse)").matches)) flush();
     };
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", hide);
