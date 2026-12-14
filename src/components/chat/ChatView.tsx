@@ -74,6 +74,7 @@ export function ChatView({
   openDashboard = false,
   onDashboardOpened,
   profilePanel = null,
+  command = null,
 }: {
   initialMessage?: Handoff | null;
   driveFolder?: string | null;
@@ -85,7 +86,9 @@ export function ChatView({
   openDashboard?: boolean;
   onDashboardOpened?: () => void;
   /** On an expert's page: its profile panel beside the chat, and what its links open. */
-  profilePanel?: { expert: ProfilePanelExpert; onTab: (tab: "files" | "calls" | "emails") => void; onOpenCall: (id: string) => void } | null;
+  profilePanel?: { expert: ProfilePanelExpert; onTab: (tab: "files" | "calls" | "emails") => void; onOpenCall: (id: string) => void; onCommand?: (text: string) => void } | null;
+  /** A command to send in a new conversation (« Revérifier maintenant »); a new token sends it again. */
+  command?: { text: string; token: number } | null;
 }) {
   const {
     agentId,
@@ -264,6 +267,14 @@ export function ChatView({
     if (open && inUpdates(open, convKey(agentId, profile, open.session_id), marks)) updateMarks((m) => dig(m, convKey(agentId, profile, open.session_id)));
     return send(...args);
   }, [send, threadId, sessions, marks, updateMarks, agentId, profile]);
+
+  // A command from the header or the profile: sent once the new conversation it asked for is open, never in another.
+  const commandSent = useRef(0);
+  useEffect(() => {
+    if (!command || command.token === commandSent.current || activeSessionId) return;
+    commandSent.current = command.token;
+    void post(command.text);
+  }, [command, activeSessionId, post]);
 
   // Updates reads from the top, newest first: never held at the bottom as a thread is.
   useEffect(() => {
@@ -561,7 +572,7 @@ export function ChatView({
           <ComputerDialog expert={{ name: agentName }} busy={isStreaming} onTakeOver={stop} onWrite={requestComposerFocus} />
         </>
       )}
-      {profilePanel && <ExpertProfilePanel expert={profilePanel.expert} onTab={profilePanel.onTab} onOpenCall={profilePanel.onOpenCall} />}
+      {profilePanel && <ExpertProfilePanel expert={profilePanel.expert} onTab={profilePanel.onTab} onOpenCall={profilePanel.onOpenCall} onCommand={profilePanel.onCommand} />}
       {Boolean(profile) && (
         <>
           <DashboardPanel />
