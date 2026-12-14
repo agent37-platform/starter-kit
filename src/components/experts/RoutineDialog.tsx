@@ -48,7 +48,9 @@ interface Draft {
   attachment: string | null;
 }
 
-function draftOf(routine: Routine | null): Draft {
+type DraftSource = Pick<Routine, "name" | "task" | "skills" | "attachment" | "schedule">;
+
+function draftOf(routine: DraftSource | null): Draft {
   const blank = { date: todayIso(1), time: "09:00", recurrence: "*|1-5" };
   if (!routine) return { name: "", task: "", recurring: true, skills: [], attachment: null, ...blank };
   const base = { name: routine.name, task: routine.task, skills: routine.skills, attachment: routine.attachment };
@@ -69,6 +71,7 @@ export function RoutineDialog({
   agentId,
   expert,
   routine,
+  template,
   onSaved,
 }: {
   open: boolean;
@@ -76,9 +79,11 @@ export function RoutineDialog({
   agentId: string;
   expert: RoutineExpert;
   routine: Routine | null;
+  /** A new routine's starting point (a recipe), when `routine` is null. */
+  template?: Pick<Routine, "name" | "task" | "schedule">;
   onSaved: (routine: Routine) => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => draftOf(routine));
+  const [draft, setDraft] = useState<Draft>(() => draftOf(routine ?? (template ? { ...template, skills: [], attachment: null } : null)));
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);

@@ -1,5 +1,6 @@
 "use client";
 
+import { PlayableVideo } from "@/components/files/PlayableVideo";
 import { isNumberCell, isTotalRow } from "@/lib/sheet-cells";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Download, File, Loader2, Palette, FileImage, FileSpreadsheet, FileText, Play, Presentation, Video, Music, type LucideIcon } from "lucide-react";
@@ -17,6 +18,7 @@ import type { MemoryList } from "@/lib/memory";
 import { toast } from "sonner";
 import { inflatedBytes, openZip, zipTotalBytes } from "@/lib/zip-sizes";
 import { atMost } from "@/lib/thumbs";
+import { framed } from "@/components/chat/MailFrame";
 
 const KINDS: Record<DocKind, { label: string; icon: LucideIcon; tone: string }> = {
   pdf: { label: "PDF", icon: FileText, tone: "bg-[#FCE8E4] text-[#B4321F] dark:bg-[#3b2520] dark:text-[#f4a28c]" },
@@ -169,7 +171,7 @@ export function PreviewAt({ doc, url, thumb = url, full }: { doc: TurnDoc; url: 
     // In a card the whole tile opens the file (a touch on built-in controls would fight it): controls once opened.
     return (
       <div className="relative flex size-full items-center justify-center bg-black">
-        <video src={url} controls={full} muted={!full} playsInline className="size-full object-contain" preload="metadata" />
+        <PlayableVideo src={url} full={!!full} name={doc.name} download={url.replace(/([?&]disposition=)inline\b/, "$1attachment")} className="size-full object-contain" />
         {!full && (
           <span aria-hidden className="absolute grid size-14 place-items-center rounded-full bg-black/60 text-white">
             <Play className="ml-0.5 size-7" />
@@ -189,6 +191,7 @@ export function PreviewAt({ doc, url, thumb = url, full }: { doc: TurnDoc; url: 
   if (doc.kind === "pdf") return <Lazy doc={doc} url={url} render={renderPdf} full={full} />;
   if (e === "xlsx" || e === "xlsm" || e === "csv") return <Lazy doc={doc} url={url} render={renderSheet} full={full} />;
   if (e === "docx") return <Lazy doc={doc} url={url} render={renderDocx} full={full} />;
+  if (e === "html" || e === "htm") return <Lazy doc={doc} url={url} render={renderHtml} full={full} />;
   if (e === "pptx") return <Lazy doc={doc} url={url} render={renderPptx} full={full} />;
   return <FormatThumb doc={doc} failed={full} />;
 }
@@ -463,6 +466,23 @@ function cleanHtml(html: string): string {
   walk(root);
   return root.innerHTML;
 }
+
+// An HTML deliverable (an e-mail, a page) drawn as it is (Leslie, 10/12 : « toujours mettre l'aperçu HTML des
+// e-mails dans le chat »): the e-mail approval card's empty sandbox, no script, remote pictures only. In a card it
+// is a picture of the top (the tile opens the file); opened, it scrolls.
+const renderHtml: Render = async (data, doc, _width, full) => {
+  const html = new TextDecoder().decode(data);
+  return (
+    <iframe
+      title={doc.name}
+      sandbox=""
+      referrerPolicy="no-referrer"
+      srcDoc={framed(html)}
+      tabIndex={full ? undefined : -1}
+      className={cn("block size-full bg-white", !full && "pointer-events-none")}
+    />
+  );
+};
 
 const renderDocx: Render = async (data, _doc, _width, full) => {
   // mammoth inflates the whole file: refused on its packed size, then on what its own directory says it holds.

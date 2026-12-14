@@ -19,7 +19,7 @@ export function isProposal(s: ProposalRow): boolean {
 /** Its name in the rail: the title the engine gave it from its subject, else its routine's name. */
 export function proposalLabel(s: ProposalRow): string {
   const t = (s.title ?? "").trim();
-  return !isRunTitle(t) && t !== (s.routine ?? "").trim() ? t : (s.routine ?? "").trim() || "Proposition";
+  return !isRunTitle(t) && t !== (s.routine ?? "").trim() ? t : (s.routine ?? "").trim() || "Routine";
 }
 
 const GREETING = /^(?:bonjour|bonsoir|salut|hello|coucou)(?:\s+[^\s.!?,]+){0,2}\s*[.!,]\s*/i;

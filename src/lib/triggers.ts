@@ -1,8 +1,9 @@
 // Déclencheurs « quand… alors… » d'un expert (back-office `/app/triggers`, guide app.md). Pur : `node --test`.
 import { accountState, accountTitle, accountsBySlug } from "./connection-accounts.ts";
+import { isTypeSlug, pickTriggerConfig } from "./trigger-types.ts";
 import type { IntegrationConnection } from "./types";
 
-export const TRIGGER_SOURCES = ["agentmail", "gmail", "outlook", "calendar", "unipile", "webhook"] as const;
+export const TRIGGER_SOURCES = ["agentmail", "gmail", "outlook", "calendar", "unipile", "webhook", "composio"] as const;
 export type TriggerSource = (typeof TRIGGER_SOURCES)[number];
 
 export interface TriggerFilter {
@@ -22,8 +23,11 @@ export interface Trigger {
   filter: TriggerFilter;
   maxPerHour: number;
   lastFiredAt: string | null;
-  /** gmail/outlook/calendar : le compte Composio écouté ; null = le premier actif. */
+  /** gmail/outlook/calendar/composio : le compte Composio écouté ; null = le premier actif. */
   accountId: string | null;
+  /** composio : le type écouté (`slack_receive_message`) et son réglage ; null ailleurs. */
+  composioSlug?: string | null;
+  triggerConfig?: Record<string, unknown> | null;
   webhookUrl: string | null;
   /** unipile : webhook créé par l'instance, rien à copier ni de clé rendue. */
   webhookSubscribed: boolean;
@@ -45,6 +49,7 @@ export const SOURCE_LABELS: Record<TriggerSource, string> = {
   calendar: "Rendez-vous qui approche",
   unipile: "Nouveau message WhatsApp/LinkedIn",
   webhook: "Appel d’un autre logiciel (webhook)",
+  composio: "Événement d’une application connectée",
 };
 
 /** La clé à montrer une fois : jamais quand l'instance s'est abonnée elle-même. */
@@ -64,9 +69,9 @@ export interface TriggerAccount {
   isDefault: boolean;
 }
 
-/** Les comptes connectés et actifs que la source peut écouter, le compte par défaut d'abord. */
-export function triggerAccounts(conns: readonly IntegrationConnection[], source: TriggerSource): TriggerAccount[] {
-  const toolkit = toolkitOf(source);
+/** Les comptes connectés et actifs de l'application écoutée (`toolkit`, sinon celui de la source), le défaut d'abord. */
+export function triggerAccounts(conns: readonly IntegrationConnection[], source: TriggerSource, toolkitSlug: string | null = null): TriggerAccount[] {
+  const toolkit = toolkitSlug ?? toolkitOf(source);
   if (!toolkit) return [];
   const list = (accountsBySlug(conns).get(toolkit) ?? []).filter((c) => accountState(c) === "active");
   return list
@@ -108,6 +113,8 @@ export interface TriggerDraft {
   keywords: string;
   leadMinutes: number;
   maxPerHour: number;
+  /** source `composio` : le type choisi. */
+  composioSlug?: string;
 }
 
 export function draftOf(t: Trigger | null, source: TriggerSource = "agentmail"): TriggerDraft {
@@ -124,8 +131,8 @@ export function filterOf(d: TriggerDraft): Partial<TriggerFilter> {
   return { keywords };
 }
 
-/** Le corps envoyé, ou la phrase qui dit quoi corriger. */
-export function triggerPayload(d: TriggerDraft): { body: Record<string, unknown> } | { error: string } {
+/** Le corps envoyé, ou la phrase qui dit quoi corriger ; `defaultName` : nom du type choisi, à défaut du libellé de la source. */
+export function triggerPayload(d: TriggerDraft, defaultName: string | null = null): { body: Record<string, unknown> } | { error: string } {
   const instruction = d.instruction.trim();
   if (!instruction) return { error: "Dites ce que l’expert doit faire quand l’événement arrive." };
   if (instruction.length > MAX_INSTRUCTION) return { error: `La consigne est trop longue : ${MAX_INSTRUCTION} caractères au plus.` };
@@ -134,7 +141,8 @@ export function triggerPayload(d: TriggerDraft): { body: Record<string, unknown>
     return { error: "Le délai va de 5 à 240 minutes avant le rendez-vous." };
   }
   if (splitList(d.keywords).some((k) => k.length < 2 || k.length > 80)) return { error: "Un mot-clé fait de 2 à 80 caractères." };
-  const name = d.name.trim().slice(0, MAX_NAME) || SOURCE_LABELS[d.source];
+  if (d.source === "composio" && !d.composioSlug) return { error: "Choisissez l’événement de l’application." };
+  const name = d.name.trim().slice(0, MAX_NAME) || (defaultName ?? SOURCE_LABELS[d.source]).slice(0, MAX_NAME);
   return { body: { name, instruction, filter: filterOf(d), maxPerHour: d.maxPerHour } };
 }
 
@@ -159,6 +167,7 @@ export function pickCreate(body: unknown): Record<string, unknown> | null {
   if (!body || typeof body !== "object") return null;
   const o = body as Record<string, unknown>;
   if (typeof o.expert !== "string" || !PROFILE_RE.test(o.expert) || !isTriggerSource(o.source) || typeof o.instruction !== "string" || typeof o.name !== "string") return null;
+  const config = pickTriggerConfig(o.triggerConfig);
   return {
     expert: o.expert,
     name: o.name,
@@ -168,6 +177,7 @@ export function pickCreate(body: unknown): Record<string, unknown> | null {
     ...(typeof o.maxPerHour === "number" ? { maxPerHour: o.maxPerHour } : {}),
     ...(typeof o.enabled === "boolean" ? { enabled: o.enabled } : {}),
     ...(typeof o.accountId === "string" && ACCOUNT_RE.test(o.accountId) ? { accountId: o.accountId } : {}),
+    ...(o.source === "composio" && isTypeSlug(o.composioSlug) ? { composioSlug: o.composioSlug, ...(config ? { triggerConfig: config } : {}) } : {}),
   };
 }
 
