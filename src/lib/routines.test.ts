@@ -171,16 +171,21 @@ test("a routine keeps the channels the member ticked, and the app always", () =>
   const all = "telegram:1:2,slack:C9";
   assert.deepEqual(deliveryChoices("telegram:1:2", all).map((c) => [c.label, c.on]), [["Telegram", true], ["Slack", false]]);
   assert.equal(keptDelivery("telegram:1:2", all), "telegram:1:2");
-  assert.equal(keptDelivery("local", all), "local");
+  assert.equal(keptDelivery("app", all), "app");
+  // A « local » from before the sheet (no channel then) follows the channels of today.
+  assert.equal(keptDelivery("local", all), all);
   assert.equal(keptDelivery("telegram:9:9", all), all); // a channel gone: every channel of today
   assert.equal(keptDelivery("origin", all), all);
   assert.equal(keptDelivery(null, all), all);
   assert.equal(deliveryOf(all, ["slack:C9"]), "slack:C9");
-  assert.equal(deliveryOf(all, []), "local");
-  // A routine nobody chose channels for shows every channel ticked, and never becomes « local » (the member's « app only »).
+  assert.equal(deliveryOf(all, []), "app");
+  // A routine nobody chose channels for shows every channel ticked; only « app » is the member's « app only ».
   assert.deepEqual(deliveryChoices("origin", all).map((c) => c.on), [true, true]);
   assert.deepEqual(deliveryChoices(null, all).map((c) => c.on), [true, true]);
-  assert.deepEqual(deliveryChoices("local", all).map((c) => c.on), [false, false]);
+  assert.deepEqual(deliveryChoices("local", all).map((c) => c.on), [true, true]);
+  assert.deepEqual(deliveryChoices("app", all).map((c) => c.on), [false, false]);
+  assert.equal(keptDelivery("app", "local"), "app");
+  assert.deepEqual(deliveryLabel("app"), { text: "Reçue dans l’app", ok: true });
   assert.equal(keptDelivery(null, "local"), "origin");
   assert.equal(freshDelivery("local"), "origin");
   assert.equal(freshDelivery(all), all);

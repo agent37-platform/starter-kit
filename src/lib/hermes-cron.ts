@@ -296,8 +296,8 @@ export async function repointRoutines(agentId: string, profiles: string[]): Prom
     if (deliver === "local") return;
     const { jobs } = await hermes<{ jobs: HermesJob[] }>(agentId, "GET", jobsPath(profile, "?include_disabled=true"));
     for (const job of jobs) {
-      // Only a routine nobody chose channels for: « local » is the member's « app only » (Leslie, 13/12).
-      if (job.deliver && job.deliver !== "origin") continue;
+      // Only a routine nobody chose channels for; `APP_ONLY` was chosen and stays.
+      if (job.deliver && job.deliver !== "local" && job.deliver !== "origin") continue;
       await hermes<{ job: HermesJob }>(agentId, "PATCH", jobPath(profile, job.id), { deliver });
     }
   });
