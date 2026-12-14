@@ -8,6 +8,9 @@ import type { ScreencastClient } from "@/lib/screencast-client";
 // What the provider drives: noVNC (the instance's desktop) or, for a team member, their experts' tabs.
 type ScreenClient = Pick<RFB, "disconnect" | "focus" | "viewOnly"> & { addEventListener(type: "connect" | "disconnect", fn: () => void): void };
 import { apiFetch } from "@/lib/api";
+import { SCREEN_WAIT_TEXT, screenWait, screenWaitMs, type ScreenWait } from "@/lib/computer-wait";
+import { useWorkspace } from "@/components/WorkspaceProvider";
+import { useMyAgents } from "@/components/useMyAgents";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -23,6 +26,8 @@ const LINGER_MS = 60_000;
 let novnc: Promise<typeof import("@novnc/novnc")> | null = null;
 const loadNoVnc = () => (novnc ??= import("@novnc/novnc").catch((e) => ((novnc = null), Promise.reject(e))));
 const PANEL_KEY = "yelema.computer.panel";
+// The instances whose screen was already asked for in this tab.
+const opened = new Set<string>();
 
 interface ComputerContextValue {
   status: ComputerStatus;
@@ -30,6 +35,8 @@ interface ComputerContextValue {
   // false hands the user the mouse and keyboard.
   setViewOnly: (viewOnly: boolean) => void;
   retry: () => void;
+  // How long the screen may take before « ne répond pas » (lib/computer-wait).
+  wait: ScreenWait;
   // Shows the screen inside `el` (the latest one attached wins); the returned function takes it back.
   attach: (el: HTMLElement) => () => void;
   // The panel beside an expert's chat, remembered across pages and visits.
@@ -58,6 +65,11 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
   const [viewOnly, setViewOnlyState] = useState(true);
   const [panelOpen, setPanelOpenState] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [first, setFirst] = useState(false);
+  const { current } = useWorkspace();
+  const { agents } = useMyAgents(current?.id);
+  const liveStatus = agents.find((a) => a.agent37_id === agentId)?.live_status;
+  const wait = screenWait(first, liveStatus);
   const statusRef = useRef<ComputerStatus>("idle");
   const viewOnlyRef = useRef(true);
   const rfbRef = useRef<ScreenClient | null>(null);
@@ -118,6 +130,8 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
   const connect = useCallback(async () => {
     if (!agentId) return;
     const gen = ++genRef.current;
+    setFirst(!opened.has(agentId));
+    opened.add(agentId);
     rfbRef.current?.disconnect();
     rfbRef.current = null;
     setViewOnly(true);
@@ -217,22 +231,19 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
   const retry = useCallback(() => void connect(), [connect]);
 
   const value = useMemo<ComputerContextValue>(
-    () => ({ status, viewOnly, setViewOnly, retry, attach, panelOpen, setPanelOpen, dialogOpen, setDialogOpen }),
-    [status, viewOnly, setViewOnly, retry, attach, panelOpen, setPanelOpen, dialogOpen]
+    () => ({ status, viewOnly, setViewOnly, retry, wait, attach, panelOpen, setPanelOpen, dialogOpen, setDialogOpen }),
+    [status, viewOnly, setViewOnly, retry, wait, attach, panelOpen, setPanelOpen, dialogOpen]
   );
 
   return <ComputerContext.Provider value={value}>{children}</ComputerContext.Provider>;
 }
 
 // A place that shows the live screen (the panel, the large view). Sized by `className`.
-// Past this, still no picture: say the screen does not answer and offer a new try, never an endless wait. Measured
-// on a real instance, the address comes in under a second and the socket opens by 6 s; a screen that has sent
-// nothing 14 s later is stuck, not slow. The connection keeps trying behind the message: if the picture comes, it
-// shows. Each « Réessayer » starts a new wait, even when the state stays « connecting ».
-const START_GRACE_MS = 20_000;
+// Past its wait (lib/computer-wait), still no picture: say the screen does not answer and offer a new try. The
+// connection keeps trying behind the message: if the picture comes, it shows. Each « Réessayer » starts a new wait.
 
 export function ComputerScreen({ className }: { className?: string }) {
-  const { attach, status, retry } = useComputer();
+  const { attach, status, retry, wait } = useComputer();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => attach(ref.current!), [attach]);
   const [slow, setSlow] = useState(false);
@@ -240,9 +251,9 @@ export function ComputerScreen({ className }: { className?: string }) {
   useEffect(() => {
     setSlow(false);
     if (status !== "connecting") return;
-    const t = setTimeout(() => setSlow(true), START_GRACE_MS);
+    const t = setTimeout(() => setSlow(true), screenWaitMs(wait));
     return () => clearTimeout(t);
-  }, [status, tries]);
+  }, [status, tries, wait]);
   const again = () => {
     setTries((n) => n + 1);
     retry();
@@ -263,7 +274,7 @@ export function ComputerScreen({ className }: { className?: string }) {
           ) : (
             <div role="status" className="flex w-full max-w-[260px] flex-col items-center gap-2">
               <p className="font-semibold text-ink">Démarrage de l’ordinateur</p>
-              <p>Quelques secondes.</p>
+              <p>{SCREEN_WAIT_TEXT[wait ?? "usual"]}</p>
               <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-line">
                 <div className="h-full w-1/3 animate-[computer-start_1.4s_ease-in-out_infinite] rounded-full bg-brand" />
               </div>
