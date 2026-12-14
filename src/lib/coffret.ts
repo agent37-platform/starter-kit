@@ -28,11 +28,12 @@ export const COFFRET_CARDS: readonly CoffretCard[] = [
 ];
 export const coffretCard = (slug: string): CoffretCard | null => COFFRET_CARDS.find((c) => c.slug === slug) ?? null;
 
-/** L'accueil affiché tout de suite à l'ouverture d'une conversation vide (l'Expert répond au premier message). */
-export function welcomeOf(card: Pick<MemberCard, "expert" | "greetName">): string | null {
+/** L'accueil d'une conversation vide (l'Expert répond au premier message) ; `firstName` (l'inscrit) passe avant `greetName`. */
+export function welcomeOf(card: Pick<MemberCard, "expert" | "greetName">, firstName: string | null = null): string | null {
   const known = COFFRET_CARDS.find((c) => c.key === card.expert.key);
   if (!known) return null;
-  return `Joyeux Noël${card.greetName ? ` ${card.greetName}` : ""} ! Je suis ${known.key === "pere-noel" ? "le Père Noël" : known.name}.\n\n${known.intro}\n\nPar quoi veux-tu commencer ?`;
+  const name = firstName || card.greetName;
+  return `Joyeux Noël${name ? ` ${name}` : ""} ! Je suis ${known.key === "pere-noel" ? "le Père Noël" : known.name}.\n\n${known.intro}\n\nPar quoi veux-tu commencer ?`;
 }
 
 /** Sous-domaine de l'espace du coffret : ses adresses courtes mènent aux pages `/noel/…`. */
@@ -91,29 +92,88 @@ export function memberCards(raw: unknown): MemberCard[] {
   });
 }
 
-export const LIMITS = { name: 60, company: 120 } as const;
+export const LIMITS = { name: 60, company: 120, jobTitle: 80, phone: 30 } as const;
 const EMAIL = /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/;
 // Lettres, espaces, apostrophes et traits d'union : pas de balise ni de lien dans un nom.
 const NAME = /^[\p{L}\p{M}][\p{L}\p{M}' .’-]*$/u;
+const PHONE = /^\+?[\d\s().-]+$/;
+const clean = (v: unknown): string => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
+type Check<T> = { ok: true; value: T } | { ok: false; field: string; message: string };
+const fail = (field: string, message: string): { ok: false; field: string; message: string } => ({ ok: false, field, message });
+const nameOk = (v: string) => Boolean(v) && v.length <= LIMITS.name && NAME.test(v);
+const companyOk = (v: string) => Boolean(v) && v.length <= LIMITS.company && !/[<>]/.test(v);
 
-// ---- L'inscription d'une entreprise ------------------------------------------------------------------
+// ---- L'inscription d'une personne au scan, le retour par nom + entreprise ----------------------------
 
-export interface Registration { firstName: string; lastName: string; email: string; company: string; consent: true }
+export interface Registration { firstName: string; lastName: string; email: string; company: string; jobTitle?: string; phone?: string; consent: true }
 
-export function checkRegistration(raw: unknown): { ok: true; value: Registration } | { ok: false; field: string; message: string } {
+export function checkRegistration(raw: unknown): Check<Registration> {
   const r = (raw && typeof raw === "object" ? raw : {}) as Raw;
-  const s = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
-  const firstName = s(r.firstName);
-  const lastName = s(r.lastName);
-  const email = s(r.email).toLowerCase();
-  const company = s(r.company);
-  if (!firstName || firstName.length > LIMITS.name || !NAME.test(firstName)) return { ok: false, field: "firstName", message: "Écris ton prénom (60 caractères au plus)." };
-  if (!lastName || lastName.length > LIMITS.name || !NAME.test(lastName)) return { ok: false, field: "lastName", message: "Écris ton nom (60 caractères au plus)." };
-  if (email.length > 254 || !EMAIL.test(email)) return { ok: false, field: "email", message: "Écris une adresse e-mail valide." };
-  if (!company || company.length > LIMITS.company || /[<>]/.test(company)) return { ok: false, field: "company", message: "Écris le nom de ton entreprise (120 caractères au plus)." };
-  if (r.consent !== true) return { ok: false, field: "consent", message: "Coche la case pour recevoir tes codes par e-mail." };
-  return { ok: true, value: { firstName, lastName, email, company, consent: true } };
+  const [firstName, lastName, company, jobTitle, phone] = [r.firstName, r.lastName, r.company, r.jobTitle, r.phone].map(clean);
+  const email = clean(r.email).toLowerCase();
+  if (!nameOk(firstName)) return fail("firstName", "Écris ton prénom (60 caractères au plus).");
+  if (!nameOk(lastName)) return fail("lastName", "Écris ton nom (60 caractères au plus).");
+  if (email.length > 254 || !EMAIL.test(email)) return fail("email", "Écris une adresse e-mail valide.");
+  if (!companyOk(company)) return fail("company", "Écris le nom de ton entreprise (120 caractères au plus).");
+  if (jobTitle.length > LIMITS.jobTitle || /[<>]/.test(jobTitle)) return fail("jobTitle", "Ton poste : 80 caractères au plus, sans < ni >.");
+  if (phone && (phone.length > LIMITS.phone || !PHONE.test(phone) || phone.replace(/\D/g, "").length < 6)) return fail("phone", "Écris un numéro de téléphone valide, ou laisse le champ vide.");
+  if (r.consent !== true) return fail("consent", "Coche la case pour recevoir ton lien par e-mail.");
+  return { ok: true, value: { firstName, lastName, email, company, ...(jobTitle ? { jobTitle } : {}), ...(phone ? { phone } : {}), consent: true } };
 }
+
+export interface Returning { lastName: string; company: string }
+
+export function checkReturning(raw: unknown): Check<Returning> {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Raw;
+  const lastName = clean(r.lastName);
+  const company = clean(r.company);
+  if (!nameOk(lastName)) return fail("lastName", "Écris ton nom (60 caractères au plus).");
+  if (!companyOk(company)) return fail("company", "Écris le nom de ton entreprise (120 caractères au plus).");
+  return { ok: true, value: { lastName, company } };
+}
+
+/** Le jeton du lien personnel envoyé par e-mail (32 octets en base64url). */
+export const LINK_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+/** Pourquoi un lien n'a pas ouvert la session : `/noel?lien=<raison>` dit une phrase fixe, jamais un texte reçu. */
+const LINK_REFUSALS = {
+  unknown: "Lien inconnu : entre avec ton nom et celui de ton entreprise.",
+  not_open: "Ton coffret n’est pas encore ouvert : reviens à la date indiquée dans ton e-mail.",
+  not_ready: "Tes Experts se préparent encore : rouvre ton lien dans quelques minutes.",
+  closed: "Les 10 jours avec tes Experts sont terminés.",
+  limited: "Trop d’essais. Réessaie dans quelques minutes.",
+  unavailable: "Le service est momentanément indisponible : rouvre ton lien dans un instant.",
+} as const;
+export type LinkRefusal = keyof typeof LINK_REFUSALS;
+
+export function linkRefusal(status: number): LinkRefusal {
+  if (status === 404 || status === 422) return "unknown";
+  if (status === 425) return "not_open";
+  if (status === 409) return "not_ready";
+  if (status === 410) return "closed";
+  return status === 429 ? "limited" : "unavailable";
+}
+export const linkRefusalMessage = (raw: unknown): string | null => (typeof raw === "string" && Object.prototype.hasOwnProperty.call(LINK_REFUSALS, raw) ? LINK_REFUSALS[raw as LinkRefusal] : null);
+
+// ---- Le prénom de l'accueil ---------------------------------------------------------------------------
+
+/** Posé par les routes d'entrée (prénom rendu par le back-office), lu par l'accueil ; pas httpOnly. */
+export const FIRST_NAME_COOKIE = "yelema_noel_prenom";
+export const FIRST_NAME_MAX_AGE_S = 10 * 24 * 3600;
+export const encodeFirstName = (v: unknown): string | null => (typeof v === "string" && v.trim() ? encodeURIComponent(v.trim().slice(0, LIMITS.name)) : null);
+export function decodeFirstName(raw: string | null | undefined): string | null {
+  try {
+    return raw ? decodeURIComponent(raw).trim().slice(0, LIMITS.name) || null : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Le compte partagé d'une entreprise du coffret (`acces-e<id>@…`, nommé « Accès E001 ») : pas un prénom à saluer. */
+export const isCompanyAccess = (email: string | null | undefined): boolean => /^acces-e\d+@/i.test(email ?? "");
+
+/** Le nom du « Bonjour » : le prénom, sinon le début de l'adresse — rien pour le compte d'une entreprise du coffret. */
+export const helloName = (firstName: string | null, email: string): string => firstName || (isCompanyAccess(email) ? "" : email.split("@")[0]);
 
 /** Les 6 codes rendus par la confirmation. */
 export interface IssuedCode { slug: string; name: string; role: string; gift: string; code: string }

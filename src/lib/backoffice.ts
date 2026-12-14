@@ -21,7 +21,7 @@ import { requestTailnetClient } from "@/lib/tailnet-client";
 import type { BuzzOverview } from "@/lib/buzz";
 import type { GuestFile, GuestParticipant, GuestSessionView } from "@/lib/guest-access";
 import type { GuestRefusal, SalonGuest } from "@/lib/salon-guests";
-import type { Registration } from "@/lib/coffret";
+import type { Registration, Returning } from "@/lib/coffret";
 import type { ClaudeAuth, ClaudeAuthStatus, ClaudeLogin, ClaudeUsage } from "@/lib/claude-code-auth";
 import type { TourPrefs, TourUpdate } from "@/lib/tour-state";
 import type { ChatSettings } from "@/components/chat/types";
@@ -229,6 +229,8 @@ export interface BoMemberRoom {
 }
 
 export type BoOpenedSession = { session: BoSession } & BoMe;
+/** A coffret entry: the session plus the registrant's first name, for the welcome. */
+export type BoNoelOpened = BoOpenedSession & { firstName?: unknown };
 
 /** The org chart as the back office sends it: an expert's `name` is the member's, or null. */
 export type BackofficeOrgChart = Omit<OrgChart, "members"> & {
@@ -798,8 +800,9 @@ export const backoffice = {
   noelActivate: (card: string, ip: string) => guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}/activate`, { ip, method: "POST", body: {}, timeoutMs: 30_000 }),
   noelSession: (card: string, ip: string) => guestCall<BoOpenedSession>(`/noel/cards/${encodeURIComponent(card)}/session`, { ip, method: "POST" }),
   // Le nom de l'entreprise, seul droit d'entrée d'une entreprise préparée par l'équipe Yelema (choix produit).
-  noelEnter: (company: string, ip: string) => guestCall<BoOpenedSession>("/noel/enter", { ip, method: "POST", body: { company } }),
-  noelRegister: (body: Registration, ip: string) => guestCall<{ ok: true }>("/noel/register", { ip, method: "POST", body }),
+  noelJoin: (body: Registration, ip: string) => guestCall<BoNoelOpened>("/noel/join", { ip, method: "POST", body, timeoutMs: 30_000 }),
+  noelLink: (token: string, ip: string) => guestCall<BoNoelOpened>("/noel/link", { ip, method: "POST", body: { token } }),
+  noelEnter: (body: Returning, ip: string) => guestCall<BoNoelOpened>("/noel/enter", { ip, method: "POST", body }),
   noelConfirm: (token: string, ip: string) => guestCall<unknown>("/noel/register/confirm", { ip, method: "POST", body: { token }, timeoutMs: 30_000 }),
   noelSignIn: (email: string, ip: string) => guestCall<{ ok: true }>("/noel/signin", { ip, method: "POST", body: { email } }),
   noelVerify: (tokenHash: string, type: string, ip: string) => guestCall<BoOpenedSession>("/noel/signin/verify", { ip, method: "POST", body: { tokenHash, type } }),
