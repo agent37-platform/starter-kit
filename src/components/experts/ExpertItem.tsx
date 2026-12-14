@@ -55,7 +55,9 @@ export function ExpertItem({
   // On its way (a pointer resting, a finger, the focus): its whole page; on screen: its conversations.
   const intent = useIntent(() => void preloadExpert(expert.agentId, expert.profileId, expert.catalogueKey));
   const inView = useInView<HTMLAnchorElement>(() => preloadSpace(expert.agentId, expert.profileId));
-  const hint = unread ? (unread === 1 ? "1 nouvelle réponse" : `${unread} nouvelles réponses`) : running ? "En cours" : toInstall ? "À installer" : null;
+  // Djénéba's count holds the team's proposals: they read as such, not as answers.
+  const what = updates ? ["nouvelle proposition", "nouvelles propositions"] : ["nouvelle réponse", "nouvelles réponses"];
+  const hint = unread ? (unread === 1 ? `1 ${what[0]}` : `${unread} ${what[1]}`) : running ? "En cours" : toInstall ? "À installer" : null;
   // Menu replié : au survol ou au focus, une étiquette à droite du visage avec le prénom et le poste
   // (Leslie, 22/11). Posée dans <body> : la colonne du menu défile et couperait une étiquette dedans.
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
