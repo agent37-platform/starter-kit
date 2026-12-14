@@ -499,7 +499,7 @@ export function AgentWorkspace({
           {opened.has("emails") && profileId && (
             <div className={cn("min-h-0 flex-1 overflow-y-auto", currentTab !== "emails" && "hidden")}>
               <div className="mx-auto w-full max-w-4xl p-6 md:px-10 md:py-8">
-                <ExpertEmails inbox={inbox} expertKey={expert?.catalogueKey ?? null} expertName={expertName} loaded={mail.loaded} onCreateInbox={mailAdmin ? mail.createInbox : undefined} onDeleteInbox={mailAdmin ? mail.deleteInbox : undefined} />
+                <ExpertEmails inbox={inbox} expertKey={expert?.catalogueKey ?? null} expertName={expertName} loaded={mail.loaded} agentId={agentId} onCreateInbox={mailAdmin ? mail.createInbox : undefined} onAssignCompanyInbox={mailAdmin ? mail.assignCompanyInbox : undefined} onDeleteInbox={mailAdmin ? mail.deleteInbox : undefined} />
               </div>
             </div>
           )}
