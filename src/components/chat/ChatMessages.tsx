@@ -10,7 +10,7 @@ import { turnDocs, type DriveFile, type TurnDoc } from "@/lib/drive-links";
 import { kanbanNotice, kanbanTask, kanbanWork } from "@/lib/kanban-notice";
 import { TaskCard } from "./TaskCard";
 import { autoRequest } from "@/lib/auto-request";
-import { isRoutineRun, isSilentRun, routinePlainText, SILENT_RUN_LABEL } from "@/lib/routines";
+import { isRoutineRun, isSilentOnly, isSilentRun, routinePlainText, SILENT_RUN_LABEL, withoutSilentMarker } from "@/lib/routines";
 import { isCallTranscript } from "@/lib/voice";
 import { callEcho } from "@/lib/call-conversation";
 import { isResumeSeed } from "@/lib/conversation-resume";
@@ -482,21 +482,22 @@ const MessageRow = memo(function MessageRow({
 
     const tools = m.tools ?? [];
     // A finished reply with nothing to read (a silent turn, tags only): no avatar and « copier » alone.
-    if (!live && !sheet && !m.thinking && !m.approvals?.length && !tools.length && !(m.files ?? []).length && (!cleanReply(m.content ?? "").trim() || (!routineThread && isSilentRun(m.content ?? "")))) return null;
-    // A routine's [SILENT] answer that reached a conversation (Leslie, 13/12: Alma, « [SILENT] » under « Réflexion »
-    // three times in a row): its thinking and its tools are not news either. Hidden unless it carries a card or a file.
-    if (!live && !sheet && !routineThread && !m.approvals?.length && !(m.files ?? []).length && isSilentRun(m.content ?? "")) return null;
+    if (!live && !sheet && !m.thinking && !m.approvals?.length && !tools.length && !(m.files ?? []).length && (!cleanReply(m.content ?? "").trim() || (!routineThread && isSilentOnly(m.content ?? "")))) return null;
+    // A reply made only of [SILENT] / NO_REPLY reaching a conversation: its thinking and tools are not news either.
+    // Any other text, a card or a file (MEDIA: line included) keeps it, without the marker.
+    if (!live && !sheet && !routineThread && !m.approvals?.length && !(m.files ?? []).length && isSilentOnly(m.content ?? "")) return null;
+    const content = routineThread ? m.content : withoutSilentMarker(m.content ?? "");
     // While a tool runs, one live step line; what the expert has written so far stays above it, and the reply
     // it writes once its tools are done shows as it comes (Leslie, 23/11: the reply seemed to vanish mid-turn).
     const toolRunning = tools.some((t) => t.status === "running");
-    const working = live && tools.length > 0 && (toolRunning || !m.content);
+    const working = live && tools.length > 0 && (toolRunning || !content);
     const said = live ? forTheMember(m.said ?? []) : [];
-    const showDots = live && !working && !m.content && !m.thinking;
+    const showDots = live && !working && !content && !m.thinking;
     const waitShown = working || (showDots && !updating);
     // Only the conversation's last reply can still be answered in a click; an older question reads as written.
-    const finished = !live && m.content ? replyParts(withoutGoogleActions(cleanReply(m.content))) : null;
+    const finished = !live && content ? replyParts(withoutGoogleActions(cleanReply(content))) : null;
     const answerable = finished && onReply && !isStreaming && !routineThread && last && finished.choices.length > 0;
-    const docs = !live && m.content ? turnDocs(cleanReply(m.content), listing, [...(m.files ?? []), ...mediaTags(m.content).paths]) : [];
+    const docs = !live && content ? turnDocs(cleanReply(content), listing, [...(m.files ?? []), ...mediaTags(content).paths]) : [];
     // The last reply that delivered a document, not already ending on a question, nor answering a sending.
     const offerSend = !!onReply && last && !isStreaming && !routineThread && !answerable && docs.length > 0 && !isSendRequest(request ?? "");
 
@@ -504,7 +505,7 @@ const MessageRow = memo(function MessageRow({
       <div className="flex items-start gap-3">
         {face && <ExpertAvatar expert={face} size="xs" className="mt-0.5" />}
         <div className="min-w-0 max-w-full flex-1 text-[15px] text-ink">
-          {m.thinking && <ThinkingBlock content={m.thinking} live={live && !m.content} />}
+          {m.thinking && <ThinkingBlock content={m.thinking} live={live && !content} />}
           {said.length > 0 && <Markdown content={cleanReply(said.join("\n\n"))} agentId={agentId} profileId={profile} />}
           {waitShown && <LiveWait tools={tools} name={face?.displayName ?? null} since={since} compacting={m.compacting} status={m.status?.message} />}
           {onApproval && onModifyApproval && groupApprovals(m.approvals?.filter((a) => !parked || !replacedBySend(a, parked, Date.now()))).map(({ lead: a, ids }) => (
@@ -518,18 +519,18 @@ const MessageRow = memo(function MessageRow({
             />
           ))}
           {!live && tools.length > 0 && <StepsList tools={tools} />}
-          {routineThread && !live && isSilentRun(m.content) ? (
+          {routineThread && !live && isSilentRun(content) ? (
             <p className="text-sm italic text-ink-3">{SILENT_RUN_LABEL}</p>
-          ) : m.content && !working && hasCards(m.content) ? (
+          ) : content && !working && hasCards(content) ? (
             <ReplyWithCards
-              content={cleanReply(m.content)}
+              content={cleanReply(content)}
               agentId={agentId}
               profileId={profile}
               onReply={onReply && last && !isStreaming && !routineThread ? onReply : undefined}
               next={next}
             />
-          ) : m.content && !working ? (
-            <Markdown content={!finished ? cleanReply(m.content) : answerable ? finished.body : finished.text} agentId={agentId} profileId={profile} />
+          ) : content && !working ? (
+            <Markdown content={!finished ? cleanReply(content) : answerable ? finished.body : finished.text} agentId={agentId} profileId={profile} />
           ) : showDots && updating ? (
             // A reply held by the update: said to be received, so the wait does not read as a bug.
             <p role="status" className="inline-flex items-center gap-2 rounded-full bg-amber-100 px-3.5 py-2 text-sm font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
@@ -541,7 +542,7 @@ const MessageRow = memo(function MessageRow({
           {live && !waitShown && m.status && <TurnStatusLine text={m.status.message} />}
           {answerable && <ReplyChoices choices={finished.choices} note={finished.choicesNote} onSend={onReply} />}
           {!live && sheet && <TaskCard className="my-3" title={sheet.title} who={sheet.who} state={sheet.state} detail={sheet.detail} />}
-          {!live && m.content && <GoogleDocCards docs={googleDocs(cleanReply(m.content))} />}
+          {!live && content && <GoogleDocCards docs={googleDocs(cleanReply(content))} />}
           {docs.length > 0 && <DocumentCards agentId={agentId} docs={docs} />}
           {!!onReply && !live && !routineThread && docs.length > 0 && (
             <NextAction
@@ -555,7 +556,7 @@ const MessageRow = memo(function MessageRow({
               onSend={onReply!}
             />
           )}
-          {!live && m.content && !(routineThread && isSilentRun(m.content)) && <CopyReply text={cleanReply(m.content)} />}
+          {!live && content && !(routineThread && isSilentRun(content)) && <CopyReply text={cleanReply(content)} />}
         </div>
       </div>
     );
