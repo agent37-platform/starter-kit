@@ -13,6 +13,7 @@ import { conversationStatus, convKey, expertKey } from "@/lib/activity";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
 import { PROJECT_COLORS, PROJECT_NAME_MAX, addProject, arrangeWithProjects, editProject, movePinned, placeIn, projectsOf, removeProject, type ChatProject } from "@/lib/chat-marks";
+import { newInProject } from "@/lib/new-in-project";
 import { startsDrag } from "@/lib/row-drag";
 import { cn } from "@/lib/utils";
 import { latestRunPerRoutine } from "@/lib/routines";
@@ -378,6 +379,15 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     keepFocus.current = false;
     e.preventDefault();
   };
+  // A conversation started from a project goes in it as soon as it has its id:
+  // the chat places it (src/lib/new-in-project.ts).
+  const startIn = (project: ChatProject) => {
+    setFold(`projet:${project.id}`, false);
+    startNewChat();
+    newInProject(space, project.id);
+    onNavigate?.();
+  };
+
   function commitNaming() {
     const n = naming;
     setNaming(null);
@@ -446,6 +456,11 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60 p-1.5" onCloseAutoFocus={onMenuClosed}>
+              {profile && (
+                <DropdownMenuItem onSelect={() => startIn(project)} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
+                  <Plus className="size-4" /> Nouvelle conversation
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onSelect={() => startNaming({ kind: "rename", id: project.id }, project.name)} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
                 <Pencil className="size-4" /> Renommer
               </DropdownMenuItem>
@@ -476,7 +491,16 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
         </ProjectDrop>
         {!shut && (
           <nav className="relative ml-[21px] flex flex-col gap-0.5 border-l-[1.5px] border-line pl-1.5">
-            {items.length ? items.map(draggableRow) : <p className="px-2.5 py-2 text-[13px] text-ink-3">Aucune conversation.</p>}
+            {items.map(draggableRow)}
+            {profile && (
+              <button
+                type="button"
+                onClick={() => startIn(project)}
+                className="flex min-h-9 items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-left text-[13px] font-medium text-ink-3 hover:bg-soft hover:text-ink"
+              >
+                <Plus className="size-3.5 shrink-0" aria-hidden /> Nouvelle conversation
+              </button>
+            )}
           </nav>
         )}
       </div>
