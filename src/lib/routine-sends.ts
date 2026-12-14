@@ -160,7 +160,7 @@ const SHA = /^[0-9a-f]{64}$/;
 export const isSha256 = (v: unknown): v is string => typeof v === "string" && SHA.test(v);
 const JOB = /^[A-Za-z0-9_-]{1,64}$/;
 export const isJobId = (v: unknown): v is string => typeof v === "string" && JOB.test(v);
-const OLD_CAP = 50; // L38 du moteur : toute la liste dans le même passage, 50 au plus
+const OLD_CAP = 5;
 
 function parseGrant(raw: unknown): RoutineGrant | null {
   const r = obj(raw);
