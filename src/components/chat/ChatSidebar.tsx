@@ -15,6 +15,7 @@ import { useChatMarks } from "@/components/conversations/useChatMarks";
 import { PROJECT_COLORS, PROJECT_NAME_MAX, addProject, arrangeWithProjects, editProject, movePinned, placeIn, projectsOf, removeProject, type ChatProject } from "@/lib/chat-marks";
 import { startsDrag } from "@/lib/row-drag";
 import { cn } from "@/lib/utils";
+import { latestRunPerRoutine } from "@/lib/routines";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
 import { agentTabPath } from "@/lib/expert-tabs";
@@ -84,7 +85,7 @@ function groupSessions(sessions: ChatSession[]): { label: string; items: ChatSes
 type Filter = "all" | "unread" | "routines";
 const PINNED = "Épinglées";
 
-// A pinned conversation moves by dragging it (Leslie, 10/12): with the mouse after a few pixels, so a click still
+// A pinned conversation moves by dragging it: with the mouse after a few pixels, so a click still
 // opens it; on a touch screen after a long press, so the list still scrolls; with the keyboard by Space then the arrows.
 function SortableRow({ id, disabled, children }: { id: string; disabled: boolean; children: ReactNode }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled });
@@ -231,7 +232,8 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     const q = fold(query.trim());
     let found = q ? sessions.filter((s) => fold(labelOf(s)).includes(q)) : sessions;
     if (filter === "unread") found = found.filter((s) => statusOf(s.session_id) === "unread");
-    if (filter === "routines") found = found.filter((s) => s.routine);
+    // « Routines » shows each routine once, at its latest run; a search still finds every run.
+    if (filter === "routines") found = q ? found.filter((s) => s.routine) : latestRunPerRoutine(found.filter((s) => s.routine));
     // « Tout » holds what the expert proposed on its own too; background tasks stay under « Routines » with the routines'
     // runs. An unread one still shows in « Non lues » and the bell. A search still finds them.
     if (filter === "all" && !q) found = found.filter((s) => !s.background);
