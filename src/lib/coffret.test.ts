@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activatedView, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, coffretRedirect, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
+import { activatedView, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
@@ -24,15 +24,57 @@ test("the coffret's short addresses lead to its pages, on its host only", () => 
   assert.equal(coffretRedirect(null, "/"), null);
 });
 
-test("company registration: four fields and consent; the welcome keeps valid codes only", () => {
+test("registration at the scan: four fields, consent, optional job title and phone; the welcome keeps valid codes only", () => {
   const ok = { firstName: "Awa", lastName: "Koné", email: "Awa@Sotra.ci", company: "SOTRA", consent: true };
   const r = checkRegistration(ok);
   assert.ok(r.ok && r.value.email === "awa@sotra.ci");
-  const field = (x: ReturnType<typeof checkRegistration>) => (x.ok ? null : x.field);
+  assert.ok(r.ok && !("jobTitle" in r.value) && !("phone" in r.value), "empty optional fields are not sent");
+  const field = (x: { ok: boolean; field?: string }) => (x.ok ? null : x.field);
   assert.equal(field(checkRegistration({ ...ok, company: "" })), "company");
   assert.equal(field(checkRegistration({ ...ok, consent: false })), "consent");
+  assert.equal(field(checkRegistration({ ...ok, jobTitle: "x".repeat(81) })), "jobTitle");
+  assert.equal(field(checkRegistration({ ...ok, jobTitle: "<b>DG</b>" })), "jobTitle");
+  for (const phone of ["+225 07 08 09 10 11", "(01) 23.45-67", "0707070707"]) assert.ok(checkRegistration({ ...ok, phone }).ok, phone);
+  for (const phone of ["abc", "12345", "+".repeat(3), "1".repeat(31), "07 <script>"]) assert.equal(field(checkRegistration({ ...ok, phone })), "phone", phone);
+  const full = checkRegistration({ ...ok, jobTitle: "  Directrice   RH ", phone: " +225 0707 " });
+  assert.ok(full.ok && full.value.jobTitle === "Directrice RH" && full.value.phone === "+225 0707");
   const w = welcomeView({ company: "SOTRA", firstName: "Awa", codes: [{ slug: "fatima", name: "Fatima", role: "Marketing", gift: "x", code: "7KQ2-M9XD" }, { code: "bad" }] });
   assert.deepEqual(w.codes.map((c) => c.code), ["7KQ2-M9XD"]);
+});
+
+test("coming back: family name and company, both bounded", () => {
+  assert.deepEqual(checkReturning({ lastName: " Koné ", company: " SOTRA  CI " }), { ok: true, value: { lastName: "Koné", company: "SOTRA CI" } });
+  const field = (x: { ok: boolean; field?: string }) => (x.ok ? null : x.field);
+  assert.equal(field(checkReturning({ lastName: "", company: "SOTRA" })), "lastName");
+  assert.equal(field(checkReturning({ lastName: "x".repeat(61), company: "SOTRA" })), "lastName");
+  assert.equal(field(checkReturning({ lastName: "Koné", company: "x".repeat(121) })), "company");
+  assert.equal(field(checkReturning({ lastName: "Koné", company: "<a>" })), "company");
+  assert.equal(field(checkReturning(null)), "lastName");
+});
+
+test("the e-mailed link: token shape, and a refusal said in fixed words only", () => {
+  assert.ok(LINK_TOKEN.test("a".repeat(43)));
+  for (const t of ["a".repeat(42), "a".repeat(44), "a".repeat(42) + "/", "a".repeat(42) + "."]) assert.equal(LINK_TOKEN.test(t), false, t);
+  assert.deepEqual([404, 425, 409, 410, 429, 500, 503].map(linkRefusal), ["unknown", "not_open", "not_ready", "closed", "limited", "unavailable", "unavailable"]);
+  assert.equal(linkRefusalMessage("unknown"), "Lien inconnu : entre avec ton nom et celui de ton entreprise.");
+  for (const raw of [undefined, "", "toString", "<b>x</b>", ["unknown"]]) assert.equal(linkRefusalMessage(raw), null, String(raw));
+});
+
+test("the welcome's first name: bounded in its cookie, never « Accès » for a company account", () => {
+  assert.equal(encodeFirstName(" Aïcha Marie "), "A%C3%AFcha%20Marie");
+  assert.equal(decodeFirstName(encodeFirstName("Aïcha Marie")), "Aïcha Marie");
+  assert.equal(encodeFirstName("x".repeat(80))?.length, 60);
+  assert.equal(encodeFirstName(""), null);
+  assert.equal(encodeFirstName(42), null);
+  assert.equal(decodeFirstName("%E0%A4%A"), null);
+  assert.equal(decodeFirstName(undefined), null);
+  assert.ok(isCompanyAccess("acces-e12@christmas-with-yelema.app.yelema.ai"));
+  assert.equal(isCompanyAccess("acces-12@x.ai"), false);
+  assert.equal(isCompanyAccess("awa@sotra.ci"), false);
+  assert.equal(helloName(null, "acces-e1@x.ai"), "");
+  assert.equal(helloName("Awa", "acces-e1@x.ai"), "Awa");
+  assert.equal(helloName(null, "awa@sotra.ci"), "awa");
+  assert.equal(helloName("Awa", "awa@sotra.ci"), "Awa");
 });
 
 test("the back office's view is reduced to what the page shows, unknown values neutral", () => {
@@ -135,6 +177,8 @@ test("the welcome is shown at once, addressed to the registrant, for the coffret
   assert.match(w ?? "", /^Joyeux Noël Selim ! Je suis Adjoua\./);
   assert.match(welcomeOf({ expert: { key: "pere-noel", name: "Père Noël", role: "", gift: "" }, greetName: null }) ?? "", /^Joyeux Noël ! Je suis le Père Noël\./);
   assert.equal(welcomeOf({ expert: { key: "koffi", name: "Koffi", role: "", gift: "" }, greetName: "Selim" }), null);
+  assert.match(welcomeOf({ expert: { key: "adjoua-noel", name: "Adjoua", role: "", gift: "" }, greetName: "SOTRA" }, "Awa") ?? "", /^Joyeux Noël Awa ! Je suis Adjoua\./);
+  assert.match(welcomeOf({ expert: { key: "adjoua-noel", name: "Adjoua", role: "", gift: "" }, greetName: "SOTRA" }, null) ?? "", /^Joyeux Noël SOTRA !/);
   assert.equal(memberCards({ data: [{ profile: "u-abc123__adjoua-noel", greetName: "Selim" }] })[0]?.greetName, "Selim");
 });
 
