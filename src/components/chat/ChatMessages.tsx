@@ -10,11 +10,12 @@ import { turnDocs, type DriveFile, type TurnDoc } from "@/lib/drive-links";
 import { kanbanNotice, kanbanTask, kanbanWork } from "@/lib/kanban-notice";
 import { TaskCard } from "./TaskCard";
 import { autoRequest } from "@/lib/auto-request";
-import { isRoutineRun, isSilentOnly, isSilentRun, routinePlainText, SILENT_RUN_LABEL, withoutSilentMarker } from "@/lib/routines";
+import { isRoutineRun, isSilentRun, routinePlainText, SILENT_RUN_LABEL, withoutSilentMarker } from "@/lib/routines";
 import { isCallTranscript } from "@/lib/voice";
 import { callEcho } from "@/lib/call-conversation";
 import { isResumeSeed } from "@/lib/conversation-resume";
 import { dayLines, messageTime } from "@/lib/message-times";
+import { isHiddenReply } from "@/lib/hidden-reply";
 import { cn } from "@/lib/utils";
 import { copyLater } from "@/lib/clipboard";
 import { toast } from "sonner";
@@ -279,7 +280,16 @@ export function ChatMessages({
   }, [messages]);
 
   // A line for each new day, then each message's time under it.
-  const days = useMemo(() => dayLines(messages.slice(start).map((x) => (x.id === call?.echoId ? null : x.at)), Date.now(), LOCAL_TZ), [messages, start, call?.echoId]);
+  // A hidden message (the call's echo, a silent reply) gets no line: it would stand alone.
+  const days = useMemo(
+    () =>
+      dayLines(
+        messages.slice(start).map((x, j) => (x.id === call?.echoId || isHiddenReply(x, start + j === liveIndex, routineThread) ? null : x.at)),
+        Date.now(),
+        LOCAL_TZ
+      ),
+    [messages, start, call?.echoId, liveIndex, routineThread]
+  );
 
   return (
     <div onClick={handleContainerClick} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-6 sm:px-6">
@@ -493,11 +503,7 @@ const MessageRow = memo(function MessageRow({
     }
 
     const tools = m.tools ?? [];
-    // A finished reply with nothing to read (a silent turn, tags only): no avatar and « copier » alone.
-    if (!live && !sheet && !m.thinking && !m.approvals?.length && !tools.length && !(m.files ?? []).length && (!cleanReply(m.content ?? "").trim() || (!routineThread && isSilentOnly(m.content ?? "")))) return null;
-    // A reply made only of [SILENT] / NO_REPLY reaching a conversation: its thinking and tools are not news either.
-    // Any other text, a card or a file (MEDIA: line included) keeps it, without the marker.
-    if (!live && !sheet && !routineThread && !m.approvals?.length && !(m.files ?? []).length && isSilentOnly(m.content ?? "")) return null;
+    if (isHiddenReply(m, live, routineThread)) return null;
     const content = routineThread ? m.content : withoutSilentMarker(m.content ?? "");
     // While a tool runs, one live step line; what the expert has written so far stays above it, and the reply
     // it writes once its tools are done shows as it comes (Leslie, 23/11: the reply seemed to vanish mid-turn).
