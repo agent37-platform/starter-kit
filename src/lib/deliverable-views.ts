@@ -89,3 +89,17 @@ export function projectTitle(name: string): string {
   const t = name.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
   return t ? t.charAt(0).toLocaleUpperCase("fr") + t.slice(1) : name;
 }
+
+/** True when deleting `items` leaves none of `shown` (the open project's files): the page goes back to Livrables. */
+export function emptiesProject(shown: readonly { agentId: string; path: string }[], items: readonly { agentId: string; path: string }[]): boolean {
+  const gone = new Set(items.map((i) => `${i.agentId}\u0000${i.path}`));
+  return shown.length > 0 && shown.every((f) => gone.has(`${f.agentId}\u0000${f.path}`));
+}
+
+/** The « Supprimer ce projet ? » sentence: the number of files that really go (versions too) and whose folders they are
+ * in, since a project groups the folders of the same name of several Experts. */
+export function projectDeleteText(name: string, files: number, experts: readonly string[]): string {
+  const what = files === 1 ? "1 fichier" : `${files} fichiers`;
+  const who = experts.length > 1 ? ` chez ${experts.slice(0, -1).join(", ")} et ${experts[experts.length - 1]}` : experts.length === 1 ? ` chez ${experts[0]}` : "";
+  return `« ${name} » : ${what}${who}, versions précédentes comprises, disparaissent pour toute l’entreprise. Les dossiers et ce que la page ne montre pas restent. Les Experts ne pourront plus se servir de ces fichiers.`;
+}

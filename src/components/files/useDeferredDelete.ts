@@ -9,14 +9,19 @@ import { sendsOnHide } from "@/lib/deferred-delete";
 /** How long « Annuler » stays offered before the files really go. */
 export const UNDO_MS = 10_000;
 
-interface Pending {
+/** One file to delete. Never a folder: the instance deletes a folder with everything in it, shown or not, so an emptied project only leaves the page (`files > 0`). */
+export interface DeleteItem {
   agentId: string;
-  paths: string[];
-  timer: ReturnType<typeof setTimeout>;
+  path: string;
 }
 
 /** What `hidden` holds: the same path can exist on two instances. */
 export const hiddenKey = (agentId: string, path: string) => `${agentId}\u0000${path}`;
+
+interface Pending {
+  items: DeleteItem[];
+  timer: ReturnType<typeof setTimeout>;
+}
 
 const url = (agentId: string, path: string) => `/api/agents/${agentId}/files?path=${encodeURIComponent(path)}`;
 
@@ -26,48 +31,45 @@ export function useDeferredDelete() {
   const pending = useRef(new Map<string, Pending>());
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
 
-  const unhide = useCallback(
-    (agentId: string, paths: string[]) => {
-      const keys = paths.map((p) => hiddenKey(agentId, p));
-      setHidden((h) => new Set([...h].filter((k) => !keys.includes(k))));
-    },
-    []
-  );
+  const unhide = useCallback((keys: string[]) => setHidden((h) => new Set([...h].filter((k) => !keys.includes(k)))), []);
+  const keysOf = (items: DeleteItem[]) => items.map((i) => hiddenKey(i.agentId, i.path));
 
   const run = useCallback(
     async (id: string) => {
       const p = pending.current.get(id);
       if (!p) return;
       pending.current.delete(id);
-      const failed: string[] = [];
+      const failed: DeleteItem[] = [];
       let reason = "";
-      for (const path of p.paths) {
+      for (const i of p.items) {
         try {
-          await apiFetch(url(p.agentId, path), { method: "DELETE" });
+          await apiFetch(url(i.agentId, i.path), { method: "DELETE" });
         } catch (e) {
-          failed.push(path);
+          failed.push(i);
           reason ||= (e as Error).message;
         }
       }
       if (failed.length) {
-        unhide(p.agentId, failed);
-        const part = failed.length < p.paths.length ? `${failed.length} fichier${failed.length > 1 ? "s" : ""} sur ${p.paths.length} n’${failed.length > 1 ? "ont" : "a"} pas pu être supprimé${failed.length > 1 ? "s" : ""}.` : "";
+        unhide(keysOf(failed));
+        const n = failed.length;
+        const part = n < p.items.length ? `${n} fichier${n > 1 ? "s" : ""} sur ${p.items.length} n’${n > 1 ? "ont" : "a"} pas pu être supprimé${n > 1 ? "s" : ""}.` : "";
         toast.error(part || reason || "La suppression a échoué.");
       }
-      driveChanged(p.agentId);
+      for (const a of new Set(p.items.map((i) => i.agentId))) driveChanged(a);
       // Once the drive is read again, a file recreated under the same name shows.
-      const gone = p.paths.filter((x) => !failed.includes(x));
-      if (gone.length) setTimeout(() => unhide(p.agentId, gone), 5_000);
+      const gone = p.items.filter((i) => !failed.includes(i));
+      if (gone.length) setTimeout(() => unhide(keysOf(gone)), 5_000);
     },
     [unhide]
   );
 
-  const remove = useCallback(
-    (agentId: string, paths: string[], label: string) => {
-      const id = `${agentId}:${paths[0]}`;
-      setHidden((h) => new Set([...h, ...paths.map((p) => hiddenKey(agentId, p))]));
-      pending.current.set(id, { agentId, paths, timer: setTimeout(() => void run(id), UNDO_MS) });
-      toast(`${label} supprimé`, {
+  const removeAll = useCallback(
+    (items: DeleteItem[], label: string) => {
+      if (!items.length) return;
+      const id = `${items[0].agentId}:${items[0].path}:${Date.now()}`;
+      setHidden((h) => new Set([...h, ...keysOf(items)]));
+      pending.current.set(id, { items, timer: setTimeout(() => void run(id), UNDO_MS) });
+      toast(`${label} supprimé${/^\d+ /.test(label) ? "s" : ""}`, {
         id,
         duration: UNDO_MS,
         action: {
@@ -77,12 +79,16 @@ export function useDeferredDelete() {
             if (!p) return;
             clearTimeout(p.timer);
             pending.current.delete(id);
-            unhide(p.agentId, p.paths);
+            unhide(keysOf(p.items));
           },
         },
       });
     },
     [run, unhide]
+  );
+  const remove = useCallback(
+    (agentId: string, paths: string[], label: string) => removeAll(paths.map((path) => ({ agentId, path })), label),
+    [removeAll]
   );
 
   useEffect(() => {
@@ -90,7 +96,8 @@ export function useDeferredDelete() {
       for (const [id, p] of pending.current) {
         clearTimeout(p.timer);
         toast.dismiss(id);
-        for (const path of p.paths) void fetch(url(p.agentId, path), { method: "DELETE", keepalive: true, credentials: "same-origin" });
+        for (const i of p.items)
+          void fetch(url(i.agentId, i.path), { method: "DELETE", keepalive: true, credentials: "same-origin" });
         pending.current.delete(id);
       }
     };
@@ -111,5 +118,5 @@ export function useDeferredDelete() {
     };
   }, [run]);
 
-  return { hidden, remove };
+  return { hidden, remove, removeAll };
 }
