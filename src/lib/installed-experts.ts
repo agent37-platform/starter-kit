@@ -161,6 +161,7 @@ export async function userExperts(agents: AgentRow[]): Promise<UserExperts> {
       tagline: entry?.tagline ?? null,
       suggestions: entry?.suggestions ?? [],
       photoUrl,
+      defaultName: entry?.name ?? null,
       driveFolder: entry?.driveFolder ?? entry?.name ?? null,
       cycle: catalogueCycle({ catalogueKey: entry?.key ?? null, profileId: p.profileId }, look?.cycle ?? null),
       since: look?.since ?? null,

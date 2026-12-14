@@ -1,5 +1,6 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
 import { closestCenter, DndContext, KeyboardSensor, MouseSensor, pointerWithin, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -29,7 +30,7 @@ import { isProposal, proposalLabel } from "@/lib/proposals";
 import { UPDATES_SESSION, inUpdates, isUpdates } from "@/lib/updates";
 
 // A proposal (a routine run that delivered) by its subject, a background task by its routine, else its title.
-const labelOf = (s: ChatSession) => (s.background ? s.routine ?? "" : isProposal(s) ? proposalLabel(s) : s.title || "Nouvelle conversation");
+const labelOf = (s: ChatSession) => renamed(s.background ? s.routine ?? "" : isProposal(s) ? proposalLabel(s) : s.title || "Nouvelle conversation");
 
 // Hermes reports seconds or milliseconds depending on the build.
 const activeAt = (s: ChatSession) => toMs(s.last_active);
@@ -164,7 +165,7 @@ const BADGES = {
 function ConversationBadge({ status, proposal = false }: { status: keyof typeof BADGES; proposal?: boolean }) {
   const { className } = BADGES[status];
   // An unread proposal is a new one, not an answer.
-  const text = proposal && status === "unread" ? "Nouvelle proposition" : BADGES[status].text;
+  const text = proposal && status === "unread" ? "Nouvelle routine" : BADGES[status].text;
   return (
     <span className={cn("flex items-center gap-1 text-[11.5px] font-semibold", className)}>
       {status === "running" ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <span className="size-1.5 rounded-full bg-current" aria-hidden />}
@@ -378,8 +379,10 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     setNaming(null);
     if (!n) return;
     if (n.kind === "rename") return update((m) => editProject(m, n.id, { name: projectDraft }));
+    // The id is drawn once: the change is made again on the account's copy and must give the same project.
+    const id = crypto.randomUUID();
     update((m) => {
-      const made = addProject(m, space, projectDraft, crypto.randomUUID());
+      const made = addProject(m, space, projectDraft, id);
       if (!made) return m;
       setFold(`projet:${made.project.id}`, false);
       return n.forKey ? placeIn(made.marks, n.forKey, made.project.id) : made.marks;
@@ -551,7 +554,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
           {s.background ? <Layers className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-label="Tâche de fond" /> : taken ? <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-label="Venue d’Updates" /> : proposal && <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-hidden />}
           <span className="min-w-0 flex-1">
             <span className={cn("block truncate", status === "unread" && "font-semibold text-ink")}>{label}</span>
-            {proposal && !taken && !status && <span className="block text-[11.5px] font-semibold text-brand-ink">Proposition</span>}
+            {proposal && !taken && !status && <span className="block text-[11.5px] font-semibold text-brand-ink">Routine</span>}
             {status && <ConversationBadge status={status} proposal={proposal} />}
           </span>
           {/* The date gives way to the row's actions on hover, and while « … » holds the focus (back from its menu). */}
@@ -739,7 +742,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                 <span className="min-w-0 flex-1">
                   <span className="block text-[13.5px] font-bold text-ink">Updates</span>
                   <span className="block truncate text-[12px] text-ink-3">
-                    {updates.unread > 1 ? `${updates.unread} nouvelles propositions` : updates.latest ? proposalLabel(updates.latest) : "Rien de nouveau"}
+                    {updates.unread > 1 ? `${updates.unread} nouvelles routines` : updates.latest ? proposalLabel(updates.latest) : "Rien de nouveau"}
                   </span>
                 </span>
                 {updates.unread > 0 && (
@@ -804,7 +807,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
           )}
           {!loadingSessions && sessions.length > 0 && groups.length === 0 && rail.projects.length === 0 && (
             <p className="px-2.5 py-2 text-[13px] text-ink-3">
-              {query.trim() ? "Aucune conversation ne correspond." : filter === "unread" ? "Tout est lu." : filter === "all" ? "Aucune conversation pour l’instant." : "Aucune proposition pour l’instant."}
+              {query.trim() ? "Aucune conversation ne correspond." : filter === "unread" ? "Tout est lu." : filter === "all" ? "Aucune conversation pour l’instant." : "Aucune routine pour l’instant."}
             </p>
           )}
         </div>

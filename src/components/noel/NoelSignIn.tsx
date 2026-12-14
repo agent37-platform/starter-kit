@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { wipeDevice } from "@/lib/device-cache-client";
+import { within } from "@/lib/first-screen";
 import { GHOST_LINK, GOLD, GOLD_BUTTON, INPUT, NoelHeading, NoelShell } from "./NoelShell";
 
 // Retrouver son Expert sans la carte : son e-mail, puis le lien reçu. Le lien est consommé par un POST de cette page,
@@ -20,6 +22,8 @@ export function NoelSignIn({ link }: { link: { tokenHash: string; type: string }
     used.current = true;
     void (async () => {
       try {
+        // Le compte précédent ne laisse rien sur l'appareil avant que celui-ci ouvre sa session.
+        await within(wipeDevice(), 1_000);
         const res = await fetch("/noel/connexion/lien", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(link), cache: "no-store" });
         if (res.ok) return window.location.replace("/noel/connexion");
         setStep("expired");

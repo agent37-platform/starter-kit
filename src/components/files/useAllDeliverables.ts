@@ -23,7 +23,7 @@ export interface Deliverable extends DeliverableItem {
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
 // The Expert whose drive folder this is: the catalogue's folder name, else its first name or key.
-function ownerOf(experts: Expert[], agentId: string, folder: string): Expert | null {
+export function ownerOf(experts: Expert[], agentId: string, folder: string): Expert | null {
   const f = fold(folder);
   return (
     experts.find((e) => e.agentId === agentId && [e.driveFolder, e.displayName, e.catalogueKey].some((n) => n && fold(n) === f)) ?? null
