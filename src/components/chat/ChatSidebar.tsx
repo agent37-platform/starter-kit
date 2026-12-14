@@ -2,7 +2,7 @@
 
 import { renamed } from "@/lib/expert-renames";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
-import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { closestCenter, DndContext, KeyboardSensor, MouseSensor, pointerWithin, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useConversationStatus } from "@/components/activity/hooks";
@@ -105,6 +105,50 @@ function SortableRow({ id, disabled, children }: { id: string; disabled: boolean
     </div>
   );
 }
+// Any conversation, pinned or not, is dragged onto a project to file it there. Same gestures as above.
+function DraggableRow({ id, disabled, children }: { id: string; disabled: boolean; children: ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useDraggable({ id, disabled });
+  const fromRow = Object.fromEntries(
+    Object.entries(listeners ?? {}).map(([name, on]) => [name, (e: SyntheticEvent) => startsDrag(e.currentTarget, e.target as Element, name === "onKeyDown") && on(e)])
+  );
+  return (
+    <div
+      ref={(el) => {
+        setNodeRef(el);
+        setActivatorNodeRef(el);
+      }}
+      style={{ transform: CSS.Translate.toString(transform) }}
+      {...attributes}
+      {...fromRow}
+      aria-roledescription="conversation déplaçable"
+      className={cn("rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-brand/40", isDragging && "relative z-20 cursor-grabbing bg-surface shadow-lg")}
+    >
+      {children}
+    </div>
+  );
+}
+
+const PROJECT_DROP = "projet:";
+
+/** A project's row is where a dragged conversation lands: outlined while one hovers over it. */
+function ProjectDrop({ id, children }: { id: string; children: ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `${PROJECT_DROP}${id}` });
+  return (
+    <div ref={setNodeRef} className={cn("rounded-[10px] transition-colors", isOver && "bg-tint ring-2 ring-brand/50")}>
+      {children}
+    </div>
+  );
+}
+
+// A project under the pointer wins; otherwise the nearest pinned row (to reorder the pinned ones).
+// A project takes a row only when the pointer is on it; otherwise the closest pinned row, never a project
+// (a click that moves a few pixels or an abandoned drag would file the conversation).
+const railCollision: CollisionDetection = (args) => {
+  const onProject = pointerWithin(args).filter((c) => String(c.id).startsWith(PROJECT_DROP));
+  if (onProject.length) return onProject;
+  return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => !String(c.id).startsWith(PROJECT_DROP)) });
+};
+
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Tout" },
   { id: "unread", label: "Non lues" },
@@ -208,8 +252,18 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     useSensor(TouchSensor, { activationConstraint: { delay: 350, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
-  const onPinnedDrop = (shown: string[]) => ({ active, over }: DragEndEvent) => {
-    if (over && active.id !== over.id) update((m) => movePinned(m, shown, String(active.id), String(over.id)));
+  const onRailDrop = (shown: string[]) => ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const target = String(over.id);
+    if (target.startsWith(PROJECT_DROP)) {
+      const id = target.slice(PROJECT_DROP.length);
+      if (marks.inProject?.[String(active.id)] === id) return;
+      update((m) => placeIn(m, String(active.id), id));
+      const name = projects.find((p) => p.id === id)?.name;
+      if (name) toast.success(`Rangée dans ${name}`);
+      return;
+    }
+    update((m) => movePinned(m, shown, String(active.id), target));
   };
   const projects = projectsOf(marks, space);
   const projectOf = (s: ChatSession) => marks.inProject?.[keyOf(s)] ?? null;
@@ -364,6 +418,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     if (naming?.kind === "rename" && naming.id === project.id) return <div key={project.id}>{projectInput("Nom du projet")}</div>;
     return (
       <div key={project.id} className="mb-0.5">
+        <ProjectDrop id={project.id}>
         <div className="group relative">
           <button
             type="button"
@@ -414,9 +469,10 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        </ProjectDrop>
         {!shut && (
           <nav className="relative ml-[21px] flex flex-col gap-0.5 border-l-[1.5px] border-line pl-1.5">
-            {items.length ? items.map(renderRow) : <p className="px-2.5 py-2 text-[13px] text-ink-3">Aucune conversation.</p>}
+            {items.length ? items.map(draggableRow) : <p className="px-2.5 py-2 text-[13px] text-ink-3">Aucune conversation.</p>}
           </nav>
         )}
       </div>
@@ -440,6 +496,16 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
       </DropdownMenuItem>
     </>
   );
+
+  // In « Tout » without a search every row can be dragged onto a project.
+  const draggableRow = (s: ChatSession) =>
+    canSort && projects.length ? (
+      <DraggableRow key={s.session_id} id={keyOf(s)} disabled={editingId === s.session_id}>
+        {renderRow(s)}
+      </DraggableRow>
+    ) : (
+      renderRow(s)
+    );
 
   function renderRow(s: ChatSession) {
     // A proposal is named after its subject (else its routine) and carries the sparkle and « Proposition ».
@@ -686,6 +752,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                 )}
               </button>
             )}
+            <DndContext id={dndId} sensors={sensors} collisionDetection={railCollision} onDragEnd={onRailDrop(rail.dated.find((g) => g.label === PINNED)?.items.map(keyOf) ?? [])}>
             {(rail.projects.length > 0 || naming?.kind === "new") && (
               <div className="mb-1.5">
                 <div className="flex min-h-9 items-center px-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
@@ -720,7 +787,6 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                     <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-soft px-1.5 text-[11px] tabular-nums tracking-normal">{g.items.length}</span>
                   </button>
                   {!shut && g.label === PINNED && canSort && g.items.length > 1 ? (
-                    <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onPinnedDrop(g.items.map(keyOf))}>
                       <SortableContext items={g.items.map(keyOf)} strategy={verticalListSortingStrategy}>
                         <nav className="flex flex-col gap-0.5">
                           {g.items.map((s) => (
@@ -730,13 +796,13 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                           ))}
                         </nav>
                       </SortableContext>
-                    </DndContext>
                   ) : (
-                    !shut && <nav className="flex flex-col gap-0.5">{g.items.map(renderRow)}</nav>
+                    !shut && <nav className="flex flex-col gap-0.5">{g.items.map(draggableRow)}</nav>
                   )}
                 </div>
               );
             })}
+            </DndContext>
             </>
           )}
           {!loadingSessions && sessions.length > 0 && groups.length === 0 && rail.projects.length === 0 && (
