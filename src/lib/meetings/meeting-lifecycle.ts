@@ -1,6 +1,6 @@
 import "server-only";
 import { ApiError } from "@/lib/http";
-import { BOT_ATTRIBUTES, MeetingBotError, type MeetingBots } from "./bots";
+import { BOT_ATTRIBUTES, MeetingBotError, type BotVoice, type MeetingBots } from "./bots";
 import type { Defer } from "./defer";
 import { CONTENT_TYPES, meetingsRoot, writeText, type MeetingScope } from "./drive";
 import { bylineOf, consentMessage, identityOf, runTurn, type MeetingRequester } from "./expert-turns";
@@ -10,13 +10,19 @@ import { preparePage, singlePublish } from "./meeting-page";
 import { createRecord, newId, readRecord, updateRecord, writtenMeeting } from "./meeting-store";
 import { ownsBot, phaseOf, processingSettled } from "./phase";
 import { minutesInstruction } from "./prompt";
-import { ACTIVE_PHASES, isBotId, isMeetingId, newMeetingRecord, type MeetingPhase, type MeetingRecord } from "./record";
+import { ACTIVE_PHASES, isBotId, isMeetingId, newMeetingRecord, type MeetingOrigin, type MeetingPhase, type MeetingRecord } from "./record";
 import { TRANSCRIPT_FILE, transcriptMarkdown } from "./transcript";
 import { isPresent, meetingStatus, meetingView, type MeetingView } from "./view";
 
 export type Advance = (scope: MeetingScope, root: string, record: MeetingRecord, defer: Defer) => Promise<MeetingRecord>;
 
 export type CurrentMeetings = () => Promise<MeetingView[]>;
+
+/** A meeting asked from elsewhere than the expert's page: where it comes from, and the voice the bot speaks with. */
+export interface StartOptions {
+  origin?: MeetingOrigin | null;
+  voice?: BotVoice | null;
+}
 
 export const SCHEDULED_QUIET_MS = 5 * 60_000;
 
@@ -111,7 +117,8 @@ export function createLifecycle(bots: MeetingBots) {
     return claim.record;
   };
 
-  async function start(scope: MeetingScope, rawLink: unknown, requester: MeetingRequester, current: CurrentMeetings): Promise<MeetingView> {
+  async function start(scope: MeetingScope, rawLink: unknown, requester: MeetingRequester, current: CurrentMeetings, options: StartOptions = {}): Promise<MeetingView> {
+    const { origin = null, voice = null } = options;
     const link = parseMeetingLink(rawLink);
     if (!link) throw new ApiError(400, "invalid_link", "Collez le lien d’une réunion Google Meet ou Microsoft Teams.");
     const identity = await identityOf(scope.profile);
@@ -120,7 +127,7 @@ export function createLifecycle(bots: MeetingBots) {
     if (present.length >= MAX_PRESENT) throw new ApiError(429, "too_many_meetings", `${identity.name} est déjà dans ${present.length} réunions. Réessayez quand l’une d’elles sera terminée.`);
     const root = await meetingsRoot(scope);
     const now = new Date();
-    const created = await createRecord(scope, root, now, (id) => newMeetingRecord(id, link, { name: requester.name, email: requester.email }, bylineOf(identity, requester), now));
+    const created = await createRecord(scope, root, now, (id) => newMeetingRecord(id, link, { name: requester.name, email: requester.email }, bylineOf(identity, requester), now, null, origin));
     const folder = `${root}/${created.id}`;
     let botId: string;
     try {
@@ -128,8 +135,9 @@ export function createLifecycle(bots: MeetingBots) {
         link: link.url,
         name: identity.name,
         imageUrl: identity.imageUrl,
-        message: consentMessage(identity, requester),
+        message: consentMessage(identity, requester, voice !== null),
         attributes: botAttributes(scope, created.id),
+        voice,
       });
     } catch (e) {
       await updateRecord(scope, folder, (r) => (r.botId ? null : { ...r, phase: "failed" })).catch((err) => logFailure("mark join failed", err));

@@ -5,13 +5,16 @@ import type { MeetingBots } from "./bots";
 import type { Defer } from "./defer";
 import type { MeetingScope } from "./drive";
 import type { MeetingRequester } from "./expert-turns";
-import { createLifecycle } from "./meeting-lifecycle";
+import { createLifecycle, type StartOptions } from "./meeting-lifecycle";
 import { createListing } from "./meeting-list";
 import { sendMinutes, sendOptions } from "./minutes-delivery";
 
 export type { AgendaPorts } from "./agenda-sync";
 export type { Defer } from "./defer";
 export type { MeetingRequester } from "./expert-turns";
+export type { BotVoice } from "./bots";
+export type { StartOptions } from "./meeting-lifecycle";
+export type { MeetingOrigin } from "./record";
 export { parsePageRequest, type PageRequest } from "./meeting-list";
 export type { SendPorts } from "./minutes-delivery";
 
@@ -20,8 +23,8 @@ export function createMeetings(bots: MeetingBots) {
   const listing = createListing(lifecycle.advance);
   const agendaSync = createAgendaSync(bots);
 
-  const start = (scope: MeetingScope, rawLink: unknown, requester: MeetingRequester, defer: Defer) =>
-    lifecycle.start(scope, rawLink, requester, async () => (await listing.list(scope, defer)).items);
+  const start = (scope: MeetingScope, rawLink: unknown, requester: MeetingRequester, defer: Defer, options: StartOptions = {}) =>
+    lifecycle.start(scope, rawLink, requester, async () => (await listing.list(scope, defer)).items, options);
 
   return {
     list: listing.list,

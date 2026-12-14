@@ -6,12 +6,12 @@ import { meetstreamApiKey } from "@/lib/runtime-config";
 import { createBotBody, parseBotDetail, parseCreatedBot, parseParticipants, parseTranscript } from "./wire";
 
 const BASE = "https://api.meetstream.ai/api/v1";
-const TIMEOUT_MS = 20_000;
+export const TIMEOUT_MS = 20_000;
 const MAX_BODY_BYTES = 20 * 1024 * 1024;
 
 const failureOf = (status: number): MeetingBotFailure => (status === 429 ? "busy" : status === 400 || status === 404 || status === 409 || status === 422 ? "refused" : "unavailable");
 
-async function request(path: string, init: RequestInit = {}): Promise<Response> {
+export async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const key = meetstreamApiKey();
   if (!key) throw new MeetingBotError("unavailable", "MEETSTREAM_API_KEY is not set");
   try {
@@ -31,7 +31,7 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   }
 }
 
-async function bodyOf(res: Response, path: string): Promise<unknown> {
+export async function bodyOf(res: Response, path: string): Promise<unknown> {
   if (Number(res.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) {
     await res.body?.cancel().catch(() => undefined);
     throw new MeetingBotError("unavailable", `MeetStream ${path}: oversized answer`);
@@ -45,7 +45,7 @@ async function bodyOf(res: Response, path: string): Promise<unknown> {
   }
 }
 
-async function failed(res: Response, path: string): Promise<never> {
+export async function failed(res: Response, path: string): Promise<never> {
   const detail = await res.text().catch(() => "");
   throw new MeetingBotError(failureOf(res.status), `MeetStream ${path}: ${res.status} ${detail.slice(0, 500)}`);
 }

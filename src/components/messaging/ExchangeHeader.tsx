@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Hash, MailPlus, MessagesSquare, User, UserPlus, Users } from "lucide-react";
+import { ArrowLeft, Hash, MailPlus, MessagesSquare, Phone, User, UserPlus, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { NotificationBell } from "@/components/app/NotificationBell";
@@ -20,6 +20,8 @@ export interface HeaderProps {
   onAdd: () => void;
   /** Shown when the member may invite people from outside the client into this salon. */
   onGuests?: () => void;
+  /** Shown in a salon: launches a call with the salon's Experts. */
+  onCall?: () => void;
   /** The pointer or the focus reached the Livrables tab: its list is read ahead. */
   onLivrablesIntent?: () => void;
 }
@@ -71,6 +73,11 @@ export function ExchangeHeader(p: HeaderProps) {
           </nav>
         )}
         <div className="order-2 flex shrink-0 items-center gap-2 pr-4 pt-1.5 lg:order-3 lg:ml-auto lg:p-0">
+          {p.onCall && (
+            <Button variant="outline" size="sm" onClick={p.onCall} title="Lancer un appel">
+              <Phone /> <span className="max-sm:sr-only">Appel</span>
+            </Button>
+          )}
           {p.onGuests && (
             <Button variant="outline" size="sm" onClick={p.onGuests} title="Inviter des personnes externes">
               <MailPlus /> <span className="max-sm:sr-only">Inviter des personnes externes</span>

@@ -1,6 +1,6 @@
 import type { MeetingPlatform } from "./link.ts";
 import type { MeetingMinutes } from "./minutes.ts";
-import type { Byline, Delivery, DeliveryFailure, MeetingRecord, ScheduledEvent } from "./record.ts";
+import type { Byline, Delivery, DeliveryFailure, MeetingOrigin, MeetingRecord, ScheduledEvent } from "./record.ts";
 
 export const MEETING_STATUSES = [
   "scheduled",
@@ -35,6 +35,7 @@ export interface MeetingView {
   minutes: MeetingMinutes | null;
   byline: Byline | null;
   event: ScheduledEvent | null;
+  origin: MeetingOrigin | null;
   deliveries: Delivery[];
   lastFailure: DeliveryFailure | null;
   pageUrl: string | null;
@@ -82,6 +83,7 @@ export function meetingView(record: MeetingRecord, minutes: MeetingMinutes | nul
     minutes,
     byline: record.byline,
     event: record.event,
+    origin: record.origin,
     deliveries: record.deliveries,
     lastFailure: record.lastFailure,
     pageUrl: minutes ? (record.frame?.url ?? null) : null,

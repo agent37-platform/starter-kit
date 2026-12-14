@@ -95,6 +95,20 @@ test("réunion : un fichier d'avant la signature et l'envoi reste lisible", () =
   assert.equal(parsed.publish, null);
   assert.deepEqual(parsed.deliveries, []);
   assert.equal(parsed.pending, null);
+  assert.equal(parsed.origin, null);
+});
+
+test("réunion : demandée depuis un salon, elle garde le nom du salon ; une provenance invalide est ignorée", () => {
+  const link = { url: "https://meet.google.com/mjw-tdio-qvv", platform: "meet" as const };
+  const fromSalon = newMeetingRecord("261118-152927", link, { name: "Aïcha", email: null }, BYLINE, new Date(T0), null, { kind: "salon", name: "Ventes" });
+  assert.deepEqual(parseMeetingRecord(serializeRecord(fromSalon))?.origin, { kind: "salon", name: "Ventes" });
+  const ok = JSON.parse(serializeRecord(fromSalon));
+  assert.deepEqual(parseMeetingRecord(JSON.stringify({ ...ok, origin: { kind: "salon", name: "  Équipe   Ventes " } }))?.origin, { kind: "salon", name: "Équipe Ventes" });
+  for (const origin of [{ kind: "autre", name: "Ventes" }, { kind: "salon", name: "   " }, { kind: "salon", name: "x".repeat(121) }, { kind: "salon" }, "Ventes"]) {
+    const parsed = parseMeetingRecord(JSON.stringify({ ...ok, origin }));
+    assert.ok(parsed, JSON.stringify(origin));
+    assert.equal(parsed.origin, null, JSON.stringify(origin));
+  }
 });
 
 test("réunion : un fichier altéré est refusé", () => {

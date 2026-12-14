@@ -24,9 +24,9 @@ export async function identityOf(profile: string): Promise<ExpertIdentity> {
   return { name: expert.name, imageUrl: image && /^https:\/\//i.test(image) ? image : null, title: expert.title, pronoun: expert.pronoun };
 }
 
-export function consentMessage(identity: ExpertIdentity, requester: MeetingRequester | null): string {
+export function consentMessage(identity: ExpertIdentity, requester: MeetingRequester | null, speaks = false): string {
   const owner = [requester?.name, requester?.company].filter(Boolean).map((part) => ` de ${part}`).join("");
-  return `Bonjour, je suis ${identity.name}, l’${expertRole(identity)}${owner}. Je prends les notes et j’enverrai le compte rendu aux participants. Si vous préférez sans moi, retirez-moi de la réunion.`;
+  return `Bonjour, je suis ${identity.name}, l’${expertRole(identity)}${owner}. Je prends les notes${speaks ? ", je réponds quand on dit mon nom" : ""} et j’enverrai le compte rendu aux participants. Si vous préférez sans moi, retirez-moi de la réunion.`;
 }
 
 export const bylineOf = (identity: ExpertIdentity, requester: MeetingRequester | null): Byline => ({

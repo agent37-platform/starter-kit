@@ -11,7 +11,7 @@ import { optimistic } from "@/lib/optimistic";
 import { conversationName, facesOf, isSalonName, labelsOf, myExpertsIn, myMember, participants, working, type BuzzOverview } from "@/lib/buzz";
 import { deviceKey, rememberedRelay, storedKey } from "@/lib/buzz-keys";
 import { reconnectDelay } from "@/lib/instance-events";
-import { BuzzConnection, conversations, follow, openDirect, refusalText, sendMessage, watchLast, watchRosters, withMessage, type Conversation, type Message } from "@/lib/buzz-relay";
+import { BuzzConnection, CALL_TAG, conversations, follow, openDirect, refusalText, sendMessage, watchLast, watchRosters, withMessage, type Conversation, type Message } from "@/lib/buzz-relay";
 import { excerpt } from "@/lib/activity";
 import { useVoices } from "@/components/voice/useVoices";
 import { cn } from "@/lib/utils";
@@ -24,12 +24,17 @@ import { NewExchange, type ExchangeKind } from "@/components/messaging/NewExchan
 import { prefetchSalonDeliverables } from "@/components/messaging/salon-deliverables-store";
 import { whenIdle } from "@/components/usePrefetch";
 import { mayInvite } from "@/lib/salon-guests";
+import { callExperts } from "@/lib/salon-calls/experts";
+import { callAnnouncement, recentCalls } from "@/lib/salon-calls/view";
+import { SalonCallBanner } from "@/components/messaging/SalonCallBanner";
+import type { LaunchedCall } from "@/components/messaging/SalonCallDialog";
 import { SalonsClosed } from "@/components/messaging/SalonsClosed";
 import { rememberSalonsOpen } from "@/components/app/useSalonsOpen";
 import { salonsNotOpen } from "@/lib/salons-closed";
 
 // Loaded only once a member opens it: the dialog weighs nothing on the page until then.
 const SalonGuests = dynamic(() => import("@/components/messaging/SalonGuests").then((m) => m.SalonGuests), { ssr: false });
+const SalonCallDialog = dynamic(() => import("@/components/messaging/SalonCallDialog").then((m) => m.SalonCallDialog), { ssr: false });
 
 // Échanges entre membres, présentés comme le chat d'un Expert : la colonne des échanges, le fil à côté. Lus et
 // écrits par ce navigateur sur le relais du client ; le back-office admet la clé de l'appareil et tient les salons.
@@ -80,6 +85,9 @@ export function Messaging() {
   const [composing, setComposing] = useState<ExchangeKind | null>(null);
   const [pane, setPane] = useState<ExchangePane>("fil");
   const [guestsOpen, setGuestsOpen] = useState(false);
+  const [calling, setCalling] = useState(false);
+  // The calls the banners show as under way: the meeting's link by ticket.
+  const [liveCalls, setLiveCalls] = useState<Record<string, string>>({});
   // Guests counted when the dialog last read a salon's list (the overview may not say it for every salon).
   const [guestCounts, setGuestCounts] = useState<Record<string, number>>({});
   const relay = useRef<BuzzConnection | null>(null);
@@ -311,6 +319,8 @@ export function Messaging() {
     if (salonOpen) whenIdle(() => prefetchSalonDeliverables(salonOpen));
   }, [salonOpen]);
   const directory = useMemo(() => overview?.annuaire ?? [], [overview]);
+  // Keys of the client's people: only their messages may announce a call.
+  const peopleKeys = useMemo(() => new Set([...mine, ...directory.filter((e) => e.type === "personne").flatMap((e) => e.cles)]), [directory, mine]);
   const askable = useMemo(() => (current && isSalon(current) ? myExpertsIn(directory, mine, current.members) : []), [current, isSalon, directory, mine]);
   const busy = useMemo(() => working(thread ?? [], mine, askable), [thread, mine, askable]);
   const candidates = useMemo(() => {
@@ -337,6 +347,23 @@ export function Messaging() {
     } finally {
       setSending(false);
     }
+  }
+
+  // The announcement carries the call's ticket: every member of the salon follows the call from it.
+  // Without its message, no member could follow the call: its Experts are taken out (the notetaker stays).
+  async function announceCall(call: LaunchedCall): Promise<void> {
+    const c = relay.current;
+    const unposted = async (why: string) => {
+      if (current) await apiFetch(salonPath(current.id, "appel/terminer"), { method: "POST", body: JSON.stringify({ ticket: call.ticket }) }).catch(() => undefined);
+      return new Error(`L’appel n’a pas pu être annoncé dans le salon${why} : les Experts sont sortis de la réunion. Lien de la réunion : ${call.link}`);
+    };
+    if (!c || !open) throw await unposted("");
+    const r = await sendMessage(c, open, callAnnouncement(call), null, [], thread ?? [], [[CALL_TAG, call.ticket]]);
+    if (!r.ok) throw await unposted(` (${refusalText(r.message)})`);
+    const recipients = (current?.members ?? []).filter((k) => !mine.includes(k));
+    void apiFetch("/api/buzz/sent", { method: "POST", body: JSON.stringify({ kind: "salon", recipients }) }).catch(() => undefined);
+    if (!call.opened && call.bots.length) toast.info("Les Experts attendent dans la salle d’attente : admettez-les depuis la réunion.");
+    setCalling(false);
   }
 
   async function start(kind: ExchangeKind, keys: string[], name: string) {
@@ -416,9 +443,13 @@ export function Messaging() {
 
   const kind = current ? (isUnit(current) ? "unite" : isSalon(current) ? "salon" : "direct") : null;
   const rosterContext = current && overview?.createurs && kind !== "direct" ? { createur: overview.createurs[current.id] ?? null, unit: kind === "unite" } : undefined;
-  // The salon's creator or an admin (`invitations` of the overview); the back office checks again.
-  const canInvite = Boolean(current && kind !== "direct" && mayInvite(overview?.invitations, current.id));
+  // The salon's creator or an admin (`invitations` of the overview), when external guests are open for the client.
+  const canInvite = Boolean(current && kind !== "direct" && mayInvite(overview?.invitations, current.id, overview?.invitesExternes));
   const withGuests = Boolean(current && kind !== "direct" && (guestCounts[current.id] ?? overview?.salonsAvecInvites?.includes(current.id)));
+  const inSalon = Boolean(current && (kind === "salon" || kind === "unite"));
+  const ongoingCalls = inSalon ? recentCalls(thread, Date.now() / 1000, (author) => peopleKeys.has(author)) : [];
+  const liveLink = ongoingCalls.map((t) => liveCalls[t]).find(Boolean) ?? null;
+  const callPreview = calling && current ? callExperts(directory, current.members) : null;
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <ExchangeHeader
@@ -429,6 +460,7 @@ export function Messaging() {
         onPane={setPane}
         onBack={() => setOpen(null)}
         onAdd={() => setComposing("ajout")}
+        onCall={inSalon ? () => setCalling(true) : undefined}
         onGuests={canInvite ? () => setGuestsOpen(true) : undefined}
         onLivrablesIntent={() => salonOpen && prefetchSalonDeliverables(salonOpen)}
       />
@@ -455,6 +487,23 @@ export function Messaging() {
         />
       </div>
       <section className={cn("min-w-0 flex-1 flex-col bg-surface lg:flex", open ? "flex" : "hidden")}>
+        {current &&
+          ongoingCalls.map((ticket) => (
+            <SalonCallBanner
+              key={ticket}
+              salon={current.id}
+              ticket={ticket}
+              onLive={(link) =>
+                setLiveCalls((was) => {
+                  if ((was[ticket] ?? null) === link) return was;
+                  const next = { ...was };
+                  if (link) next[ticket] = link;
+                  else delete next[ticket];
+                  return next;
+                })
+              }
+            />
+          ))}
         {withGuests && <p role="note" className="shrink-0 border-b border-line bg-coral-pale px-4 py-2 text-[13px] font-semibold text-coral-ink sm:px-5">Personnes externes présentes : ce qui est écrit ici, elles le lisent aussi.</p>}
         <ExchangeThread
           current={current}
@@ -483,6 +532,18 @@ export function Messaging() {
           open
           onClose={() => setGuestsOpen(false)}
           onPresent={(n) => setGuestCounts((c) => (c[current.id] === n ? c : { ...c, [current.id]: n }))}
+        />
+      )}
+      {callPreview && current && (
+        <SalonCallDialog
+          salon={current.id}
+          nom={nameOf(current)}
+          experts={callPreview.kept}
+          over={callPreview.over}
+          keys={current.members}
+          live={liveLink}
+          onClose={() => setCalling(false)}
+          onLaunched={announceCall}
         />
       )}
       <NewExchange kind={composing} onClose={() => setComposing(null)} directory={directory} mine={mine} onStart={start} onSalon={() => setComposing("salon")} />

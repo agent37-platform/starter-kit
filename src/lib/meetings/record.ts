@@ -60,6 +60,21 @@ export interface DeliveryFailure {
   reason: string;
 }
 
+/** Where a meeting was asked from when it is not the member's own invitation: a salon call, with the salon's name. */
+export interface MeetingOrigin {
+  kind: "salon";
+  name: string;
+}
+
+const MAX_ORIGIN_NAME = 120;
+
+/** The origin if it is a salon with a name of `MAX_ORIGIN_NAME` characters at most; null otherwise. */
+export function parseMeetingOrigin(v: unknown): MeetingOrigin | null {
+  if (!isObject(v) || v.kind !== "salon" || typeof v.name !== "string") return null;
+  const name = v.name.replace(/\s+/g, " ").trim();
+  return name && Array.from(name).length <= MAX_ORIGIN_NAME ? { kind: "salon", name } : null;
+}
+
 export interface MeetingRecord {
   version: 1;
   id: string;
@@ -74,6 +89,8 @@ export interface MeetingRecord {
   requester: Requester;
   byline: Byline | null;
   event: ScheduledEvent | null;
+  /** Null for a meeting the member invited the expert to. */
+  origin: MeetingOrigin | null;
   sessionId: string | null;
   askedAt: string | null;
   askFailed: boolean;
@@ -108,7 +125,7 @@ export function meetingIdAt(at: Date): string {
   return `${two(at.getUTCFullYear() % 100)}${two(at.getUTCMonth() + 1)}${two(at.getUTCDate())}-${two(at.getUTCHours())}${two(at.getUTCMinutes())}${two(at.getUTCSeconds())}`;
 }
 
-export function newMeetingRecord(id: string, link: MeetingLink, requester: Requester, byline: Byline, at: Date, event: ScheduledEvent | null = null): MeetingRecord {
+export function newMeetingRecord(id: string, link: MeetingLink, requester: Requester, byline: Byline, at: Date, event: ScheduledEvent | null = null, origin: MeetingOrigin | null = null): MeetingRecord {
   return {
     version: 1,
     id,
@@ -123,6 +140,7 @@ export function newMeetingRecord(id: string, link: MeetingLink, requester: Reque
     requester,
     byline,
     event,
+    origin,
     sessionId: null,
     askedAt: null,
     askFailed: false,
@@ -244,6 +262,7 @@ export function parseMeetingRecord(body: string): MeetingRecord | null {
     requester: { name, email },
     byline: signature,
     event: absent(d.event) ? null : eventOf(d.event),
+    origin: absent(d.origin) ? null : parseMeetingOrigin(d.origin),
     sessionId: d.sessionId as string | null,
     askedAt,
     askFailed: d.askFailed,

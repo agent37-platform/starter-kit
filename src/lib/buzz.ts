@@ -16,6 +16,8 @@ export interface BuzzOverview {
   salonsAvecInvites?: string[];
   /** Where the member may invite external guests: everywhere (admin) or in the salons they opened. */
   invitations?: { tous: boolean; salons: string[] };
+  /** False: Yelema has not opened external guests for this client (the back office refuses with `guests_closed`). */
+  invitesExternes?: boolean;
   /** Free salon → the member who opened it (its owner); absent: not recorded, only admins manage its guests. */
   createurs?: Record<string, string>;
 }

@@ -28,6 +28,11 @@ function RowContent({ meeting, now }: { meeting: MeetingView; now: Date }) {
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-[15px] font-bold leading-snug text-ink">{meetingTitle(meeting)}</span>
           {meeting.pageUrl && <ExternalLink className="size-3.5 shrink-0 text-ink-3" aria-hidden />}
+          {meeting.origin && (
+            <span title={`Appel du salon « ${meeting.origin.name} »`} className="max-w-[45%] shrink-0 truncate rounded-full bg-tint px-2 py-0.5 text-[11.5px] font-semibold text-brand-ink">
+              Salon · {meeting.origin.name}
+            </span>
+          )}
         </span>
         <span className="mt-0.5 block text-[13px] text-ink-3">{listMeta(meeting, now)}</span>
         {sent && <span className="mt-0.5 block text-[12px] font-medium text-ok">{sent}</span>}

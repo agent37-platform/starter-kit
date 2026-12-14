@@ -20,6 +20,14 @@ export interface JoinRequest {
   message: string;
   attributes: Record<string, string>;
   joinAt?: string | null;
+  /** A voice: MeetStream's hosted agent (MIA) speaks through the bot with this configuration and these prompt values. */
+  voice?: BotVoice | null;
+}
+
+/** The MIA configuration a bot speaks with, and the values of its prompt. */
+export interface BotVoice {
+  configId: string;
+  params: Record<string, string>;
 }
 
 export interface MeetingBots {

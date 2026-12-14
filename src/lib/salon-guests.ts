@@ -51,8 +51,12 @@ const REFUSAL_LABEL: Record<GuestRefusal["reason"], string> = { domain: "domaine
 /** Each address the back office refused, with why, as the member reads it. */
 export const refusalLines = (list: readonly GuestRefusal[]): string[] => list.map((r) => `${r.email} : ${REFUSAL_LABEL[r.reason] ?? "refusée"}`);
 
-/** Whether the member may invite into `salon` (the back office checks again). */
-export const mayInvite = (rights: { tous: boolean; salons: string[] } | undefined, salon: string): boolean => Boolean(rights && (rights.tous || rights.salons.includes(salon)));
+/**
+ * Whether the member may invite into `salon` (the back office checks again). `opened` is `invitesExternes`
+ * of the overview: false when external guests are closed for the client; absent from an older back office.
+ */
+export const mayInvite = (rights: { tous: boolean; salons: string[] } | undefined, salon: string, opened?: boolean): boolean =>
+  opened !== false && Boolean(rights && (rights.tous || rights.salons.includes(salon)));
 
 export const GUEST_STATUS_LABEL: Record<SalonGuest["status"], string> = {
   invited: "Invitation envoyée",

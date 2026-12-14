@@ -22,6 +22,16 @@ test("création : audio seul, transcription MeetStream, conservation bornée, at
   assert.equal("bot_image_url" in createBotBody({ link: "x", name: "D", imageUrl: null, message: "m", attributes: {} }), false);
   assert.equal("join_at" in body, false);
   assert.equal(createBotBody({ link: "x", name: "D", imageUrl: null, message: "m", attributes: {}, joinAt: "2026-11-21T09:00:00.000Z" }).join_at, "2026-11-21T09:00:00.000Z");
+  assert.equal("agent_config_id" in body, false);
+  assert.equal("agent_config_params" in body, false);
+});
+
+test("robot qui prend les notes et parle : la voix MIA en plus, la transcription gardée", () => {
+  const body = createBotBody({ link: "x", name: "D", imageUrl: null, message: "m", attributes: {}, voice: { configId: "cfg_1", params: { expert_name: "Djénéba" } } });
+  assert.equal(body.agent_config_id, "cfg_1");
+  assert.deepEqual(body.agent_config_params, { expert_name: "Djénéba" });
+  assert.deepEqual(body.recording_config, { transcript: { provider: { meetstream: { language: "auto" } } }, retention: { type: "timed", hours: 24 } });
+  assert.equal("agent_config_id" in createBotBody({ link: "x", name: "D", imageUrl: null, message: "m", attributes: {}, voice: null }), false);
 });
 
 test("nom du bot : caractères refusés par Teams retirés", () => {

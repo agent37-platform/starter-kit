@@ -42,6 +42,12 @@ test("bouton d'invitation : administrateur partout, sinon les salons qu'on a ouv
   assert.equal(mayInvite(undefined, "s1"), false);
 });
 
+test("bouton d'invitation : caché quand les personnes externes ne sont pas ouvertes pour le client", () => {
+  assert.equal(mayInvite({ tous: true, salons: [] }, "s1", false), false);
+  assert.equal(mayInvite({ tous: true, salons: [] }, "s1", true), true);
+  assert.equal(mayInvite({ tous: false, salons: ["s1"] }, "s1", undefined), true);
+});
+
 test("appareils d'un invité : « N appareil(s) », rien sans appareil ni avec un back-office plus ancien", () => {
   assert.equal(devicesLabel(1), "1 appareil");
   assert.equal(devicesLabel(2), "2 appareils");
