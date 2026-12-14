@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { branding } from "@/config/branding";
 import { appContext } from "@/lib/app-context";
 import { WorkspaceProvider } from "@/components/WorkspaceProvider";
 import { UnlinkedAccount } from "@/components/UnlinkedAccount";
@@ -6,6 +8,12 @@ import { AppShell } from "@/components/app/AppShell";
 import { CoffretGuard } from "@/components/noel/CoffretGuard";
 import { tabBootstrap } from "@/lib/bootstrap-server";
 import type { Bootstrap } from "@/lib/bootstrap-client";
+
+// The tab says whose space this is (Leslie, 13/12: « SACRI | Yelema » rather than « Yelema » among her tabs).
+export async function generateMetadata(): Promise<Metadata> {
+  const name = (await appContext()).workspaces[0]?.name?.trim();
+  return { title: name ? `${name} | ${branding.appName}` : branding.appName };
+}
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, me, workspaces, initial } = await appContext();
