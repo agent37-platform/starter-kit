@@ -1,9 +1,10 @@
 "use client";
 
+import { PlayableVideo } from "@/components/files/PlayableVideo";
 import { errorText } from "@/lib/api";
 import { cappedText } from "@/lib/bounded-body";
 import { useEffect, useRef, useState, type TouchEvent } from "react";
-import { Download, ExternalLink, Loader2, Pencil, Send } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, Pencil, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { agentTabPath } from "@/lib/expert-tabs";
@@ -35,10 +36,13 @@ export function FilePreview({
   agentId,
   entry,
   onClose,
+  siblings: folder,
 }: {
   agentId: string;
   entry: FileEntry | null;
   onClose: () => void;
+  /** The files of the folder on screen, in its order: the arrows go from one to the next (Leslie, 13/12). */
+  siblings?: readonly FileEntry[];
 }) {
   // A pill picked at the top of the preview shows that file instead, until another file is opened.
   const siblings = usePreviewSiblings();
@@ -49,16 +53,21 @@ export function FilePreview({
   const current = entry ? normDrivePath(entry.path) : "";
   const pills = asked && siblings.length > 1 && siblings.some((d) => normDrivePath(d.path) === normDrivePath(asked.path)) ? siblings : [];
   const open = !!entry;
-  // From one deliverable to the next without the pills: arrow keys on a computer, a swipe on a phone.
-  const at = pills.findIndex((d) => normDrivePath(d.path) === current);
+  // The files to step through: the conversation's deliverables, else the folder the file was opened from.
+  const inFolder = !pills.length && asked && folder && folder.length > 1 && folder.some((f) => normDrivePath(f.path) === normDrivePath(asked.path)) ? folder : [];
+  const steps: FileEntry[] = pills.length
+    ? pills.map((d) => ({ name: d.name, path: d.path, type: "file", size: d.size, modified: d.modified ?? 0, hidden: false }))
+    : inFolder.slice();
+  // From one deliverable to the next: the arrows of the header, arrow keys on a computer, a swipe on a phone.
+  const at = steps.findIndex((d) => normDrivePath(d.path) === current);
   const go = (step: number) => {
-    const d = pills[at + step];
+    const d = steps[at + step];
     if (!asked || at < 0 || !d) return;
-    setPick({ from: asked.path, entry: { name: d.name, path: d.path, type: "file", size: d.size, modified: d.modified ?? 0, hidden: false } });
+    setPick({ from: asked.path, entry: d });
   };
   const goRef = useRef(go);
   goRef.current = go;
-  const hasPills = pills.length > 1;
+  const hasPills = steps.length > 1;
   useEffect(() => {
     if (!open || !hasPills) return;
     const onKey = (e: KeyboardEvent) => {
@@ -119,6 +128,30 @@ export function FilePreview({
                   {[where, ext, google ? null : formatBytes(entry.size)].filter(Boolean).join(" · ")}
                 </DialogDescription>
               </span>
+              {steps.length > 1 && at >= 0 && (
+                <span className="ml-auto flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => go(-1)}
+                    disabled={at === 0}
+                    aria-label="Livrable précédent"
+                    title="Livrable précédent"
+                    className="grid size-11 place-items-center rounded-full border border-line text-ink transition-colors hover:bg-soft disabled:pointer-events-none disabled:opacity-35"
+                  >
+                    <ChevronLeft className="size-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => go(1)}
+                    disabled={at === steps.length - 1}
+                    aria-label="Livrable suivant"
+                    title="Livrable suivant"
+                    className="grid size-11 place-items-center rounded-full border border-line text-ink transition-colors hover:bg-soft disabled:pointer-events-none disabled:opacity-35"
+                  >
+                    <ChevronRight className="size-5" />
+                  </button>
+                </span>
+              )}
             </DialogHeader>
             {pills.length > 0 && (
               <div role="tablist" aria-label="Livrables de cette discussion" className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-line px-5 py-2.5 [mask-image:linear-gradient(to_right,transparent,black_18px,black_calc(100%-18px),transparent)] [scrollbar-width:none]">
@@ -274,14 +307,7 @@ function PreviewBody({ agentId, entry }: { agentId: string; entry: FileEntry }) 
   if (kind === "video") {
     return (
       <div className="flex max-h-[70vh] min-h-[40vh] items-center justify-center overflow-hidden rounded-md border bg-black/95 p-2">
-        <video
-          src={inline}
-          controls
-          playsInline
-          className="max-h-[66vh] max-w-full rounded object-contain shadow-sm"
-        >
-          Votre navigateur ne prend pas en charge la lecture directe de vidéos.
-        </video>
+        <PlayableVideo src={inline} download={contentUrl(agentId, entry.path, "attachment")} name={entry.name} className="max-h-[66vh] max-w-full rounded object-contain shadow-sm" />
       </div>
     );
   }

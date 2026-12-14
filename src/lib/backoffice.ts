@@ -13,7 +13,7 @@ import type { MailIndexView } from "@/lib/mail-index";
 import type { TriggersOverview, TriggerWithKey } from "@/lib/triggers";
 import { vaultPath, type VaultDraft, type VaultEntry, type VaultItem, type VaultList, type VaultOverview, type VaultRef, type VaultScope } from "@/lib/vault";
 import { scopePath, type LlmModelChoice, type LlmOverview, type LlmWritten, type SettingScope } from "@/lib/llm";
-import { isExpertKey, mailPath, mailTargetQuery, type CreateMailInboxInput, type MailTarget, type MailDetail, type MailDraft, type MailInbox, type MailRights, type MailRightsPatch, type MailSummary } from "@/lib/mail";
+import { isExpertKey, mailPath, mailTargetQuery, type CompanyInboxInput, type CreateMailInboxInput, type MailTarget, type MailDetail, type MailDraft, type MailInbox, type MailRights, type MailRightsPatch, type MailSummary } from "@/lib/mail";
 import { isPublicId, type MemoryList, type MemoryNote, type MemoryPatch, type OrgAssignmentDraft, type OrgChart, type OrgGrantDraft, type OrgMember, type OrgRole } from "@/lib/memory";
 import { backofficeUrl, resolverToken } from "@/lib/runtime-config";
 import { SIGNALING_METHOD, type CallRecord, type SignalingStep, type VoiceOption } from "@/lib/voice";
@@ -604,6 +604,12 @@ export const backoffice = {
   createMailInbox: (token: string, input: CreateMailInboxInput) => {
     if (!isExpertKey(input.expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
     return call<MailInbox>("/app/mail/inboxes", { method: "POST", token, body: input, timeoutMs: SETTING_WRITE_TIMEOUT_MS });
+  },
+  // The expert uses a Gmail or Outlook box the company already connected (docs/plans/boite-entreprise-expert.md).
+  // A route of its own: a back office that does not know it answers 404, never a Yelema address by mistake.
+  assignCompanyInbox: (token: string, input: CompanyInboxInput) => {
+    if (!isExpertKey(input.expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
+    return call<MailInbox>("/app/mail/inboxes/company", { method: "POST", token, body: input, timeoutMs: SETTING_WRITE_TIMEOUT_MS });
   },
   deleteMailInbox: (token: string, expert: string, target: MailTarget) => {
     if (!isExpertKey(expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
