@@ -1,5 +1,6 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { proposalBody, proposalTitle } from "@/lib/proposals";
 import Link from "next/link";
 import { AlertTriangle, Bell, CheckCheck, ChevronRight, MessageSquare, Repeat, ShieldCheck, SquarePen, type LucideIcon } from "lucide-react";
@@ -128,7 +129,7 @@ export function NotificationBell() {
                   </span>
                   <span className="min-w-0 grow">
                     <span className="flex items-baseline gap-2">
-                      <span className={cn("min-w-0 grow text-[13.5px] leading-snug", i.unread ? "font-semibold text-ink" : "text-ink-2")}>{title}</span>
+                      <span className={cn("min-w-0 grow text-[13.5px] leading-snug", i.unread ? "font-semibold text-ink" : "text-ink-2")}>{renamed(title)}</span>
                       <span className="shrink-0 text-[11.5px] text-ink-3">{relativeFr(i.at)}</span>
                     </span>
                     {detail && <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-snug text-ink-3">{detail}</span>}

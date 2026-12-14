@@ -1,5 +1,6 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -373,10 +374,10 @@ function CompanyChats({ agentId, pathname, onNavigate }: { agentId: string; path
           key={s.session_id}
           href={`${home}?session=${encodeURIComponent(s.session_id)}`}
           onClick={onNavigate}
-          title={s.title || "Nouvelle conversation"}
+          title={renamed(s.title) || "Nouvelle conversation"}
           className="flex min-h-9 items-center gap-1.5 rounded-[11px] px-2.5 text-[13px] font-medium text-ink-2 hover:bg-soft"
         >
-          <span className="truncate">{s.title || "Nouvelle conversation"}</span>
+          <span className="truncate">{renamed(s.title) || "Nouvelle conversation"}</span>
           {pinnedIds.has(s.session_id) && <Pin className="ml-auto size-3.5 shrink-0 text-ink-3" aria-label="Épinglée" />}
         </Link>
           ))}
