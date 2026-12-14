@@ -1,5 +1,6 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { useState } from "react";
 import { ChevronDown, Loader2, Paperclip, Repeat, Send, Sparkles, Wrench } from "lucide-react";
 import { relativeFr } from "@/lib/fr-dates";
@@ -154,7 +155,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                     <Repeat className="size-[17px]" />
                   </span>
                   <div className="min-w-0 flex-1 leading-tight">
-                    <p className="line-clamp-2 text-[14.5px] font-semibold text-ink sm:truncate">{r.name}</p>
+                    <p className="line-clamp-2 text-[14.5px] font-semibold text-ink sm:truncate">{renamed(r.name)}</p>
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-ink-3">
                       <span className="min-w-0 sm:truncate">{scheduleLabel(r.schedule)}</span>
                       {next(r)}
@@ -198,7 +199,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                       <Sparkles className="size-[17px]" />
                     </span>
                     <div className="min-w-0 flex-1 leading-tight">
-                      <p className="truncate text-[14.5px] font-semibold text-ink">{r.name}</p>
+                      <p className="truncate text-[14.5px] font-semibold text-ink">{renamed(r.name)}</p>
                       <p className="mt-0.5 truncate text-[12.5px] text-ink-3">{scheduleLabel(r.schedule)}</p>
                     </div>
                     <span className="max-sm:hidden">{voir(r)}</span>
@@ -250,7 +251,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                       <Wrench className="size-[17px]" />
                     </span>
                     <div className="min-w-0 flex-1 leading-tight">
-                      <p className="truncate text-[14px] font-medium text-ink-2">{r.name}</p>
+                      <p className="truncate text-[14px] font-medium text-ink-2">{renamed(r.name)}</p>
                       <p className="mt-0.5 truncate text-[12.5px] text-ink-3">
                         {scheduleLabel(r.schedule)}
                         {r.suggested ? "" : !r.enabled ? " · en pause" : !Number.isNaN(at) ? ` · faite ${relativeFr(at)}` : ""}
