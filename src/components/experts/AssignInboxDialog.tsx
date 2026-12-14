@@ -167,7 +167,7 @@ export function AssignInboxDialog({
               </div>
             )}
 
-            <DialogFooter>
+            <DialogFooter className="max-sm:[&_button]:h-11">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={creating}>
                 Annuler
               </Button>
@@ -339,7 +339,7 @@ function CompanyTab({
         </p>
       )}
 
-      <DialogFooter>
+      <DialogFooter className="max-sm:[&_button]:h-11">
         <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
           Annuler
         </Button>
