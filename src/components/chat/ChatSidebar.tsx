@@ -8,8 +8,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { useConversationStatus } from "@/components/activity/hooks";
 import { Archive, Check, ChevronRight, CornerDownRight, Folder, FolderMinus, FolderPlus, Layers, Link2, Loader2, MoreHorizontal, Palette, Pencil, Pin, PinOff, Plus, RotateCw, Search, Sparkles, Trash2, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
-import { convKey, expertKey } from "@/lib/activity";
+import { useActivityState, useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
+import { conversationStatus, convKey, expertKey } from "@/lib/activity";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
 import { PROJECT_COLORS, PROJECT_NAME_MAX, addProject, arrangeWithProjects, editProject, movePinned, placeIn, projectsOf, removeProject, type ChatProject } from "@/lib/chat-marks";
@@ -28,6 +28,8 @@ import type { ChatSession } from "./types";
 import { toMs } from "@/lib/activity";
 import { isProposal, proposalLabel } from "@/lib/proposals";
 import { UPDATES_SESSION, inUpdates, isUpdates } from "@/lib/updates";
+import { teamProposals, unreadUpdates } from "@/lib/team-updates";
+import { useTeamUpdates } from "./useTeamUpdates";
 
 // A proposal (a routine run that delivered) by its subject, a background task by its routine, else its title.
 const labelOf = (s: ChatSession) => renamed(s.background ? s.routine ?? "" : isProposal(s) ? proposalLabel(s) : s.title || "Nouvelle conversation");
@@ -233,7 +235,8 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     // « Tout » holds what the expert proposed on its own too; background tasks stay under « Routines » with the routines'
     // runs. An unread one still shows in « Non lues » and the bell. A search still finds them.
     if (filter === "all" && !q) found = found.filter((s) => !s.background);
-    // What the expert proposes on its own waits in Updates until the member takes it up. Without a profile there is
+    // What the expert proposes on its own waits in Updates (Djénéba's, for the whole team) until the member takes it up.
+    // Without a profile, or for an Expert other than Djénéba, there is
     // no Updates row: its routine runs stay under « Routines » and « Non lues », never in « Tout » (Leslie, 10/12 :
     // « les crons, routines ne doivent pas être dans tout, ça pollue »).
     if (filter === "all" && !q) found = found.filter((s) => !inUpdates(s, convKey(agentId, profile, s.session_id), marks));
@@ -267,16 +270,15 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   };
   const projects = projectsOf(marks, space);
   const projectOf = (s: ChatSession) => marks.inProject?.[keyOf(s)] ?? null;
-  // Updates, at the head of an expert's rail: its proposals not taken up yet, the unread ones counted.
+  // Updates, at the head of Djénéba's rail only: every Expert's proposals not taken up yet, the unread ones counted
+  // (Leslie, 14/12). Without Djénéba installed, each Expert keeps its own.
+  const team = useTeamUpdates(agentId, profile, sessions);
+  const activity = useActivityState();
   const updates = useMemo(() => {
-    const archived = new Set(marks.archived);
-    const later = new Set(marks.later ?? []);
-    const fresh = sessions
-      .filter((s) => !archived.has(convKey(agentId, profile, s.session_id)) && inUpdates(s, convKey(agentId, profile, s.session_id), marks))
-      .sort((a, b) => activeAt(b) - activeAt(a));
-    const unread = fresh.filter((s) => statusOf(s.session_id) === "unread" && !later.has(convKey(agentId, profile, s.session_id)));
-    return { unread: unread.length, latest: fresh[0] ?? null };
-  }, [sessions, marks, agentId, profile, statusOf]);
+    const fresh = teamProposals(team.spaces, marks, { fresh: true });
+    const unread = unreadUpdates(team.spaces, marks, (k) => conversationStatus(activity, k) === "unread");
+    return { unread, latest: fresh[0]?.session ?? null };
+  }, [team.spaces, marks, activity]);
 
   function archive(s: ChatSession) {
     const key = keyOf(s);
@@ -726,7 +728,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
             <p className="px-2.5 py-2 text-[13px] text-ink-3">Aucune conversation pour l’instant.</p>
           ) : (
             <>
-            {profile && filter === "all" && !query.trim() && (
+            {team.show && filter === "all" && !query.trim() && (
               <button
                 type="button"
                 data-updates
