@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deliveryLabel, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentOnly, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf, withoutSilentMarker } from "./routines.ts";
+import { deliveryLabel, isMemoryRun, isRunTitle, latestRunPerRoutine, isUpkeep, runTitle, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, readableTask, shownTask, cronFor, cronParts, RECURRENCES, recurrenceOf, isSilentOnly, withoutSilentMarker } from "./routines.ts";
 
 const sp = (s: string) => s.replace(/\u00a0/g, " ");
 
@@ -165,6 +165,77 @@ test("toutes les N minutes en mots, jamais l’expression brute", () => {
   assert.equal(scheduleLabel("1d"), "Tous les jours");
   assert.equal(scheduleLabel("every 0m"), "Horaire : every 0m");
   assert.match(scheduleLabel("*/15 8-18 * * 1-5"), /^Toutes les 15 minutes de 8\sh à 18\sh, du lundi au vendredi$/);
+});
+
+test("readableTask : la consigne en phrases, sans compétences ni code", () => {
+  const t = `Tu es Djénéba. Lundi 7 h 30 : rends le point de la semaine, avec la ligne 📊 de ton tableau dans le même message. Charge la compétence \`routines-par-defaut\` (dans \`transverse-outils-et-suivi\` : \`skill_view("transverse-outils-et-suivi", "references/routines-par-defaut/SKILL.md")\`) et suis le gabarit de la section 5, mot pour mot dans sa forme. Ce que ton métier regarde est dans \`skill_view("transverse-outils-et-suivi", "references/routines-par-defaut/references/mon-metier.md")\`. Tu ne travailles que sur ce qui est écrit (journal, documents, mémoire, outils branchés) : aucun chiffre, aucune personne, aucune date qui ne vienne d'une trace. Rien ne part vers l'extérieur sans l'accord écrit de la personne servie. Applique \`relecture-anti-machine\` (dans \`transverse-ecriture\` : \`skill_view("transverse-ecriture", "references/relecture-anti-machine/SKILL.md")\`) avant d'envoyer.`;
+  const r = readableTask(t);
+  assert.doesNotMatch(r, /skill|`|compétence|Tu es/);
+  assert.match(r, /^Lundi 7 h 30 : rends le point de la semaine/);
+  assert.match(r, /\(journal, documents, mémoire, outils branchés\)/);
+  assert.match(r, /Rien ne part vers l'extérieur sans l'accord écrit de la personne servie\.$/);
+  assert.equal(readableTask("Chaque matin, relis mes mails."), "Chaque matin, relis mes mails.");
+});
+
+test("readableTask : une consigne écrite par le membre reste telle quelle", () => {
+  const t = "Applique la remise négociée à Prosuma. Rappelle-moi (9 h) si la compétence `devis` manque.";
+  assert.equal(readableTask(t), t);
+});
+
+test("shownTask : la consigne lisible, sinon le résumé", () => {
+  assert.equal(shownTask({ task: "Tu es Djénéba. Relis mes mails.", summary: "x" }), "Relis mes mails.");
+  assert.equal(shownTask({ task: "", summary: "Résumé" }), "Résumé");
+});
+
+test("passage de routine : commande de compétence devant le préambule, heure, sortie précédente", () => {
+  const pre = "[IMPORTANT: You are running as a scheduled cron job. DELIVERY: [x] fin.]";
+  assert.equal(routineRunText(`/messages-de-routine ${pre} [CURRENT RUN TIME: Friday, 2026-12-11 06:45 GMT (UTC+00:00)] Tu es Djénéba. Fais le point.`), "Tu es Djénéba. Fais le point.");
+  assert.equal(routineRunText(`${pre}\n\n[CURRENT RUN TIME: Friday]\n\n## Your previous run's output\nLa suite.\n\n\`\`\`\nancien\n\`\`\`\n\nRoutine autorisée.`), "Routine autorisée.");
+  assert.ok(isRoutineRun("/messages-de-routine [IMPORTANT: You are running as a sch"));
+  assert.equal(routineOfSession({ id: "local-1", title: "Brief du matin (Djénéba) · Dec 11 06:46", preview: null }), "Brief du matin");
+  assert.equal(routineOfSession({ id: "local-2", title: "/messages-de-routine", preview: "/messages-de-routine [IMPORTANT: You are runn" }), "Routine");
+  assert.equal(routineOfSession({ id: "local-3", title: "Devis Pharmacie", preview: "Bonjour" }), null);
+  assert.ok(isRunTitle("Échéances à 7 jours, 11 déc. 8 h 01"));
+  assert.equal(runTitle("Veille du jour · Dec 1 17:30"), "Veille du jour, 1 déc. 17 h 30");
+});
+
+test("ce que demande un passage, sans « Tu es … »", () => {
+  const pre = "/messages-de-routine [IMPORTANT: You are running as a scheduled cron job. x] [CURRENT RUN TIME: Friday] ";
+  assert.equal(routinePlainText(`${pre}Tu es Djénéba. Il est 8 h : liste les échéances des 7 prochains jours.`), "Il est 8 h : liste les échéances des 7 prochains jours.");
+});
+
+test("une ligne par routine dans « Routines » : son dernier passage", () => {
+  const rows = [
+    { id: "a", routine: "Perso", last_active: 3 },
+    { id: "b", routine: "Perso", last_active: 5 },
+    { id: "c", routine: null, last_active: 4 },
+    { id: "d", routine: "Veille", last_active: 1 },
+    { id: "e", routine: "Tâche", background: true, last_active: 2 },
+    { id: "f", routine: "Tâche", background: true, last_active: 6 },
+  ];
+  assert.deepEqual(latestRunPerRoutine(rows).map((r) => r.id), ["b", "c", "d", "e", "f"]);
+});
+
+test("un message du membre qui commence par « [IMPORTANT: » n'est jamais un passage de routine", () => {
+  assert.equal(isRoutineRun("[IMPORTANT: relance Prosuma avant midi] et envoie le devis"), false);
+  assert.equal(isRoutineRun("/devis [IMPORTANT: urgent] pour Prosuma"), false);
+  assert.equal(isRoutineRun("/messages-de-routine [IMPORTANT: You are running as a sch…"), true);
+  assert.equal(isRoutineRun("/messages-de-routine [IMPORTANT: You are running as a scheduled cron job. Do X"), true);
+  assert.equal(routineOfSession({ id: "s1", title: "Relance", preview: "[IMPORTANT: relance Prosuma avant midi]" }), null);
+});
+
+test("deux routines au même nom restent deux lignes : groupées par l'id cron_<routine>_", () => {
+  const rows = [
+    { id: "a", session_id: "cron_r1_1", routine: "Routine", last_active: 3 },
+    { id: "b", session_id: "cron_r2_1", routine: "Routine", last_active: 5 },
+    { id: "c", session_id: "cron_r1_2", routine: "Routine", last_active: 6 },
+  ];
+  assert.deepEqual(latestRunPerRoutine(rows).map((r) => r.id), ["b", "c"]);
+});
+
+test("la sortie précédente d'un passage garde ses « ``` » internes", () => {
+  const run = "[IMPORTANT: You are running as a scheduled cron job.]\n## Your previous run\n```\nVoici :\n```python\nprint(1)\n```\nfin\n```\nLa consigne du jour";
+  assert.equal(routineRunText(run), "La consigne du jour");
 });
 
 test("a conversation hides a reply made only of the marker, keeps any text or file without it", () => {

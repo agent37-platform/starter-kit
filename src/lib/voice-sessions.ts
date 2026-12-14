@@ -13,10 +13,16 @@ const OPENERS = [
   "Exact transcript of the voice call",
 ];
 
-export function isVoiceSession(preview: string | null | undefined): boolean {
+export function isVoiceSession(preview: string | null | undefined, title?: string | null): boolean {
   const p = (preview ?? "").trimStart();
-  return OPENERS.some((o) => p.startsWith(o));
+  return OPENERS.some((o) => p.startsWith(o)) || (!p && WARM_UP_TITLE.test((title ?? "").trim()));
 }
+
+// The warm-up's own name, only when the listing gives no first message (a member's own « Préparation appel vocal
+// avec MTN » has one): the engine titles it from its order
+// (« Préparation appel vocal avec Mamadou comptable #3 », « Préparer appel vocal futur »). SACRI, 12/12 : one such
+// conversation a day in the rail, each answering « prêt ».
+const WARM_UP_TITLE = /^pr[ée]par(?:ation|er)\b.{0,30}\bappels? vocal\b/i;
 
 // The call's own session opens on its exact transcript: « …de l'appel vocal du 17/10/2026 à 14:05 UTC ».
 const CALL_SESSION = /^(?:Transcription exacte de l'appel vocal|Exact transcript of the voice call)\b/;

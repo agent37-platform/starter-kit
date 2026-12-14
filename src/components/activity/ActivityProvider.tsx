@@ -6,6 +6,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
+import { useChatMarks } from "@/components/conversations/useChatMarks";
+import { noteHome, teamProposalTitle, updatesHost, type NoteRef } from "@/lib/team-updates";
+import { UPDATES_SESSION } from "@/lib/updates";
 import { readNotifyPrefs } from "@/lib/notify-prefs";
 import {
   EMPTY_ACTIVITY,
@@ -127,6 +130,11 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const loadedRef = useRef(new Set<string>());
   const presenceRef = useRef(new Map<string, ChatPresence>());
   const expertsRef = useRef(experts);
+  // With Djénéba installed, a proposal not taken up yet opens her Updates, from the bell and from its pop-up (Leslie, 14/12).
+  const { marks } = useChatMarks();
+  const host = useMemo(() => updatesHost(experts), [experts]);
+  const homeRef = useRef<(n: NoteRef) => ReturnType<typeof noteHome>>((n) => noteHome(n, null, undefined));
+  homeRef.current = (n: NoteRef) => noteHome(n, host, marks.dug);
   expertsRef.current = experts;
   // Not kept across reloads: past a few minutes the instance has refused by itself.
   const [pending, setPending] = useState<PendingApproval[]>([]);
@@ -214,15 +222,16 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     (n: Notice, text: string, routine?: string) => {
       const expert = expertsRef.current.find((e) => expertKey(e.agentId, e.profileId) === expertKey(n.agentId, n.profile));
       const name = expert?.displayName ?? (n.profile ? expertDisplayName(n.profile) : "Votre Expert");
+      const home = homeRef.current(n);
       const title =
-        n.kind === "routine" ? proposalTitle(name, routine) : n.kind === "failed"
+        n.kind === "routine" ? (home.updates ? teamProposalTitle(name, routine) : proposalTitle(name, routine)) : n.kind === "failed"
             ? isAccountToTopUp(text)
               ? "Votre compte d’IA est à recharger"
               : `${name} : la réponse a échoué`
             : `${name} a répondu`;
       // A proposal says what it brings up (else its routine), a reply its first words.
-      const body = n.kind === "routine" ? proposalBody(name, text, routine) || undefined : n.kind === "reply" || isAccountToTopUp(text) ? excerpt(text) || undefined : undefined;
-      const open = () => openConversation(n.agentId, n.profile, n.sessionId);
+      const body = n.kind === "routine" ? (home.updates ? text || undefined : proposalBody(name, text, routine) || undefined) : n.kind === "reply" || isAccountToTopUp(text) ? excerpt(text) || undefined : undefined;
+      const open = () => (home.updates ? openConversation(home.agentId, home.profile, UPDATES_SESSION) : openConversation(n.agentId, n.profile, n.sessionId));
       // A kind the user switched off in Paramètres stays in the bell but no longer pops up.
       if (!readNotifyPrefs()[n.kind]) return;
       if (n.toast && n.kind === "failed") {
@@ -395,7 +404,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       open: (item) => {
         commit(markRead(stateRef.current, [item.key]));
         // A run with nothing to report is no conversation (Leslie, 29/10): its line has nothing to open.
-        if (!item.silent) openConversation(item.agentId, item.profile, item.sessionId);
+        if (item.silent) return;
+        const home = homeRef.current(item);
+        if (home.updates) openConversation(home.agentId, home.profile, UPDATES_SESSION);
+        else openConversation(item.agentId, item.profile, item.sessionId);
       },
       markAllRead: () => commit(markRead(stateRef.current, null)),
       markRead: (keys) => commit(markRead(stateRef.current, keys)),
