@@ -9,7 +9,7 @@ import { mailCsp } from "@/lib/mail";
 // The e-mail as it will leave, in the approval card (image I138; Leslie, 02/12: « ça ne ressemble même pas à
 // l'email que j'ai reçu »). The engine's copy is read from the drive and shown in an empty sandbox: no script,
 // remote pictures only (logo, faces), nothing else loaded.
-const framed = (html: string): string => {
+export const framed = (html: string): string => {
   // A mail laid out at 600 px still fits a phone: fixed-width tables and pictures shrink to the frame.
   const meta = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${mailCsp(true)}"><meta name="viewport" content="width=device-width"><base target="_blank"><style>*{box-sizing:border-box}table,img{max-width:100%!important}table[width]{width:100%!important}img{height:auto}td,th{overflow-wrap:anywhere}</style>`;
   return /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, (h) => h + meta) : `<!doctype html><html><head>${meta}</head><body style="margin:0">${html}</body></html>`;

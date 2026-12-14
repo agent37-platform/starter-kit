@@ -1,5 +1,6 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -71,14 +72,14 @@ export function ExpertFiche({ expertKey }: { expertKey: string }) {
   const tagline = site?.tagline ?? expert.tagline;
   const lead = site?.mission ?? pitch;
   const useCase = site?.inAction ?? expert.useCase;
-  const does = expert.pronoun === "elle" ? "Ce qu’elle fait" : expert.pronoun === "il" ? "Ce qu’il fait" : `Ce que fait ${expert.name}`;
+  const does = expert.pronoun === "elle" ? "Ce qu’elle fait" : expert.pronoun === "il" ? "Ce qu’il fait" : `Ce que fait ${renamed(expert.name)}`;
 
   return (
     <div className="@container flex w-full max-w-[1100px] flex-col gap-4">
       <header className="flex flex-col overflow-hidden rounded-card border border-line bg-surface @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex flex-col justify-center p-6 @xl:p-8">
           <p className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-brand-ink">{site?.label ?? "Fiche de poste"}</p>
-          <h1 className="mt-2 font-display text-[30px] font-bold leading-tight tracking-[-0.02em] text-ink @xl:text-[38px]">{expert.name}</h1>
+          <h1 className="mt-2 font-display text-[30px] font-bold leading-tight tracking-[-0.02em] text-ink @xl:text-[38px]">{renamed(expert.name)}</h1>
           {expert.role && <p className="mt-1 text-[17px] font-semibold text-brand-ink">{expert.role}</p>}
           {site?.intro && <p className="mt-1 text-[13.5px] text-ink-3">{site.intro}</p>}
           {tagline && <p className="mt-4 max-w-[560px] font-display text-xl leading-snug text-ink @xl:text-[22px]">{tagline}</p>}
@@ -105,7 +106,7 @@ export function ExpertFiche({ expertKey }: { expertKey: string }) {
       {/* Pas de vidéo sur la fiche de poste, même si le catalogue en sert une : la vidéo de survol reste sur les cartes de la galerie. */}
 
       {site ? (
-        <SiteSections sheet={site} pronoun={site.pronoun ?? expert.pronoun} name={expert.name} />
+        <SiteSections sheet={site} pronoun={site.pronoun ?? expert.pronoun} name={renamed(expert.name)} />
       ) : (
         <>
       {skills.length > 0 && (
@@ -151,7 +152,7 @@ export function ExpertFiche({ expertKey }: { expertKey: string }) {
 
       <div className="flex flex-col items-stretch gap-4 rounded-card border-2 border-brand bg-surface p-5 @xl:flex-row @xl:items-center @xl:p-6">
         <div className="min-w-0 flex-1">
-          <p className="font-semibold text-ink">{mine ? `${expert.name} est dans votre équipe` : `${expert.name} n’est pas encore dans votre équipe`}</p>
+          <p className="font-semibold text-ink">{mine ? `${renamed(expert.name)} est dans votre équipe` : `${renamed(expert.name)} n’est pas encore dans votre équipe`}</p>
           <p className="mt-0.5 text-[13.5px] text-ink-3">
             {mine
               ? "Posez-lui une question ou confiez-lui une tâche."
@@ -166,14 +167,14 @@ export function ExpertFiche({ expertKey }: { expertKey: string }) {
           <Button asChild size="lg" className="h-11 rounded-full px-6">
             <Link href={agentTabPath(mine.agentId, "chat", mine.profileId)}>
               <MessageCircle />
-              Écrire à {expert.name}
+              Écrire à {renamed(expert.name)}
             </Link>
           </Button>
         ) : (
           canRequest && (
             <Button size="lg" className="h-11 rounded-full px-6" onClick={request} disabled={requesting || requested}>
               {requesting ? <Loader2 className="animate-spin" /> : requested ? <Check /> : <UserPlus />}
-              {requested ? "Demande envoyée" : `Demander ${expert.name}`}
+              {requested ? "Demande envoyée" : `Demander ${renamed(expert.name)}`}
             </Button>
           )
         )}

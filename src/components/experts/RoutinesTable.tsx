@@ -1,5 +1,6 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { Fragment, useState } from "react";
 import { ChevronDown, History, Loader2, MoreHorizontal, Paperclip, Pencil, Play, Send, Trash2 } from "lucide-react";
 import { absoluteFr, relativeFr } from "@/lib/fr-dates";
@@ -154,7 +155,7 @@ export function RoutinesTable({ routines, ...act }: { routines: Routine[] } & Ro
                     <Check label={`Sélectionner ${r.name}`} on={selected.has(r.id)} onChange={() => setMany([r], !selected.has(r.id))} />
                   </td>
                   <td className="max-w-[24rem] px-3 py-3">
-                    <p className="font-semibold text-ink">{r.name}</p>
+                    <p className="font-semibold text-ink">{renamed(r.name)}</p>
                     {!open.has(r.id) && <p className="line-clamp-2 text-[13px] text-ink-2">{r.task || r.summary}</p>}
                     <button
                       type="button"
