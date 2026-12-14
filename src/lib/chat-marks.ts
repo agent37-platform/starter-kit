@@ -64,6 +64,9 @@ export function projectsOf(marks: ChatMarks, space: string): ChatProject[] {
 export function addProject(marks: ChatMarks, space: string, name: string, id: string): { marks: ChatMarks; project: ChatProject } | null {
   const clean = name.trim().slice(0, PROJECT_NAME_MAX);
   if (!clean) return null;
+  // Made again on the account's copy: a project already there with this id is not added twice.
+  const there = (marks.projects ?? []).find((p) => p.id === id);
+  if (there) return { marks, project: there };
   const color = PROJECT_COLORS[projectsOf(marks, space).length % PROJECT_COLORS.length];
   const project = { id, name: clean, color, space };
   return { marks: { ...marks, projects: [...(marks.projects ?? []), project] }, project };

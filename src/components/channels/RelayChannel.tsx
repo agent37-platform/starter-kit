@@ -1,5 +1,6 @@
 "use client";
 
+import { useExpertsIfAny } from "@/components/experts/ExpertsProvider";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +21,8 @@ const SAFE = /^https:\/\/(slack\.com|teams\.microsoft\.com|t\.me)\//;
 // l'entreprise, puis chaque membre relie son compte en envoyant au bot le code montré ici. Le nom de l'expert
 // en tête du message choisit à qui l'on parle.
 export function RelayChannel({ agentId, channel, canManage }: { agentId: string; channel: Channel; canManage: boolean }) {
+  // An Expert of the company, under the name it gave: never a catalogue name it may have changed.
+  const example = useExpertsIfAny()[0]?.displayName || "Votre Expert";
   const [status, setStatus] = useState<RelayStatus | null>(null);
   const [link, setLink] = useState<RelayLink | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,7 +94,7 @@ export function RelayChannel({ agentId, channel, canManage }: { agentId: string;
             <a className="inline-flex items-center gap-1 font-semibold text-brand hover:underline" href={link.createUrl} target="_blank" rel="noopener noreferrer">Créer le bot de l’équipe <ExternalLink className="h-3 w-3" /></a>{" "}
             (une seule fois pour l’équipe ; vous êtes relié d’office).
           </li>
-          <li>Écrivez-lui ensuite en commençant par le nom d’un Expert (« Mamadou, … »). Vos collègues le relient depuis cette page.</li>
+          <li>Écrivez-lui ensuite en commençant par le nom d’un Expert (« {example}, … »). Vos collègues le relient depuis cette page.</li>
         </ol>
       )}
       {link?.code && (
@@ -112,7 +115,7 @@ export function RelayChannel({ agentId, channel, canManage }: { agentId: string;
             </span>{" "}
             (valable 15 minutes).
           </li>
-          <li>Pour écrire à un Expert, commencez votre message par son nom (« Djénéba, … »).</li>
+          <li>Pour écrire à un Expert, commencez votre message par son nom (« {example}, … »).</li>
         </ol>
       )}
     </div>

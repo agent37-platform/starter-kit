@@ -79,6 +79,8 @@ export interface Expert {
   suggestions?: string[];
   /** Portrait de l'Expert. */
   photoUrl?: string | null;
+  /** Son prénom au catalogue (« Djénéba »), même quand l'entreprise l'a renommé. */
+  defaultName?: string | null;
   /** Son dossier dans le drive (~/Livrables/<dossier>), quand le catalogue le connaît. */
   driveFolder?: string | null;
   /** Le cycle souscrit qui l'a apporté (« Marketing événementiel »), quand le back-office le dit. */
