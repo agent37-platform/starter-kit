@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useMemo, useState, type MouseEvent } from "react";
+import { unblockLinks } from "@/lib/blocked-links";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { defaultRehypePlugins, Streamdown } from "streamdown";
@@ -58,7 +59,7 @@ function linkDriveFiles(content: string, agentId: string, profileId?: string | n
     files?.set(text.replace(/\\([_*\[\]])/g, "$1").replace(/[*_]/g, "").trim(), t.path);
     return `[${text}](${url(t.path)})`;
   };
-  return withoutFileOnlyLines(content)
+  const linked = withoutFileOnlyLines(content)
     .replace(OPEN_LINK, (m, label: string, href: string) => opened(label, href) ?? m)
     .replace(OPEN_BARE, (m, lead: string, href: string) => {
       const l = opened(null, href);
@@ -78,6 +79,12 @@ function linkDriveFiles(content: string, agentId: string, profileId?: string | n
       const l = folderLink(path, agentId, profileId);
       return l ? `${lead}${l}` : m;
     });
+  // Last: no link left for Streamdown to block (« [blocked] » after its text).
+  return unblockLinks(linked, (path) => {
+    if (isHiddenInChat(path)) return null;
+    files?.set(safeDecode(path.split("/").pop() ?? path), normDrivePath(path));
+    return url(path);
+  });
 }
 
 // A line that only points at a working file (« Fichier : compte-rendu.json », a link or not) says nothing to the
