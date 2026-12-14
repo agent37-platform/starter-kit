@@ -1,4 +1,6 @@
 import { isOpeningMessage } from "./coffret.ts";
+import { COMMAND_DEFS } from "./expert-commands.data.ts";
+import { isRoutineRun, runTitle } from "./routines.ts";
 
 // A conversation's name in the list, in French. Hermes names a conversation opened by a command in
 // English (« Run tableau command #4 »): the member reads what it was for (Leslie, 29/10).
@@ -22,6 +24,11 @@ export function sessionTitle(title: string | null | undefined, preview: string |
   const t = title?.trim() || "";
   const p = preview?.trim() || "";
   if (opening(t) || (!t && opening(p))) return OPENING_TITLE;
+  // A routine's run: its name and when, in French (« Échéances à 7 jours, 11 déc. 8 h 01 »); a run titled after
+  // Hermes's own preamble or the skill it loads (« /messages-de-routine ») has no words of its own.
+  const run = runTitle(t);
+  if (run) return run;
+  if (isRoutineRun(t) || isRoutineRun(p)) return null;
   const named = COMMAND_TITLE.exec(t);
   // Opened by a bare command and named by Hermes after it, in English (« Onboarding setup », « Memoire command help »,
   // Leslie 07/12 : « évitons l'anglais ») : the command's French name. A title without the command's word (a rename) stays.
@@ -29,10 +36,18 @@ export function sessionTitle(title: string | null | undefined, preview: string |
   const generic = GENERIC_TITLE.test(t);
   const auto = sent && (!t || generic || t.toLowerCase().includes(sent.toLowerCase())) ? sent : undefined;
   const command = (named?.[1] ?? named?.[2]) ?? auto;
-  if (command) return COMMANDS[command.toLowerCase()] ?? `Commande ${command.toLowerCase()}`;
+  // Never « Commande x » : the button's words, else what follows the command, else nothing.
+  if (command) return COMMANDS[command.toLowerCase()] ?? commandLabel(command) ?? (subjectOf(p.replace(/^\/[\w-]+\s*/, "")) || null);
   // A title that says nothing (« Bot Chat », « New chat », Leslie 10/12 : « une idée du contenu ») : its first words.
   if (generic) return subjectOf(p.replace(/^\/[\w-]+\s*/, "")) || null;
   return t || p || null;
+}
+
+/** A command's label in the member's words (« Préparer un devis »), whichever Expert has it. */
+function commandLabel(command: string): string | null {
+  const c = command.toLowerCase();
+  const def = COMMAND_DEFS[c] ?? Object.entries(COMMAND_DEFS).find(([k]) => k.endsWith(`:${c}`))?.[1];
+  return def?.label ?? null;
 }
 
 // What Hermes or a channel names a conversation when it has nothing to say: the channel and « Chat », « New chat ».
