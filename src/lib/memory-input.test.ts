@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import JSZip from "jszip";
 import { describe, it } from "node:test";
 import type { MemoryItem } from "./memory.ts";
-import { columnOf, MAX_OFFICE_INFLATED_BYTES, memoryErrorText, officeTooLarge, parseSites, relTargets, sameDocument, sameSite, sheetRows, siteKey, slideOrder, unxml } from "./memory-input.ts";
+import { columnOf, fileText, MAX_OFFICE_INFLATED_BYTES, memoryErrorText, officeTooLarge, parseSites, relTargets, sameDocument, sameSite, sheetRows, siteKey, slideOrder, unxml } from "./memory-input.ts";
 
 const item = (p: Partial<MemoryItem>): MemoryItem => ({
   id: "mem_1", title: "x", kind: "website", description: null, note: null, fileName: null, unit: null, active: true,
@@ -72,5 +72,6 @@ describe("Office documents read in the browser", () => {
     const view = new DataView(data);
     for (let i = 0; i + 4 <= view.byteLength; i++) if (view.getUint32(i, true) === 0x02014b50) view.setUint32(i + 24, MAX_OFFICE_INFLATED_BYTES + 1, true);
     assert.match(officeTooLarge(data) ?? "", /trop lourd/);
+    await assert.rejects(fileText(new File([data], "sites.xlsx")), /trop lourd/);
   });
 });

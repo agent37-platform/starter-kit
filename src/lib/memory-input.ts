@@ -42,8 +42,7 @@ export function parseSites(text: string): string[] {
 /** The text of a list file: CSV or plain text as is, Excel (.xlsx) from its cells and links. */
 export async function fileText(file: File): Promise<string> {
   if (!/\.xlsx$/i.test(file.name) && !file.type.includes("spreadsheetml")) return file.text();
-  const { default: JSZip } = await import("jszip");
-  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const zip = await openZip(file);
   const parts = Object.keys(zip.files).filter((n) => /^xl\/(sharedStrings\.xml|worksheets\/(_rels\/)?sheet\d+\.xml(\.rels)?)$/.test(n));
   const texts = await Promise.all(parts.map((n) => zip.file(n)!.async("string")));
   // Cells (<t>, inline <is>) and hyperlinks (Target="…") are enough: the rest of the XML is dropped.
@@ -115,7 +114,7 @@ export const oldOffice = (file: File) => /\.(ppt|xls|pps)$/i.test(file.name);
 /** A file read whole by the browser: past this it is refused before it is opened. */
 export const MAX_OFFICE_BYTES = 40 * 1024 * 1024;
 /** Inflated total, read from the zip directory before JSZip opens it: a zip bomb is refused. */
-export const MAX_OFFICE_INFLATED_BYTES = 150 * 1024 * 1024;
+export const MAX_OFFICE_INFLATED_BYTES = 60 * 1024 * 1024;
 
 /** Why an Office file is refused before it is opened, or null. */
 export function officeTooLarge(data: ArrayBuffer): string | null {
