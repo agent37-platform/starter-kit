@@ -259,6 +259,12 @@ export function AgentWorkspace({
     },
     [chatPath]
   );
+  // « Revérifier maintenant » from the header or the profile: on Discussion, in a new conversation, in sight.
+  const [command, setCommand] = useState<{ text: string; token: number } | null>(null);
+  const runInNewChat = (text: string) => {
+    navigateToSession(null); // the chat's own path: Discussion, a new conversation
+    setCommand((c) => ({ text, token: (c?.token ?? 0) + 1 }));
+  };
 
   // Latch Chat/Files mounted on first open, then keep them mounted (hidden) across tab switches.
   // Latched during render (not in an effect) so the mount lands in the same pass as the switch.
@@ -313,7 +319,7 @@ export function AgentWorkspace({
                     <button type="button" onClick={toggleProfile} {...profileButton} className="min-w-0 cursor-pointer truncate text-left font-display text-sm font-bold leading-tight text-ink hover:opacity-80 lg:text-[19px]">
                       {expert.displayName}
                     </button>
-                    {profileId && <ExpertReadiness variant="dot" agentId={agentId} profileId={profileId} expertName={expertName} onOpenTools={() => router.push("/integrations/connecteurs")} className="shrink-0 max-lg:text-[11px]" />}
+                    {profileId && <ExpertReadiness variant="dot" agentId={agentId} profileId={profileId} expertName={expertName} onCommand={runInNewChat} onOpenTools={() => router.push("/integrations/connecteurs")} className="shrink-0 max-lg:text-[11px]" />}
                   </span>
                   <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[10px] text-ink-3 lg:text-[13px]">
                     {expert.role && <span className="truncate max-lg:hidden">{expert.role}</span>}
@@ -425,6 +431,7 @@ export function AgentWorkspace({
               <div className="min-w-0 flex-1">
                 <ChatView
                   initialMessage={initialMessage}
+                  command={command}
                   driveFolder={driveFolder ?? (profileId ? `${DRIVE_ROOT}/${expertName}` : DRIVE_ROOT)}
                   actionsSlot={profileId ? actionsSlot : null}
                   onAction={() => selectTab("chat")}
@@ -451,6 +458,7 @@ export function AgentWorkspace({
                           },
                           onTab: (tab) => selectTab(tab),
                           onOpenCall: (id) => window.history.pushState(null, "", `${agentTabPath(agentId, "calls", profileId)}?appel=${encodeURIComponent(id)}`),
+                          onCommand: runInNewChat,
                         }
                       : null
                   }

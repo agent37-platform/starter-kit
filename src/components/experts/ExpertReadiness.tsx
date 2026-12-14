@@ -34,10 +34,6 @@ function StateIcon({ state }: { state: "ready" | "partial" | "absent" }) {
   return <CircleDashed className="size-3.5 text-ink-3" strokeWidth={2.5} aria-hidden />;
 }
 
-/** A command for an Expert's conversation sent from outside it (the preparation opened from the header): ChatView runs it. */
-export const EXPERT_COMMAND_EVENT = "yelema:expert-command";
-export type ExpertCommand = { agentId: string; profileId: string; text: string };
-
 // Whether the expert has done its day-zero preparation: a chip, and its checks behind it.
 export function ExpertReadiness({
   agentId,
@@ -67,12 +63,10 @@ export function ExpertReadiness({
   const [jz, setJz] = useState<JourZero | null>(() => cached<JourZero>(jzKey) ?? null);
   const [open, setOpen] = useState(false);
   const updating = useDeployPhase() === "maintenance";
-  // « Revérifier » (Leslie, 12/12, SACRI : une préparation du 2/12 disait encore les outils absents) : /configuration
-  // refait la vérification et réécrit le fichier du premier jour (commune jour-zero), lu de nouveau une minute après.
+  // /configuration redoes the checks and rewrites the day-zero file, read again a minute later.
   const recheck = () => {
     setOpen(false);
-    if (onCommand) onCommand("/configuration");
-    else window.dispatchEvent(new CustomEvent<ExpertCommand>(EXPERT_COMMAND_EVENT, { detail: { agentId, profileId, text: "/configuration" } }));
+    onCommand?.("/configuration");
   };
 
   // Changes as the expert prepares itself: kept a minute, so moving between experts asks nothing.
@@ -200,13 +194,15 @@ export function ExpertReadiness({
                 ? `${expertName} n’a pas encore fait sa préparation du premier jour.`
                 : `Vérifiée${jz.date ? ` le ${new Date(jz.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}` : ""}.`}
             </DialogDescription>
-            <button
-              type="button"
-              onClick={recheck}
-              className="mt-2 inline-flex h-9 w-fit items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] font-semibold text-ink hover:bg-soft"
-            >
-              <RotateCw className="size-3.5" /> Revérifier maintenant
-            </button>
+            {onCommand && (
+              <button
+                type="button"
+                onClick={recheck}
+                className="mt-2 inline-flex h-9 w-fit items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] font-semibold text-ink hover:bg-soft"
+              >
+                <RotateCw className="size-3.5" /> Revérifier maintenant
+              </button>
+            )}
           </DialogHeader>
           {jz.checks.length > 0 &&
             (() => {

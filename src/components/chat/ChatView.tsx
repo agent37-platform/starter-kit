@@ -30,7 +30,7 @@ import { DropOverlay } from "@/components/DropOverlay";
 import { ExpertProfilePanel, ProfilePanelToggle, type ProfilePanelExpert } from "@/components/experts/ExpertProfilePanel";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChatComposer } from "./ChatComposer";
-import { EXPERT_COMMAND_EVENT, ExpertReadiness, type ExpertCommand } from "@/components/experts/ExpertReadiness";
+import { ExpertReadiness } from "@/components/experts/ExpertReadiness";
 import { useVoiceExpert } from "@/components/voice/useVoiceExpert";
 import { ChatMessages } from "./ChatMessages";
 import { ChatSessionsPanel } from "./ChatSessionsPanel";
@@ -73,6 +73,7 @@ export function ChatView({
   openDashboard = false,
   onDashboardOpened,
   profilePanel = null,
+  command = null,
 }: {
   initialMessage?: Handoff | null;
   driveFolder?: string | null;
@@ -84,7 +85,9 @@ export function ChatView({
   openDashboard?: boolean;
   onDashboardOpened?: () => void;
   /** On an expert's page: its profile panel beside the chat, and what its links open. */
-  profilePanel?: { expert: ProfilePanelExpert; onTab: (tab: "files" | "calls" | "emails") => void; onOpenCall: (id: string) => void } | null;
+  profilePanel?: { expert: ProfilePanelExpert; onTab: (tab: "files" | "calls" | "emails") => void; onOpenCall: (id: string) => void; onCommand?: (text: string) => void } | null;
+  /** A command to send in a new conversation (« Revérifier maintenant »); a new token sends it again. */
+  command?: { text: string; token: number } | null;
 }) {
   const {
     agentId,
@@ -264,16 +267,13 @@ export function ChatView({
     return send(...args);
   }, [send, threadId, sessions, marks, updateMarks, agentId, profile]);
 
-  // « Revérifier maintenant » from the preparation opened in the header: the command runs in this conversation.
+  // A command from the header or the profile: sent once the new conversation it asked for is open, never in another.
+  const commandSent = useRef(0);
   useEffect(() => {
-    if (!profile) return;
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<ExpertCommand>).detail;
-      if (d?.agentId === agentId && d.profileId === profile) void post(d.text);
-    };
-    window.addEventListener(EXPERT_COMMAND_EVENT, on);
-    return () => window.removeEventListener(EXPERT_COMMAND_EVENT, on);
-  }, [agentId, profile, post]);
+    if (!command || command.token === commandSent.current || activeSessionId) return;
+    commandSent.current = command.token;
+    void post(command.text);
+  }, [command, activeSessionId, post]);
 
   // Updates reads from the top, newest first: never held at the bottom as a thread is.
   useEffect(() => {
@@ -565,7 +565,7 @@ export function ChatView({
           <ComputerDialog expert={{ name: agentName }} busy={isStreaming} onTakeOver={stop} onWrite={requestComposerFocus} />
         </>
       )}
-      {profilePanel && <ExpertProfilePanel expert={profilePanel.expert} onTab={profilePanel.onTab} onOpenCall={profilePanel.onOpenCall} />}
+      {profilePanel && <ExpertProfilePanel expert={profilePanel.expert} onTab={profilePanel.onTab} onOpenCall={profilePanel.onOpenCall} onCommand={profilePanel.onCommand} />}
       {Boolean(profile) && (
         <>
           <DashboardPanel />

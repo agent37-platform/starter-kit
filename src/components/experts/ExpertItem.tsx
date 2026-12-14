@@ -123,8 +123,6 @@ export function ExpertItem({
         </span>
       )}
       {!compact && !unread && running && <Loader2 className="size-4 shrink-0 animate-spin text-ok" aria-label="En cours" />}
-      {/* No « À installer » any more (Leslie, 12/12, SACRI): it read the day-zero file's onboarding date, which an
-          Expert at work with its context and tools may never have written, so it lied. The preparation says the rest. */}
       {compact &&
         tip &&
         createPortal(
