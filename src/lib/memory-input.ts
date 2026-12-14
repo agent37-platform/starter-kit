@@ -2,6 +2,7 @@
 // (pasted list, CSV or Excel file), the same link or document never twice, and the back office's raw errors
 // (« Honcho POST /messages → HTTP 402 … », « Headers Overflow Error ») said in French.
 import type { MemoryItem } from "./memory";
+import { zipTotalBytes } from "./zip-sizes.ts";
 
 /** An address as typed (« unifood.ci », « www.unifood.ci/ ») made a full link. */
 export const siteUrl = (v: string) => (/^https?:\/\//i.test(v) ? v : `https://${v}`);
@@ -113,6 +114,15 @@ export const needsReading = (file: File) => /\.(pptx|xlsx|html?)$/i.test(file.na
 export const oldOffice = (file: File) => /\.(ppt|xls|pps)$/i.test(file.name);
 /** A file read whole by the browser: past this it is refused before it is opened. */
 export const MAX_OFFICE_BYTES = 40 * 1024 * 1024;
+/** Inflated total, read from the zip directory before JSZip opens it: a zip bomb is refused. */
+export const MAX_OFFICE_INFLATED_BYTES = 150 * 1024 * 1024;
+
+/** Why an Office file is refused before it is opened, or null. */
+export function officeTooLarge(data: ArrayBuffer): string | null {
+  return data.byteLength > MAX_OFFICE_BYTES || zipTotalBytes(data) > MAX_OFFICE_INFLATED_BYTES
+    ? "Ce document est trop lourd pour être lu ici. Déposez-le en PDF."
+    : null;
+}
 
 /** `Id` → target of a `.rels` part, the target resolved against the folder of the part it describes. */
 export function relTargets(rels: string, folder: string): Map<string, string> {
@@ -156,8 +166,11 @@ export function sheetRows(xml: string, strings: readonly string[]): string[][] {
 
 async function openZip(file: File) {
   if (file.size > MAX_OFFICE_BYTES) throw new Error("Ce document est trop lourd pour être lu ici. Déposez-le en PDF.");
+  const data = await file.arrayBuffer();
+  const refused = officeTooLarge(data);
+  if (refused) throw new Error(refused);
   const { default: JSZip } = await import("jszip");
-  return JSZip.loadAsync(await file.arrayBuffer());
+  return JSZip.loadAsync(data);
 }
 
 const runs = (xml: string, sep: string) => unxml([...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join(sep)).trim();

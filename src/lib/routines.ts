@@ -95,6 +95,9 @@ export function readableTask(task: string): string {
   return out || summarize(task);
 }
 
+/** The consigne a member reads for a routine: its task made readable, else its summary. */
+export const shownTask = (r: Pick<Routine, "task" | "summary">): string => (r.task ? readableTask(r.task) : r.summary);
+
 // A name from the task when none is given: its first clause, cut at a word.
 export function nameFrom(task: string): string {
   const clause = task.trim().split(/[.,;:\n]/)[0].trim();

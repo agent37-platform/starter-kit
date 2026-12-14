@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deliveryLabel, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, readableTask, cronFor, cronParts, RECURRENCES, recurrenceOf, isSilentOnly, withoutSilentMarker } from "./routines.ts";
+import { deliveryLabel, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, readableTask, shownTask, cronFor, cronParts, RECURRENCES, recurrenceOf, isSilentOnly, withoutSilentMarker } from "./routines.ts";
 
 const sp = (s: string) => s.replace(/\u00a0/g, " ");
 
@@ -180,6 +180,11 @@ test("readableTask : la consigne en phrases, sans compétences ni code", () => {
 test("readableTask : une consigne écrite par le membre reste telle quelle", () => {
   const t = "Applique la remise négociée à Prosuma. Rappelle-moi (9 h) si la compétence `devis` manque.";
   assert.equal(readableTask(t), t);
+});
+
+test("shownTask : la consigne lisible, sinon le résumé", () => {
+  assert.equal(shownTask({ task: "Tu es Djénéba. Relis mes mails.", summary: "x" }), "Relis mes mails.");
+  assert.equal(shownTask({ task: "", summary: "Résumé" }), "Résumé");
 });
 
 test("a conversation hides a reply made only of the marker, keeps any text or file without it", () => {

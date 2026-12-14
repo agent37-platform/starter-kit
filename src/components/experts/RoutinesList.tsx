@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ChevronDown, Loader2, Paperclip, Repeat, Send, Sparkles, Wrench } from "lucide-react";
 import { relativeFr } from "@/lib/fr-dates";
 import { grantLine } from "@/lib/routine-sends";
-import { deliveryLabel, isUpkeep, nextRunChip, readableTask, runDayLabel, scheduleLabel, type Routine } from "@/lib/routines";
+import { deliveryLabel, isUpkeep, nextRunChip, runDayLabel, scheduleLabel, shownTask, type Routine } from "@/lib/routines";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Check, RowMenu, Switch, type RoutineActions } from "./RoutinesTable";
@@ -59,7 +59,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
   const consigne = (r: Routine) =>
     open.has(r.id) && (
       <div className="mx-4 mb-3.5 ml-[4.25rem] rounded-xl bg-soft px-4 py-3 text-[13.5px] leading-relaxed text-ink">
-        <p className="whitespace-pre-line">{r.task ? readableTask(r.task) : r.summary}</p>
+        <p className="whitespace-pre-line">{shownTask(r)}</p>
         {r.skills.length > 0 && (
           <p className="mt-2.5 flex flex-wrap items-center gap-1.5">
             <span className="text-xs font-semibold text-ink-3">Compétences</span>
