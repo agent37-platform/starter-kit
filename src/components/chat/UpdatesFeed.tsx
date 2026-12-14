@@ -2,13 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Clock, CornerDownRight, Folder, Sparkles } from "lucide-react";
-import { useConversationStatus } from "@/components/activity/hooks";
-import { useNotifications } from "@/components/activity/ActivityProvider";
+import { useRouter } from "next/navigation";
+import { useActivityState, useNotifications } from "@/components/activity/ActivityProvider";
+import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
-import { convKey, expertKey, toMs } from "@/lib/activity";
+import { conversationStatus, expertKey, toMs } from "@/lib/activity";
 import { projectsOf, type ChatProject } from "@/lib/chat-marks";
 import { cleanReply } from "@/lib/chat-errors";
-import { isProposal, proposalLabel } from "@/lib/proposals";
+import { proposalLabel } from "@/lib/proposals";
+import { agentTabPath } from "@/lib/expert-tabs";
+import { teamProposals } from "@/lib/team-updates";
+import type { Expert } from "@/lib/types";
 import { DocumentCards } from "@/components/chat/DocumentCards";
 import { turnDocs } from "@/lib/drive-links";
 import { dayLabel, dig, factBody, factKey, projectNamed, setLater, splitAvis, updateFacts, updateSummary } from "@/lib/updates";
@@ -17,8 +21,10 @@ import { frenchSpacing } from "@/lib/voice";
 import { useChatContext } from "./ChatProvider";
 import { passText } from "./thread-peek";
 import type { ChatSession } from "./types";
+import { useTeamUpdates } from "./useTeamUpdates";
 
-// « Updates »: the Expert's proposals as cards, newest first, by day. « Oui, vas-y » and
+// « Updates »: the proposals as cards, newest first, by day. In Djénéba's space, every Expert's, each card with the
+// face and first name of who proposes it, and taking one up opens it in that Expert's space (Leslie, 14/12). « Oui, vas-y » and
 // « Creuser » open the proposal's own conversation (filed in the project it names), which joins the list; the card
 // stays here as a link to it. « Plus tard » puts it aside at the bottom.
 
@@ -33,28 +39,34 @@ export function takeQueuedReply(sessionId: string): string | null {
   return t;
 }
 
+// The name the client gave the Expert, its first word: « Aminata », never « Aminata Koné ».
+const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+
 export function UpdatesFeed() {
   const { agentId, profile, sessions, selectSession } = useChatContext();
-  const statusOf = useConversationStatus(agentId, profile);
+  const router = useRouter();
+  const activity = useActivityState();
   const { markRead } = useNotifications();
   const { marks, update } = useChatMarks();
-  const keyOf = (s: ChatSession) => convKey(agentId, profile, s.session_id);
-  const projects = projectsOf(marks, expertKey(agentId, profile));
-  const rows = useMemo(() => {
-    const archived = new Set(marks.archived);
-    return sessions
-      .filter((s) => isProposal(s) && !archived.has(convKey(agentId, profile, s.session_id)))
-      .sort((a, b) => toMs(b.last_active) - toMs(a.last_active))
-      .slice(0, MAX_CARDS);
-  }, [sessions, marks.archived, agentId, profile]);
+  const team = useTeamUpdates(agentId, profile, sessions);
+  type Row = { expert: Expert; session: ChatSession; key: string };
+  const rows: Row[] = useMemo(() => teamProposals(team.spaces, marks).slice(0, MAX_CARDS), [team.spaces, marks]);
+  const statusOf = (r: Row) => conversationStatus(activity, r.key);
+  const here = (e: Expert) => e.agentId === agentId && e.profileId === profile;
+  // A proposal opens in its own Expert's space: here, the rail's; another's, its chat on that conversation.
+  const goTo = (r: Row) => {
+    if (here(r.expert)) selectSession(r.session.session_id);
+    else router.push(`${agentTabPath(r.expert.agentId, "chat", r.expert.profileId)}?session=${encodeURIComponent(r.session.session_id)}`);
+  };
 
   // Each card's text, read one after the other (the rail already lists them; only the words are missing).
   const [, setRead] = useState(0);
-  const ids = rows.map((s) => s.session_id).join(",");
+  const ids = rows.map((r) => r.key).join(",");
   useEffect(() => {
     let off = false;
+    const wanted = rows.map((r) => ({ agentId: r.expert.agentId, profile: r.expert.profileId, sid: r.session.session_id }));
     void (async () => {
-      for (const sid of ids.split(",").filter(Boolean)) {
+      for (const { agentId, profile, sid } of wanted) {
         if (off) return;
         if (texts.has(`${agentId}|${sid}`)) continue;
         try {
@@ -70,13 +82,14 @@ export function UpdatesFeed() {
     return () => {
       off = true;
     };
-  }, [ids, agentId, profile]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids]);
 
   // Opening Updates reads what is new, as a conversation does; the cards keep their « new » look for this visit.
   const fresh = useRef<Set<string> | null>(null);
-  if (fresh.current === null && rows.length) fresh.current = new Set(rows.filter((s) => statusOf(s.session_id) === "unread").map((s) => s.session_id));
+  if (fresh.current === null && rows.length) fresh.current = new Set(rows.filter((r) => statusOf(r) === "unread").map((r) => r.key));
   useEffect(() => {
-    const keys = rows.filter((s) => statusOf(s.session_id) === "unread").map(keyOf);
+    const keys = rows.filter((r) => statusOf(r) === "unread").map((r) => r.key);
     if (!keys.length) return;
     const t = setTimeout(() => markRead(keys), 1_200);
     return () => clearTimeout(t);
@@ -85,26 +98,30 @@ export function UpdatesFeed() {
 
   const dug = new Set(marks.dug ?? []);
   const later = new Set(marks.later ?? []);
-  const projectOf = (s: ChatSession, text: string): ChatProject | null => {
-    const placed = marks.inProject?.[keyOf(s)];
-    return (placed && projects.find((p) => p.id === placed)) || projectNamed(proposalLabel(s), text, projects);
+  // The projects of the proposing Expert's space: a proposal is filed there.
+  const projectOf = (r: Row, text: string): ChatProject | null => {
+    const projects = projectsOf(marks, expertKey(r.expert.agentId, r.expert.profileId));
+    const placed = marks.inProject?.[r.key];
+    return (placed && projects.find((p) => p.id === placed)) || projectNamed(proposalLabel(r.session), text, projects);
   };
   // One card per fact of a pass (`---` between them), one per proposal otherwise; a fact has its own key for
   // « Plus tard » and « Oui, vas-y », its conversation stays the pass's.
-  type Item = { s: ChatSession; index: number; key: string; title: string; text: string | undefined };
-  const items: Item[] = rows.flatMap((s) => {
-    const text = texts.get(`${agentId}|${s.session_id}`);
+  type Item = { r: Row; s: ChatSession; index: number; key: string; title: string; text: string | undefined };
+  const items: Item[] = rows.flatMap((r) => {
+    const s = r.session;
+    const text = texts.get(`${r.expert.agentId}|${s.session_id}`);
     const facts = text === undefined ? [] : updateFacts(text);
-    if (facts.length < 2) return [{ s, index: -1, key: keyOf(s), title: proposalLabel(s), text }];
-    return facts.map((f, i) => ({ s, index: i, key: factKey(keyOf(s), i), title: f.title, text: f.text }));
+    if (facts.length < 2) return [{ r, s, index: -1, key: r.key, title: proposalLabel(s), text }];
+    return facts.map((f, i) => ({ r, s, index: i, key: factKey(r.key, i), title: f.title, text: f.text }));
   });
+  // Taken up with the proposing Expert's key, then opened in its space.
   const open = (it: Item, project: ChatProject | null, reply?: string) => {
     update((m) => {
-      const next = dig(m, keyOf(it.s), project?.id);
+      const next = dig(m, it.r.key, project?.id);
       return it.index < 0 ? next : dig(next, it.key);
     });
     if (reply) queued.set(it.s.session_id, reply);
-    selectSession(it.s.session_id);
+    goTo(it.r);
   };
 
   const shown = items.filter((it) => !later.has(it.key));
@@ -129,7 +146,7 @@ export function UpdatesFeed() {
 
   const card = (it: Item) => {
     const { s, text, title } = it;
-    const project = projectOf(s, text ?? "");
+    const project = projectOf(it.r, text ?? "");
     const taken = dug.has(it.key);
     const many = it.index >= 0;
     // The work already done shows itself (Leslie, 10/12 : « le livrable quasi prêt, que ça soit plus visuel ») : its first page, then Télécharger.
@@ -142,10 +159,16 @@ export function UpdatesFeed() {
         data-update={many ? `${s.session_id}#${it.index}` : s.session_id}
         className={cn(
           "rounded-2xl border bg-surface px-4 py-3.5 sm:px-5",
-          taken ? "border-line bg-soft/60" : fresh.current?.has(s.session_id) ? "border-brand/40 shadow-[0_1px_6px_rgba(20,10,60,0.06)]" : "border-line"
+          taken ? "border-line bg-soft/60" : fresh.current?.has(it.r.key) ? "border-brand/40 shadow-[0_1px_6px_rgba(20,10,60,0.06)]" : "border-line"
         )}
       >
         <div className="mb-1.5 flex flex-wrap items-center gap-2 text-[12px] text-ink-3">
+          {team.team && (
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-ink" data-update-expert={it.r.expert.profileId}>
+              <ExpertAvatar expert={{ ...it.r.expert, gateway: null }} size="xs" />
+              <span className="truncate">{firstName(it.r.expert.displayName)}</span>
+            </span>
+          )}
           <span className="tabular-nums">{when}</span>
           {project && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-soft py-0.5 pl-1 pr-2.5 text-[12px] font-semibold text-ink-2">
@@ -174,11 +197,11 @@ export function UpdatesFeed() {
             );
           })()
         )}
-        {docs.length > 0 && <DocumentCards agentId={agentId} docs={docs} />}
+        {docs.length > 0 && <DocumentCards agentId={it.r.expert.agentId} docs={docs} />}
         {taken ? (
           <button
             type="button"
-            onClick={() => selectSession(s.session_id)}
+            onClick={() => goTo(it.r)}
             className="mt-3 flex w-full items-center gap-2 rounded-[10px] bg-soft px-3 py-2 text-left text-[13.5px] text-ink-2 hover:bg-soft-2"
           >
             <CornerDownRight className="size-4 shrink-0 text-brand-ink" aria-hidden />
@@ -197,7 +220,7 @@ export function UpdatesFeed() {
               type="button"
               onClick={() => {
                 update((m) => setLater(m, it.key, true));
-                markRead([keyOf(s)]);
+                markRead([it.r.key]);
               }}
               className="inline-flex min-h-9 items-center rounded-full px-3 text-[13.5px] font-semibold text-ink-3 hover:bg-soft hover:text-ink"
             >

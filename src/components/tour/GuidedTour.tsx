@@ -59,14 +59,15 @@ export function GuidedTour({ onMenu }: { onMenu: (menu: TourMenu) => void }) {
       }
       settled = true;
       if (!anchor || window.location.pathname !== "/") return;
+      // Seen as soon as it shows (Leslie, 12/12 : « ce n'est qu'à l'ouverture, pourquoi tu le remets tout le temps ») :
+      // left half-way by another screen, a reload or a closed tab, it never comes back.
+      markTourSeen(userEmail);
       tour.current = await runTour({
         navigate: (href) => live.current.router.push(href),
         menu: (menu) => live.current.onMenu(menu),
         firstExpertPath: () => live.current.firstExpertPath,
         ended: (outcome) => {
           tour.current = null;
-          if (outcome === "interrupted") return;
-          markTourSeen(userEmail);
           if (outcome === "finished" && window.location.pathname !== "/") live.current.router.push("/");
         },
       });
