@@ -13,6 +13,13 @@ test("les sessions ouvertes par un appel sont reconnues, une conversation écrit
   for (const p of ["Hello djeneba as tu accès a WhatsApp", "Prépare mon prochain appel vocal avec MTN", "", null]) assert.ok(!isVoiceSession(p), String(p));
 });
 
+test("la préparation d'un appel sans premier message est reconnue à son titre (SACRI, 12/12)", () => {
+  for (const t of ["Préparation appel vocal avec Mamadou comptable #3", "Préparer appel vocal avec Mamadou comptable", "Préparation appel vocal futur #2"])
+    assert.ok(isVoiceSession(null, t), t);
+  assert.ok(!isVoiceSession("Aide-moi à préparer l'appel avec MTN", "Préparation appel vocal avec MTN"));
+  assert.ok(!isVoiceSession(null, "Prépare mon prochain appel vocal avec MTN"));
+});
+
 test("la session d'un appel (sa transcription) est une conversation nommée par sa date", async () => {
   const { isCallSession, callStartOf, callTitle } = await import("./voice-sessions.ts");
   const p = "Transcription exacte de l'appel vocal du 20/11/2026 à 14:05 UTC (pour mémoire…)";
