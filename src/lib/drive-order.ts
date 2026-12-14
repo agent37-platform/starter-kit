@@ -34,7 +34,7 @@ const plain = (s: string) =>
     .toLowerCase();
 
 // Code, data, logs, working notes (.md) and subtitle tracks (.srt, .vtt) the expert works with, and its caches.
-const WORKING_FILE = /\.(md|markdown|srt|vtt|py|pyc|js|mjs|cjs|ts|sh|json|jsonl|yaml|yml|toml|log|lock|env|ini|cfg|sqlite|db|tmp|bak)$/;
+const WORKING_FILE = /\.(md|markdown|srt|vtt|py|pyc|js|mjs|cjs|ts|sh|json|jsonl|yaml|yml|toml|log|lock|env|ini|cfg|sqlite|db|tmp|bak|css|scss|less|map|woff2?|ttf|otf|eot)$/;
 const WORKING_FOLDER = /^(__pycache__|\.?cache|caches|node_modules|tmp|temp|\.venv|venv)$/;
 // The pictures made to preview a document in the chat: « apercu.png », « rapport-preview-01.png »,
 // « vignette.webp », and the folders that hold them.

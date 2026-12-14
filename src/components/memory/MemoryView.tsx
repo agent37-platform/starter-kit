@@ -6,7 +6,7 @@ import { FileSpreadsheet, FileText, Globe, Loader2, NotebookPen, Palette, Plus, 
 import { toast } from "sonner";
 import { apiFetch, readApiError, errorText } from "@/lib/api";
 import type { MemoryItem, MemoryList } from "@/lib/memory";
-import { fileText, isListFile, parseSites, sameDocument, sameSite, siteKey } from "@/lib/memory-input";
+import { fileText, isListFile, needsReading, oldOffice, parseSites, readableDocument, sameDocument, sameSite, siteKey } from "@/lib/memory-input";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { HiddenFileInput } from "@/components/HiddenFileInput";
 import { Button } from "@/components/ui/button";
@@ -260,22 +260,28 @@ export function MemoryView({
       }
       if (kind === "documents") {
         // Three documents at a time; the ones refused stay in the window, in their order.
-        const sent = await runPool(files, 3, async (file) => {
+        const sent = await runPool(files, 3, async (picked) => {
+          if (oldOffice(picked)) {
+            toast.error(`${picked.name} : ce format ancien ne s’ouvre pas ici. Enregistrez-le en ${/\.xls$/i.test(picked.name) ? ".xlsx" : ".pptx"} ou en PDF, puis déposez-le.`);
+            return false;
+          }
+          // PowerPoint, Excel, page web : their text, under the same title (the back office reads PDF, Word, text).
+          const file = needsReading(picked) ? await readableDocument(picked) : picked;
           if (tooLargeDocument(file)) {
             toast.error(`${file.name} : ${tooBig("ce document").replace(/^ce/, "Ce").replace("Réduisez-la", "Réduisez-le")}`);
             return false;
           }
           if (needsParts(file)) {
-            const refused = await sendLarge(file, { kind: "memory", title: file.name, unit: unitId }, "Ce document");
-            if (refused) toast.error(`${file.name} : ${refused.replace("Réduisez-la", "Réduisez-le")}`);
+            const refused = await sendLarge(file, { kind: "memory", title: picked.name, unit: unitId }, "Ce document");
+            if (refused) toast.error(`${picked.name} : ${refused.replace("Réduisez-la", "Réduisez-le")}`);
             return !refused;
           }
           const form = new FormData();
-          form.set("title", file.name);
+          form.set("title", picked.name);
           if (unitId) form.set("unit", unitId);
           form.set("file", file);
           const res = await fetch("/api/memory/items", { method: "POST", body: form });
-          if (!res.ok) toast.error(`${file.name} : ${res.status === 413 ? `il dépasse ${LIMIT_MB} Mo, la taille maximale d’un envoi.` : await readApiError(res, "Le document n’a pas pu être déposé")}`);
+          if (!res.ok) toast.error(`${picked.name} : ${res.status === 413 ? `il dépasse ${LIMIT_MB} Mo, la taille maximale d’un envoi.` : await readApiError(res, "Le document n’a pas pu être déposé")}`);
           return res.ok;
         });
         sent.forEach((r, i) => {
@@ -399,7 +405,7 @@ export function MemoryView({
       <HiddenFileInput inputRef={listPicker} onFiles={(picked) => picked[0] && void importList(picked[0])} />
 
       <Dialog open={adding !== null} onOpenChange={(open) => !open && !busy && setAdding(null)}>
-        <DialogContent className="max-w-lg" aria-busy={busy}>
+        <DialogContent className="max-w-lg grid-cols-[minmax(0,1fr)]" aria-busy={busy}>
           <DialogTitle>{adding ? ADD_TITLE[adding] : ""}</DialogTitle>
           {adding === "note" && (
             <div className="grid gap-3">

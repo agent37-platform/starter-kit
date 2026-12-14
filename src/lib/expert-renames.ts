@@ -64,3 +64,16 @@ export function renamed(text: string | null | undefined): string | null | undefi
 export function renamed(text: string | null | undefined): string | null | undefined {
   return text && current.length ? withNewNames(text, current) : text;
 }
+
+/** The old names a text still says, each with the Expert's new one: « Kouassi s’appelle désormais Victor ». A
+ *  routine's consigne is shown as written (« Relance Kouassi » may be a client), with this line under it. */
+export function namesNote(text: string | null | undefined, renames: readonly Rename[] = current): string | null {
+  if (!text || !renames.length) return null;
+  const said: string[] = [];
+  for (const r of renames) {
+    const found = r.old.find((o) => new RegExp(`(?<![\\p{L}\\p{N}])${escape(o)}(?![\\p{L}\\p{N}])`, "u").test(text));
+    if (found) said.push(`${found} s’appelle désormais ${r.now}`);
+  }
+  return said.length ? `${said.join(", ")}.` : null;
+}
+
