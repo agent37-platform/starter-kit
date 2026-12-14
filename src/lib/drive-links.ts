@@ -33,6 +33,16 @@ export function citedFolder(path: string): string | null {
   return clean.replace(/^(?:\/home\/node\/|~\/)?Livrables/, "~/Livrables");
 }
 
+/**
+ * How a cited folder reads in the chat: its path below the Expert's own folder, never « Livrables/<Expert>/ ». That
+ * folder keeps the Expert's first name of origin (« Livrables/Koffi/… » for Dina at SACRI, 12/12) : a renamed Expert
+ * would otherwise show its old name in every folder it cites. Its own folder alone reads « Livrables ».
+ */
+export function folderLabel(folder: string): string {
+  const rest = normDrivePath(folder).replace(/\/+$/, "").replace(/^~\/Livrables(?:\/[^/]+)?\/?/, "");
+  return rest || "Livrables";
+}
+
 export function safeDecode(s: string): string {
   try {
     return decodeURI(s);
