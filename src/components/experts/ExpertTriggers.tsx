@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CalendarClock, ChevronDown, Loader2, Mail, MessageCircle, Webhook } from "lucide-react";
+import { CalendarClock, ChevronDown, Loader2, Mail, MessageCircle, Webhook, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
 import { runPool } from "@/lib/bulk";
@@ -18,7 +18,7 @@ import { TriggerDialog } from "./TriggerDialog";
 import { TriggerKeyDialog } from "./TriggerKeyDialog";
 
 const PER_PAGE = 10;
-const ICONS: Record<TriggerSource, typeof Mail> = { agentmail: Mail, gmail: Mail, outlook: Mail, calendar: CalendarClock, unipile: MessageCircle, webhook: Webhook };
+const ICONS: Record<TriggerSource, typeof Mail> = { agentmail: Mail, gmail: Mail, outlook: Mail, calendar: CalendarClock, unipile: MessageCircle, webhook: Webhook, composio: Zap };
 
 function conditions(t: Trigger): string {
   const f = t.filter;
