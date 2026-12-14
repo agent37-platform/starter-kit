@@ -1,5 +1,6 @@
 "use client";
 
+import { namesNote } from "@/lib/expert-renames";
 import { forTheMember } from "@/lib/narration";
 import { useSafeDashboard } from "@/components/experts/DashboardProvider";
 import { EXPERT_DASHBOARD } from "@/lib/features";
@@ -131,7 +132,9 @@ function ThinkingBlock({ content, live }: { content: string; live: boolean }) {
 // A proposal (a routine's run) opens with its instructions, sent by the scheduler, not by the member: the routine's
 // name and what it asks in plain words, never its commands nor its files (Leslie, 28/10).
 function RoutineBrief({ content }: { content: string; name?: string | null }) {
+  // Shown as written (« Relance Kouassi » may be a client), with the Expert's new name said under it.
   const text = routinePlainText(content);
+  const note = namesNote(text);
   return (
     <div className="rounded-xl border border-line bg-surface px-3.5 py-2.5">
       <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-2">
@@ -139,6 +142,7 @@ function RoutineBrief({ content }: { content: string; name?: string | null }) {
         <Sparkles className="h-4 w-4 shrink-0 text-brand-ink" /> Routine
       </p>
       {text && <p className="mt-1 pl-6 text-[13.5px] leading-relaxed text-ink-2">{text}</p>}
+      {note && <p className="mt-1 pl-6 text-xs text-ink-3">{note}</p>}
     </div>
   );
 }

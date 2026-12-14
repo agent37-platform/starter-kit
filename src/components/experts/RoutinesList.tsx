@@ -1,6 +1,6 @@
 "use client";
 
-import { renamed } from "@/lib/expert-renames";
+import { namesNote, renamed } from "@/lib/expert-renames";
 import { useState } from "react";
 import { ChevronDown, Loader2, Paperclip, Repeat, Send, Sparkles, Wrench } from "lucide-react";
 import { relativeFr } from "@/lib/fr-dates";
@@ -60,6 +60,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
     open.has(r.id) && (
       <div className="mx-4 mb-3.5 ml-[4.25rem] rounded-xl bg-soft px-4 py-3 text-[13.5px] leading-relaxed text-ink">
         <p className="whitespace-pre-line">{shownTask(r)}</p>
+        {namesNote(shownTask(r)) && <p className="mt-1.5 text-xs text-ink-3">{namesNote(shownTask(r))}</p>}
         {r.skills.length > 0 && (
           <p className="mt-2.5 flex flex-wrap items-center gap-1.5">
             <span className="text-xs font-semibold text-ink-3">Compétences</span>

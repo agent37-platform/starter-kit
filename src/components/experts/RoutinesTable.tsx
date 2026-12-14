@@ -1,6 +1,6 @@
 "use client";
 
-import { renamed } from "@/lib/expert-renames";
+import { namesNote, renamed } from "@/lib/expert-renames";
 import { Fragment, useState } from "react";
 import { ChevronDown, History, Loader2, MoreHorizontal, Paperclip, Pencil, Play, Send, Trash2 } from "lucide-react";
 import { absoluteFr, relativeFr } from "@/lib/fr-dates";
@@ -199,6 +199,7 @@ export function RoutinesTable({ routines, ...act }: { routines: Routine[] } & Ro
                     <td colSpan={columns - 1} className="px-3 pb-4">
                       <div className="rounded-xl bg-soft px-4 py-3 text-[13.5px] leading-relaxed text-ink">
                         <p className="whitespace-pre-line">{shownTask(r)}</p>
+                        {namesNote(shownTask(r)) && <p className="mt-1.5 text-xs text-ink-3">{namesNote(shownTask(r))}</p>}
                         {r.skills.length > 0 && (
                           <p className="mt-2.5 flex flex-wrap items-center gap-1.5">
                             <span className="text-xs font-semibold text-ink-3">Compétences</span>
