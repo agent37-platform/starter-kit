@@ -5,6 +5,7 @@ import type { ChatSettings } from "@/components/chat/types";
 import { apiFetch } from "@/lib/api";
 import { bootstrap } from "@/lib/bootstrap-client";
 import { keepLocalProjects, parseMarks, type ChatMarks } from "@/lib/chat-marks";
+import { marksQueue } from "@/lib/marks-queue";
 import { parseChatSettings } from "@/lib/chat-settings";
 import { DEFAULT_NOTIFY_PREFS, readNotifyPrefs, storeNotifyPrefs, type NotifyPrefs } from "@/lib/notify-prefs";
 
@@ -62,4 +63,50 @@ export function syncPrefs(): Promise<void> {
 /** Sends one section; a failure leaves the local copy, sent again with the next change. */
 export function pushPrefs(part: Partial<Prefs>): void {
   void apiFetch(URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(part) }).catch(() => undefined);
+}
+
+// Two people on one account, or one person on two computers: the account's pins and projects are read again whenever
+// the page comes back, and each change is made on the account's latest copy, never by sending this browser's older
+// list over what the other one did meanwhile. A change that did not get through is sent again by the next read.
+const UNSENT_KEY = "yelema.chat-marks.unsent";
+const marks = marksQueue<ChatMarks>({
+  read: async () => {
+    const server = await apiFetch<Prefs>(URL).catch(() => null);
+    return server?.chatMarks ? parseMarks(JSON.stringify(server.chatMarks)) : null;
+  },
+  write: (next) =>
+    apiFetch(URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatMarks: next }) })
+      .then(() => true)
+      .catch(() => false),
+  local: readLocalMarks,
+  store: storeLocalMarks,
+  merge: keepLocalProjects,
+  waiting: (yes) => {
+    try {
+      if (yes) localStorage.setItem(UNSENT_KEY, "1");
+      else localStorage.removeItem(UNSENT_KEY);
+    } catch {
+      // No storage: nothing to say after a reload.
+    }
+  },
+});
+
+/** The account's marks again, or first what this page could not send. */
+export const refreshMarks = (): Promise<void> => marks.refresh();
+
+/** One change: shown here at once, then made on the account's latest copy and sent. */
+export const changeMarks = (change: (m: ChatMarks) => ChatMarks): ChatMarks => marks.change(change);
+
+/** Once per page: true if the page before it was left with a pin or a project that never reached the account. */
+let lostChecked = false;
+export function lostBeforeReload(): boolean {
+  if (lostChecked) return false;
+  lostChecked = true;
+  try {
+    const lost = localStorage.getItem(UNSENT_KEY) === "1";
+    localStorage.removeItem(UNSENT_KEY);
+    return lost;
+  } catch {
+    return false;
+  }
 }

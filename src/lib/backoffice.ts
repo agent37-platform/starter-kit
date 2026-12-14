@@ -1,3 +1,4 @@
+import type { CompanyChatRequestBody } from "@/lib/company-chat-request";
 import type { AccountDraft, LayoutDraft, LlmAccount } from "@/lib/llm-accounts";
 import type { CheckWrite } from "@/lib/answer-check";
 import type { ModelGroup } from "@/lib/model-options";
@@ -7,10 +8,12 @@ import type { ComposioCall } from "@/lib/composio-usage";
 import { voiceKeyPath, type VoiceKeysOverview } from "@/lib/voice-keys";
 import { isServerId, mcpScopePath, mcpServerPath, type McpOauthQuery, type McpOauthServer, type McpOverview, type McpToolsOverview, type McpToolsReport, type McpServerDraft, type McpWritten } from "@/lib/mcp-servers";
 import type { UnipileAccount, UnipileDraft, UnipileStatus } from "@/lib/unipile";
+import type { TriggerType } from "@/lib/trigger-types";
+import type { MailIndexView } from "@/lib/mail-index";
 import type { TriggersOverview, TriggerWithKey } from "@/lib/triggers";
 import { vaultPath, type VaultDraft, type VaultEntry, type VaultItem, type VaultList, type VaultOverview, type VaultRef, type VaultScope } from "@/lib/vault";
 import { scopePath, type LlmModelChoice, type LlmOverview, type LlmWritten, type SettingScope } from "@/lib/llm";
-import { isExpertKey, mailPath, mailTargetQuery, type CreateMailInboxInput, type MailTarget, type MailDetail, type MailDraft, type MailInbox, type MailRights, type MailRightsPatch, type MailSummary } from "@/lib/mail";
+import { isExpertKey, mailPath, mailTargetQuery, type CompanyInboxInput, type CreateMailInboxInput, type MailTarget, type MailDetail, type MailDraft, type MailInbox, type MailRights, type MailRightsPatch, type MailSummary } from "@/lib/mail";
 import { isPublicId, type MemoryList, type MemoryNote, type MemoryPatch, type OrgAssignmentDraft, type OrgChart, type OrgGrantDraft, type OrgMember, type OrgRole } from "@/lib/memory";
 import { backofficeUrl, resolverToken } from "@/lib/runtime-config";
 import { SIGNALING_METHOD, type CallRecord, type SignalingStep, type VoiceOption } from "@/lib/voice";
@@ -504,6 +507,13 @@ export const backoffice = {
       failedExperts: Array.isArray(d.failedExperts) ? d.failedExperts.filter((k): k is string => typeof k === "string") : [],
     };
   },
+  // Sécurité: each Expert's autonomy per kind of action, the mailboxes the Experts send from (back office keeps,
+  // engine applies). Admins only, checked there again. Contract: docs/plans/securite-et-chat-entreprise.md.
+  security: (token: string) => call<unknown>("/app/security", { token }),
+  saveSecurity: (token: string, body: unknown) => call<unknown>("/app/security", { method: "PUT", token, body }),
+  // An admin asks Yelema to open the company chat (salons), with who would use it (Leslie, 13/12). The back office
+  // records it and tells Yelema's team; nothing opens here.
+  requestCompanyChat: (token: string, body: CompanyChatRequestBody) => call<{ ok: true }>("/app/company-chat/request", { method: "POST", token, body }),
   // A member asks for an expert they do not have. The back office records it and tells Yelema's
   // team; nothing is installed or charged. Asking twice is the same as asking once.
   requestExpert: (token: string, key: string) => {
@@ -594,6 +604,12 @@ export const backoffice = {
   createMailInbox: (token: string, input: CreateMailInboxInput) => {
     if (!isExpertKey(input.expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
     return call<MailInbox>("/app/mail/inboxes", { method: "POST", token, body: input, timeoutMs: SETTING_WRITE_TIMEOUT_MS });
+  },
+  // The expert uses a Gmail or Outlook box the company already connected (docs/plans/boite-entreprise-expert.md).
+  // A route of its own: a back office that does not know it answers 404, never a Yelema address by mistake.
+  assignCompanyInbox: (token: string, input: CompanyInboxInput) => {
+    if (!isExpertKey(input.expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
+    return call<MailInbox>("/app/mail/inboxes/company", { method: "POST", token, body: input, timeoutMs: SETTING_WRITE_TIMEOUT_MS });
   },
   deleteMailInbox: (token: string, expert: string, target: MailTarget) => {
     if (!isExpertKey(expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
@@ -688,6 +704,7 @@ export const backoffice = {
   reconnectUnipile: (token: string, accountId: string) => call<{ url: string }>("/app/unipile/reconnect", { method: "POST", token, body: { accountId }, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
   // The member's « quand… alors… » triggers; a webhook key comes back once, never kept here.
   triggers: (token: string) => call<TriggersOverview>("/app/triggers", { token }),
+  triggerTypes: (token: string) => call<{ types: TriggerType[] }>("/app/triggers/types", { token }),
   createTrigger: (token: string, body: Record<string, unknown>) => call<TriggerWithKey>("/app/triggers", { method: "POST", token, body, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
   updateTrigger: (token: string, id: string, body: Record<string, unknown>) => call<TriggerWithKey>(`/app/triggers/${encodeURIComponent(id)}`, { method: "PATCH", token, body, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
   deleteTrigger: (token: string, id: string) => call<{ ok: true }>(`/app/triggers/${encodeURIComponent(id)}`, { method: "DELETE", token, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
@@ -739,6 +756,9 @@ export const backoffice = {
     call<BoConnectorAccount>("/app/integrations/connections", { method: "POST", token, body }),
   updateConnectorAccount: (token: string, id: string, body: { label?: string | null; isDefault?: boolean }) =>
     call<{ accounts: BoConnectorAccount[] }>(connectorAccountPath(id), { method: "PATCH", token, body }),
+  // The member's switch for the local index of their e-mails; switched off, the copy is erased from their instance.
+  mailIndex: (token: string) => call<MailIndexView>("/app/integrations/mail-index", { token }),
+  setMailIndex: (token: string, enabled: boolean) => call<MailIndexView>("/app/integrations/mail-index", { method: "PUT", token, body: { enabled } }),
   // In the instance's name: the default account of each tool, pinned in the experts' Composio session.
   appsAccounts: (instanceToken: string, workspace: string, profile?: string) =>
     call<{ user: string | null; defaults: Record<string, string> }>("/app/apps/accounts", { method: "POST", token: instanceToken, workspace, body: profile ? { profile } : {}, timeoutMs: 5_000 }),
@@ -791,6 +811,8 @@ export const backoffice = {
   noelCard: (card: string, ip: string) => guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}`, { ip }),
   noelActivate: (card: string, ip: string) => guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}/activate`, { ip, method: "POST", body: {}, timeoutMs: 30_000 }),
   noelSession: (card: string, ip: string) => guestCall<BoOpenedSession>(`/noel/cards/${encodeURIComponent(card)}/session`, { ip, method: "POST" }),
+  // Le nom de l'entreprise, seul droit d'entrée d'une entreprise préparée par l'équipe Yelema (choix produit).
+  noelEnter: (company: string, ip: string) => guestCall<BoOpenedSession>("/noel/enter", { ip, method: "POST", body: { company } }),
   noelRegister: (body: Registration, ip: string) => guestCall<{ ok: true }>("/noel/register", { ip, method: "POST", body }),
   noelConfirm: (token: string, ip: string) => guestCall<unknown>("/noel/register/confirm", { ip, method: "POST", body: { token }, timeoutMs: 30_000 }),
   noelSignIn: (email: string, ip: string) => guestCall<{ ok: true }>("/noel/signin", { ip, method: "POST", body: { email } }),
@@ -870,3 +892,5 @@ async function stream(path: string, token: string): Promise<Response> {
   console.error(`[backoffice] ${path}: ${res.status}`, text.slice(0, 300));
   throw unavailable();
 }
+
+

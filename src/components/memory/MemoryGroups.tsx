@@ -2,7 +2,7 @@
 
 import { safeHref } from "@/lib/markdown-safety";
 import { useState } from "react";
-import { ChevronDown, FileText, Globe, MoreHorizontal, NotebookPen, Plus } from "lucide-react";
+import { ChevronDown, FileText, Globe, MoreHorizontal, NotebookPen, Plus, Search, X } from "lucide-react";
 import { groupByUnit, type MemoryItem, type MemoryList, type MemoryStatus } from "@/lib/memory";
 import { memoryErrorText } from "@/lib/memory-input";
 import { paginate } from "@/lib/paginate";
@@ -42,27 +42,90 @@ type AddKind = "note" | "documents" | "site";
 // One line per department the member reads, empty ones too, so it is plain where a document may go
 // (Leslie, 06/11, option B): its count, its own « + » (a note, documents, a site, for that department),
 // and its documents folded under it. The first line with documents is open.
+// Finding a document already in the Context: a search (title, file name, address, note) and one type at a time; inside a type, by title.
+type Kind = "all" | MemoryItem["kind"];
+const KINDS: { id: Kind; label: string }[] = [
+  { id: "all", label: "Tout" },
+  { id: "document", label: "Documents" },
+  { id: "website", label: "Sites" },
+  { id: "note", label: "Notes" },
+];
+const plain = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const KIND_ORDER: Record<string, number> = { document: 0, website: 1, note: 2 };
+
 export function MemoryGroups({
   list,
   onAdd,
   ...actions
 }: { list: MemoryList; onAdd?: (unit: string | null, kind: AddKind) => void } & ItemActions) {
-  const groups = groupByUnit(list.items, list.units, true);
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<Kind>("all");
+  const q = plain(query.trim());
+  const matches = (i: MemoryItem) =>
+    (kind === "all" || i.kind === kind) && (!q || [i.title, i.fileName, i.url, i.note].some((v) => plain(v).includes(q)));
+  const sorted = [...list.items].sort((a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9) || plain(a.title).localeCompare(plain(b.title), "fr"));
+  const filtering = !!q || kind !== "all";
+  const shownItems = sorted.filter(matches);
+  // While searching or filtering, only the departments with a result, all open.
+  const groups = groupByUnit(shownItems, list.units, !filtering);
   const firstFull = groups.findIndex((g) => g.items.length > 0);
   const canAdd = (unit: string | null) => (unit === null ? list.canDepositForAll : (list.units.find((u) => u.id === unit)?.canDeposit ?? false));
+  const countOf = (k: Kind) => (k === "all" ? list.items.length : list.items.filter((i) => i.kind === k).length);
   return (
-    <div className="mt-5 divide-y divide-line overflow-hidden rounded-[22px] border border-line bg-surface">
-      {groups.map((g, i) => (
-        <Group
-          key={g.unit ?? ""}
-          name={g.name}
-          items={g.items}
-          defaultOpen={i === firstFull}
-          onAdd={onAdd && canAdd(g.unit) ? (kind) => onAdd(g.unit, kind) : undefined}
-          {...actions}
-        />
-      ))}
-    </div>
+    <>
+      {list.items.length > 0 && (
+        <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-line bg-surface px-4 focus-within:border-brand">
+            <Search className="size-4 shrink-0 text-ink-3" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Chercher un document, un site, une note"
+              aria-label="Chercher dans la mémoire"
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-3"
+            />
+            {query && (
+              <button type="button" aria-label="Effacer la recherche" onClick={() => setQuery("")} className="grid size-7 place-items-center rounded-full text-ink-3 hover:bg-soft">
+                <X className="size-3.5" />
+              </button>
+            )}
+          </label>
+          <div role="radiogroup" aria-label="Type" className="flex shrink-0 gap-1 overflow-x-auto">
+            {KINDS.filter((k) => k.id === "all" || countOf(k.id) > 0).map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                role="radio"
+                aria-checked={kind === k.id}
+                onClick={() => setKind(k.id)}
+                className={cn(
+                  "h-9 shrink-0 rounded-full px-3.5 text-[13px] font-semibold",
+                  kind === k.id ? "bg-ink text-surface" : "border border-line bg-surface text-ink-2 hover:bg-soft"
+                )}
+              >
+                {k.label} <span className={kind === k.id ? "opacity-70" : "text-ink-3"}>{countOf(k.id)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {filtering && shownItems.length === 0 ? (
+        <p className="mt-3 rounded-[22px] border border-line bg-surface p-6 text-center text-sm text-ink-3">Rien ne correspond.</p>
+      ) : (
+        <div className="mt-3 divide-y divide-line overflow-hidden rounded-[22px] border border-line bg-surface">
+          {groups.map((g, i) => (
+            <Group
+              key={`${g.unit ?? ""}:${filtering ? `${kind}:${q}` : ""}`}
+              name={g.name}
+              items={g.items}
+              defaultOpen={filtering ? g.items.length > 0 : i === firstFull}
+              onAdd={onAdd && canAdd(g.unit) ? (k) => onAdd(g.unit, k) : undefined}
+              {...actions}
+            />
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 

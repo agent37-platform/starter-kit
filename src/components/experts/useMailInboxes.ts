@@ -20,6 +20,7 @@ export function useMailInboxes(agentId: string): {
   reload: () => Promise<void>;
   createInbox: (input: Omit<CreateMailInboxInput, "agentId">) => Promise<MailInbox>;
   deleteInbox: (expert: string) => Promise<void>;
+  assignCompanyInbox: (expert: string, connectedAccountId: string) => Promise<MailInbox>;
 } {
   const { userEmail, current } = useWorkspace();
   const key = `mail-inboxes:${userEmail}:${current?.id ?? ""}:${agentId}`;
@@ -69,6 +70,24 @@ export function useMailInboxes(agentId: string): {
     [key, agentId]
   );
 
+  // The expert uses a box the company connected (Gmail, Outlook): the answer replaces any inbox it had.
+  const assignCompanyInbox = useCallback(
+    async (expert: string, connectedAccountId: string): Promise<MailInbox> => {
+      const { inbox } = await apiFetch<{ inbox: MailInbox }>("/api/mail/inboxes/company", {
+        method: "POST",
+        body: JSON.stringify({ expert, agentId, connectedAccountId, kind: "company" }),
+      });
+      forget(key);
+      setState((prev) => {
+        const items = prev?.key === key ? prev.inboxes : [];
+        const known = inboxOf(items, inbox.expert, agentId);
+        return { key, inboxes: known ? items.map((i) => (i === known ? inbox : i)) : [...items, inbox], enabled: true };
+      });
+      return inbox;
+    },
+    [key, agentId]
+  );
+
   const deleteInbox = useCallback(
     async (expert: string): Promise<void> => {
       await apiFetch<{ deleted: boolean }>(`/api/mail/inboxes?${new URLSearchParams({ expert, agentId }).toString()}`, { method: "DELETE" });
@@ -87,5 +106,5 @@ export function useMailInboxes(agentId: string): {
   }, [read]);
 
   const mine = state?.key === key ? state : null;
-  return { inboxes: mine?.inboxes ?? [], enabled: mine?.enabled ?? false, loaded: mine !== null, reload, createInbox, deleteInbox };
+  return { inboxes: mine?.inboxes ?? [], enabled: mine?.enabled ?? false, loaded: mine !== null, reload, createInbox, deleteInbox, assignCompanyInbox };
 }

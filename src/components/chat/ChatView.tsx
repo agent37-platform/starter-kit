@@ -1,7 +1,9 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { isProposal, proposalLabel } from "@/lib/proposals";
-import { dig, inUpdates, isUpdates } from "@/lib/updates";
+import { UPDATES_SESSION, dig, inUpdates, isUpdates } from "@/lib/updates";
+import { updatesHost } from "@/lib/team-updates";
 import { UpdatesFeed, takeQueuedReply } from "./UpdatesFeed";
 import { AiNotice } from "@/components/chat/AiNotice";
 import { ApprovalAllowances } from "@/components/chat/ApprovalAllowances";
@@ -72,6 +74,7 @@ export function ChatView({
   openDashboard = false,
   onDashboardOpened,
   profilePanel = null,
+  command = null,
 }: {
   initialMessage?: Handoff | null;
   driveFolder?: string | null;
@@ -83,7 +86,9 @@ export function ChatView({
   openDashboard?: boolean;
   onDashboardOpened?: () => void;
   /** On an expert's page: its profile panel beside the chat, and what its links open. */
-  profilePanel?: { expert: ProfilePanelExpert; onTab: (tab: "files" | "calls" | "emails") => void; onOpenCall: (id: string) => void } | null;
+  profilePanel?: { expert: ProfilePanelExpert; onTab: (tab: "files" | "calls" | "emails") => void; onOpenCall: (id: string) => void; onCommand?: (text: string) => void } | null;
+  /** A command to send in a new conversation (« Revérifier maintenant »); a new token sends it again. */
+  command?: { text: string; token: number } | null;
 }) {
   const {
     agentId,
@@ -263,6 +268,14 @@ export function ChatView({
     return send(...args);
   }, [send, threadId, sessions, marks, updateMarks, agentId, profile]);
 
+  // A command from the header or the profile: sent once the new conversation it asked for is open, never in another.
+  const commandSent = useRef(0);
+  useEffect(() => {
+    if (!command || command.token === commandSent.current || activeSessionId) return;
+    commandSent.current = command.token;
+    void post(command.text);
+  }, [command, activeSessionId, post]);
+
   // Updates reads from the top, newest first: never held at the bottom as a thread is.
   useEffect(() => {
     if (!updatesOpen) return;
@@ -303,6 +316,12 @@ export function ChatView({
     [experts, agentId, profile]
   );
   const pronoun = expert?.catalogueKey ? voiceExpert(expert.catalogueKey).pronoun : null;
+  // Updates lives with Djénéba (Leslie, 14/12): an old link to another Expert's Updates opens hers.
+  useEffect(() => {
+    if (!updatesOpen || !expert) return;
+    const host = updatesHost(experts);
+    if (host && !(host.agentId === agentId && host.profileId === profile)) router.replace(`${agentTabPath(host.agentId, "chat", host.profileId)}?session=${UPDATES_SESSION}`);
+  }, [updatesOpen, expert, experts, agentId, profile, router]);
   // « Bien démarrer » on every Expert's empty conversation, always (Leslie, 04/12: it went after some deliverables or
   // once done on one instance, and new instances of the same space never had it: « il faut que le bandeau
   // apparaisse tout le temps »). Nothing to read first, so it no longer appears and then goes.
@@ -374,7 +393,7 @@ export function ChatView({
                 </>
               )}
               {updatesOpen && <Sparkles className="size-4 shrink-0 text-brand-ink" aria-hidden />}
-              <span className="truncate">{headerTitle}</span>
+              <span className="truncate">{renamed(headerTitle)}</span>
             </h1>
             {/* The company chat: never the instance's name (the back office names it after its Experts). */}
             {!profile && <p className="truncate text-xs text-ink-3">{agentName}</p>}
@@ -553,7 +572,7 @@ export function ChatView({
           <ComputerDialog expert={{ name: agentName }} busy={isStreaming} onTakeOver={stop} onWrite={requestComposerFocus} />
         </>
       )}
-      {profilePanel && <ExpertProfilePanel expert={profilePanel.expert} onTab={profilePanel.onTab} onOpenCall={profilePanel.onOpenCall} />}
+      {profilePanel && <ExpertProfilePanel expert={profilePanel.expert} onTab={profilePanel.onTab} onOpenCall={profilePanel.onOpenCall} onCommand={profilePanel.onCommand} />}
       {Boolean(profile) && (
         <>
           <DashboardPanel />

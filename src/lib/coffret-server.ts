@@ -37,7 +37,15 @@ export function cardFailure(e: unknown): NextResponse {
   return noStore(handleError(e));
 }
 
-/** Les routes sans code (connexion, inscription, confirmation) : même origine, bornées par adresse. */
+const UNKNOWN_COMPANY = "Entreprise inconnue : vérifie le nom, ou écris à l’équipe Yelema.";
+
+/** Un refus du back-office pour le nom d'entreprise tapé : même message pour tout nom inconnu. */
+export function companyFailure(e: unknown): NextResponse {
+  if (e instanceof BackofficeError && e.status === 404) return noStore(apiError(UNKNOWN_COMPANY, 404, "not_found"));
+  return cardFailure(e);
+}
+
+/** Les routes sans code (connexion, inscription, confirmation, entrée par le nom) : même origine, bornées par adresse. */
 export function guardSignIn(request: Request): NextResponse | null {
   if (!sameOriginPost(request.headers)) return apiError("Requête refusée.", 403, "forbidden");
   const ip = ipOf(request);

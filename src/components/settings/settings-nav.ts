@@ -1,4 +1,5 @@
-import { BarChart3, Bell, Building2, CreditCard, Gauge, Mic, Network, Palette, Server, Settings, UserRound, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Bell, Building2, CreditCard, Gauge, Mic, Network, Palette, Server, Settings, Shield, UserRound, Users, type LucideIcon } from "lucide-react";
+import { SECURITY_PAGE } from "@/lib/features";
 
 export interface SettingsEntry {
   href: string;
@@ -36,6 +37,7 @@ export const SETTINGS_GROUPS: { label: string; entries: SettingsEntry[] }[] = [
       { href: "/parametres/facturation", label: "Facturation", icon: CreditCard, adminOnly: true, backoffice: true },
       { href: "/parametres/consommation", label: "Consommation", icon: Gauge, adminOnly: true, backoffice: true },
       { href: "/parametres/instances", label: "Espaces", icon: Server, adminOnly: true, company: true },
+      ...(SECURITY_PAGE ? [{ href: "/parametres/securite", label: "Sécurité", icon: Shield, adminOnly: true, backoffice: true }] : []),
     ],
   },
 ];

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { activatedView, cardView, POLL_DEADLINE_MS, POLL_MS, retryable, sessionOutcome, stepOf, type CardView } from "@/lib/coffret";
+import { wipeDevice } from "@/lib/device-cache-client";
+import { within } from "@/lib/first-screen";
 import { ExpertCard, GOLD, GOLD_BUTTON, NoelHeading, NoelShell } from "./NoelShell";
 
 // Un code, de l'arrivée à la conversation, sans rien demander : l'accès s'ouvre, l'Expert se prépare, la session s'ouvre.
@@ -30,6 +32,8 @@ export function NoelEntry({ code, initial, hasSession, photoUrl }: { code: strin
   // L'Expert prêt : la session de ce navigateur, sinon celle que le code ouvre.
   const ready = useCallback(async (): Promise<boolean> => {
     if (!hasSession) {
+      // Le compte précédent ne laisse rien sur l'appareil avant que celui-ci ouvre sa session.
+      await within(wipeDevice(), 1_000);
       const r = await call(`${here}/session`, true);
       const outcome = sessionOutcome(r.status, r.code);
       if (outcome === "wait") return false;

@@ -1,9 +1,12 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { proposalBody, proposalTitle } from "@/lib/proposals";
 import Link from "next/link";
 import { AlertTriangle, Bell, CheckCheck, ChevronRight, MessageSquare, Repeat, ShieldCheck, SquarePen, type LucideIcon } from "lucide-react";
 import { useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
+import { useNoteHome } from "@/components/activity/hooks";
+import { teamProposalTitle } from "@/lib/team-updates";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -28,6 +31,8 @@ export function NotificationBell() {
   const { items, open, markAllRead } = useNotifications();
   const approvals = usePendingApprovals();
   const { experts } = useExpertsContext();
+  // With Djénéba installed, a proposal reads « Fatima propose : … » and opens her Updates (Leslie, 14/12).
+  const homeOf = useNoteHome();
   // An agreement waiting counts like an unread line: the badge says something waits for the member.
   const unreadLines = items.filter((i) => i.unread).length;
   const unread = unreadLines + approvals.items.length;
@@ -91,9 +96,10 @@ export function NotificationBell() {
               // The company chat has no Expert behind it: its own sign, the menu's « Nouvelle conversation » pen.
               const company = !i.profile;
               const name = company ? "Chat d’entreprise" : who.displayName;
+              const toUpdates = Boolean(homeOf?.(i).updates);
               const title =
                 i.kind === "routine"
-                  ? i.silent ? routineDoneTitle(i.routine, true) : proposalTitle(name, i.routine)
+                  ? i.silent ? routineDoneTitle(i.routine, true) : toUpdates ? teamProposalTitle(name, i.routine) : proposalTitle(name, i.routine)
                   : i.kind === "failed"
                     ? isAccountToTopUp(i.text)
                       ? "Votre compte d’IA est à recharger"
@@ -102,7 +108,7 @@ export function NotificationBell() {
                       ? "Le chat d’entreprise a répondu"
                       : `${who.displayName} a répondu`;
               // A proposal says what it brings up, else the routine it comes from.
-              const detail = i.kind === "routine" ? (i.silent ? name : proposalBody(name, i.text, i.routine) || name) : i.text;
+              const detail = i.kind === "routine" ? (i.silent ? name : toUpdates ? i.text : proposalBody(name, i.text, i.routine) || name) : i.text;
               const kind = KINDS[i.kind];
               return (
                 <DropdownMenuItem
@@ -128,7 +134,7 @@ export function NotificationBell() {
                   </span>
                   <span className="min-w-0 grow">
                     <span className="flex items-baseline gap-2">
-                      <span className={cn("min-w-0 grow text-[13.5px] leading-snug", i.unread ? "font-semibold text-ink" : "text-ink-2")}>{title}</span>
+                      <span className={cn("min-w-0 grow text-[13.5px] leading-snug", i.unread ? "font-semibold text-ink" : "text-ink-2")}>{renamed(title)}</span>
                       <span className="shrink-0 text-[11.5px] text-ink-3">{relativeFr(i.at)}</span>
                     </span>
                     {detail && <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-snug text-ink-3">{detail}</span>}

@@ -4,13 +4,14 @@ import { commandGuide } from "./command-guide.ts";
 
 const team = [
   { id: "unifood__kouassi", name: "Kouassi" },
+  { id: "unifood__sena", name: "Sèna" },
   { id: "unifood__koffi", name: "Koffi" },
   { id: "unifood__djeneba", name: "Djénéba" },
 ];
 
 test("commandGuide: a need finds the Expert and the command, with an example", () => {
   const out = commandGuide(team, "comment je fais pour préparer un devis ?");
-  assert.match(out, /Kouassi, « [^»]+ » \(\/devis\)/);
+  assert.match(out, /Sèna, « [^»]+ » \(\/devis\)/); // devis et appels d'offres chez Sèna depuis les cycles du 16/11
   assert.match(out, /tapez « \/ »/);
 });
 

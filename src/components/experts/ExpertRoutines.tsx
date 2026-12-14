@@ -1,11 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, List, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, ApiFetchError } from "@/lib/api";
 import { routineBulkMessage, runPool } from "@/lib/bulk";
+import { cached, cachedFetch } from "@/lib/client-cache";
+import { accountState } from "@/lib/connection-accounts";
+import { activationOf, connectedNeeds, recipeOffers, type RecipeOffer } from "@/lib/routine-recipes";
 import { isUpkeep, type Routine } from "@/lib/routines";
+import type { IntegrationConnection, IntegrationConnectionsResult } from "@/lib/types";
 import type { GrantView, PermissionChoice } from "@/lib/routine-sends";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -15,7 +19,10 @@ import { RoutineDialog, type RoutineExpert } from "./RoutineDialog";
 import { RoutineHistoryDialog } from "./RoutineHistoryDialog";
 import { RoutineSendDialog } from "./RoutineSendDialog";
 import { EVENT_TRIGGERS, RoutineKindDialog } from "./RoutineKindDialog";
+import { RoutineRecipes } from "./RoutineRecipes";
 import { RoutinesList } from "./RoutinesList";
+import { RoutinesWeek, type WeekExpert } from "./RoutinesWeek";
+import { useExpertsContext } from "./ExpertsProvider";
 import { SendDialog } from "./SendDialog";
 import { useRouter } from "next/navigation";
 import { agentTabPath } from "@/lib/expert-tabs";
@@ -38,7 +45,10 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
   const [loadError, setLoadError] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [editing, setEditing] = useState<{ routine: Routine | null; key: number } | null>(null);
+  // `template`: a recipe to create; `activate`: a pack routine turned on once its hour is set.
+  const [editing, setEditing] = useState<{ routine: Routine | null; key: number; template?: Pick<Routine, "name" | "task" | "schedule">; activate?: boolean } | null>(null);
+  // The instance's connections, as Connecteurs reads them: undefined while read, null when unreadable.
+  const [conns, setConns] = useState<IntegrationConnection[] | null | undefined>(() => cached<IntegrationConnection[]>(`conns:${agentId}`));
   const [removing, setRemoving] = useState<Routine | null>(null);
   const [history, setHistory] = useState<Routine | null>(null);
   const [view, setView] = useState<View>("schedule");
@@ -56,6 +66,35 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
     });
   }, [routines]);
   const router = useRouter();
+  // Liste or Semaine (Leslie, 13/12), and in Semaine, this Expert or all of them.
+  const [layout, setLayout] = useState<"liste" | "semaine">("liste");
+  const [scope, setScope] = useState<"un" | "tous">("un");
+  const { experts: team } = useExpertsContext();
+  const [others, setOthers] = useState<Record<string, Routine[]>>({});
+  // Experts whose routines could not be read: named above the week, read again next time the view opens.
+  const [unread, setUnread] = useState<string[]>([]);
+  useEffect(() => {
+    if (layout !== "semaine" || scope !== "tous") return;
+    let live = true;
+    setUnread([]);
+    for (const e of team) {
+      if (e.profileId === expertKey || others[e.profileId]) continue;
+      apiFetch<{ routines: Routine[] }>(`/api/agents/${e.agentId}/routines?expert=${encodeURIComponent(e.profileId)}`)
+        .then((res) => live && setOthers((o) => ({ ...o, [e.profileId]: res.routines })))
+        .catch(() => live && setUnread((u) => (u.includes(e.displayName) ? u : [...u, e.displayName])));
+    }
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, scope, team, expertKey]);
+  const weekExperts = useMemo<WeekExpert[]>(() => {
+    const color = (i: number) => `var(--chart-${(i % 10) + 1})`;
+    const at = team.findIndex((e) => e.profileId === expertKey);
+    const mine: WeekExpert = { key: expertKey, name: expert.name, photo: team[at]?.photoUrl ?? null, color: color(Math.max(0, at)), routines: routines ?? [] };
+    if (scope === "un") return [mine];
+    return team.map((e, i) => (e.profileId === expertKey ? mine : { key: e.profileId, name: e.displayName, photo: e.photoUrl ?? null, color: color(i), routines: others[e.profileId] ?? [] }));
+  }, [scope, team, others, routines, expertKey, expert.name]);
 
   const base = `/api/agents/${agentId}/routines`;
 
@@ -82,6 +121,17 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
     void load();
     void loadGrants();
   }, [load, loadGrants]);
+
+  useEffect(() => {
+    let live = true;
+    cachedFetch(`conns:${agentId}`, () => apiFetch<IntegrationConnectionsResult>(`/api/agents/${agentId}/integrations/connections`).then((d) => d.connections), 60_000).then(
+      (list) => live && setConns(list),
+      () => live && setConns((prev) => prev ?? null)
+    );
+    return () => {
+      live = false;
+    };
+  }, [agentId]);
 
   // The tab stays mounted once opened: read again on each return to it, so a routine the expert set up
   // in the chat or on a call meanwhile is there (Leslie, 29/10).
@@ -157,6 +207,23 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
     }
   }
 
+  // One click: the pack routine goes through the usual switch (and its agreement to send); a recipe the
+  // expert lacks is created as the form would, with no agreement to send.
+  async function activate(offer: RecipeOffer) {
+    const act = activationOf(offer, expertKey);
+    if (act.kind === "enable") return toggle(act.routine, true);
+    setBusyId(offer.recipe.id);
+    try {
+      const res = await apiFetch<{ routine: Routine }>(base, { method: "POST", body: JSON.stringify(act.body) });
+      replace(res.routine);
+      toast.success(`Routine activée : ${res.routine.name}.`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function runNow(r: Routine) {
     setBusyId(r.id);
     try {
@@ -188,9 +255,17 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
     onRemove: setRemoving,
     onBulk: bulk,
     bulkBusy,
+    sheet: { agentId, expertKey, onChanged: replace },
   };
+  const recipes = useMemo(() => {
+    if (!routines || conns === undefined) return null;
+    const out = recipeOffers(routines, connectedNeeds((conns ?? []).filter((c) => accountState(c) === "active").map((c) => c.toolkitSlug)));
+    return conns === null ? { ...out, missing: [] } : out;
+  }, [routines, conns]);
+  // A pack routine offered as a recipe shows there only, not again under « Proposées ».
+  const claimed = new Set(recipes?.offers.map((o) => o.routine?.id).filter(Boolean));
   const active = routines?.filter((r) => !r.suggested) ?? [];
-  const suggested = routines?.filter((r) => r.suggested) ?? [];
+  const suggested = routines?.filter((r) => r.suggested && !claimed.has(r.id)) ?? [];
   const panel = "mt-5 rounded-[22px] border bg-card p-4 sm:p-5";
 
   return (
@@ -202,9 +277,25 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
             Ce que {expert.name} fait sans qu’on le demande. Le résultat arrive dans tous ses canaux.
           </p>
         </div>
+        <div className="flex items-center gap-2 self-start">
+          <div className="flex rounded-xl bg-soft p-1" role="tablist" aria-label="Affichage des routines">
+            {([["liste", "Liste", List], ["semaine", "Semaine", CalendarDays]] as const).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={layout === id}
+                onClick={() => setLayout(id)}
+                className={cn("flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[13px] font-semibold", layout === id ? "bg-card text-ink shadow-sm" : "text-ink-2")}
+              >
+                <Icon className="size-4" /> {label}
+              </button>
+            ))}
+          </div>
         <Button onClick={() => setChoosing(true)} className="self-start" data-tour="routine-new">
           <Plus /> Nouvelle routine
         </Button>
+        </div>
       </div>
 
       {VIEWS.length > 1 && (
@@ -241,12 +332,65 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
             </p>
           )}
         </div>
-      ) : routines.length > 0 ? (
-        <RoutinesList routines={[...active, ...suggested]} expertName={expert.name} {...actions} />
       ) : (
-        <section className={panel}>
-          <p className="text-sm text-ink-3">Aucune routine pour l’instant. Créez la première.</p>
-        </section>
+        <>
+          {recipes && layout === "liste" && (
+            <RoutineRecipes
+              offers={recipes.offers}
+              missing={recipes.missing}
+              busyId={busyId}
+              onActivate={(o) => void activate(o)}
+              onCustomize={(o) =>
+                setEditing(
+                  o.routine
+                    ? { routine: o.routine, key: Date.now(), activate: true }
+                    : { routine: null, key: Date.now(), template: { name: o.recipe.name, task: o.recipe.task, schedule: o.schedule } }
+                )
+              }
+            />
+          )}
+          {layout === "semaine" ? (
+            <>
+              {team.length > 1 && (
+                <div className="mt-4 flex w-fit rounded-xl bg-soft p-1" role="tablist" aria-label="Experts affichés">
+                  {([["un", expert.name], ["tous", "Tous les Experts"]] as const).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={scope === id}
+                      onClick={() => setScope(id)}
+                      className={cn("rounded-[10px] px-3 py-1.5 text-[13px] font-semibold", scope === id ? "bg-card text-ink shadow-sm" : "text-ink-2")}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {scope === "tous" && unread.length > 0 && (
+                <p className="mb-2 text-xs text-ink-3">Routines non lues : {unread.join(", ")}.</p>
+              )}
+              <RoutinesWeek
+                experts={weekExperts}
+                onOpen={(e, r) => {
+                  if (e.key === expertKey) setEditing({ routine: r, key: Date.now() });
+                  else {
+                    const other = team.find((t) => t.profileId === e.key);
+                    if (other) router.push(agentTabPath(other.agentId, "routines", other.profileId));
+                  }
+                }}
+              />
+            </>
+          ) : active.length + suggested.length > 0 ? (
+            <RoutinesList routines={[...active, ...suggested]} expertName={expert.name} {...actions} />
+          ) : (
+            !recipes?.offers.length && (
+              <section className={panel}>
+                <p className="text-sm text-ink-3">Aucune routine pour l’instant. Créez la première.</p>
+              </section>
+            )
+          )}
+        </>
       )}
 
       {choosing && (
@@ -290,9 +434,11 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
           agentId={agentId}
           expert={expert}
           routine={editing.routine}
+          template={editing.template}
           onSaved={(r) => {
             replace(r);
-            toast.success(editing.routine ? "Routine enregistrée." : `Routine créée : ${r.name}.`);
+            if (editing.activate && !r.enabled) toggle(r, true);
+            else toast.success(editing.routine ? "Routine enregistrée." : `Routine créée : ${r.name}.`);
           }}
         />
       )}
