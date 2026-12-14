@@ -38,6 +38,7 @@ export function AssignInboxDialog({
   onAssignCompany,
   initialTab = "yelema",
   currentAccountId = null,
+  closingAddress = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -49,6 +50,8 @@ export function AssignInboxDialog({
   onAssignCompany?: (connectedAccountId: string) => Promise<MailInbox>;
   initialTab?: AssignTab;
   currentAccountId?: string | null;
+  /** The Yelema address a company box would replace: closed as by « Retirer », so said before « Confirmer ». */
+  closingAddress?: string | null;
 }) {
   const { current } = useWorkspace();
   const withCompany = Boolean(onAssignCompany && agentId);
@@ -132,6 +135,7 @@ export function AssignInboxDialog({
             agentId={agentId!}
             expertName={expertName}
             currentAccountId={currentAccountId}
+            closingAddress={closingAddress}
             onAssign={onAssignCompany!}
             onCancel={() => onOpenChange(false)}
             onDone={() => onOpenChange(false)}
@@ -200,6 +204,7 @@ function CompanyTab({
   agentId,
   expertName,
   currentAccountId,
+  closingAddress,
   onAssign,
   onCancel,
   onDone,
@@ -207,6 +212,7 @@ function CompanyTab({
   agentId: string;
   expertName: string;
   currentAccountId: string | null;
+  closingAddress: string | null;
   onAssign: (connectedAccountId: string) => Promise<MailInbox>;
   onCancel: () => void;
   onDone: () => void;
@@ -332,6 +338,16 @@ function CompanyTab({
           </div>
         )}
       </div>
+
+      {closingAddress && picked && (
+        <div role="alert" className="flex gap-2.5 rounded-xl border border-coral/60 bg-coral/20 px-3.5 py-2.5 text-left text-coral-ink">
+          <TriangleAlert className="mt-px h-4 w-4 shrink-0" aria-hidden />
+          <div className="space-y-0.5 text-xs leading-relaxed">
+            <p className="font-bold">L’adresse {closingAddress} sera fermée.</p>
+            <p>Elle ne recevra et n’enverra plus rien. Sa boîte est supprimée définitivement dans 30 jours ; d’ici là, l’attribuer de nouveau la rouvre telle quelle.</p>
+          </div>
+        </div>
+      )}
 
       {error && (
         <p role="alert" className="rounded-xl bg-ko-pale px-4 py-3 text-sm text-ko">

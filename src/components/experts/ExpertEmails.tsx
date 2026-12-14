@@ -441,6 +441,7 @@ export function ExpertEmails({
           onAssignCompany={(id) => onAssignCompanyInbox!(inbox.expert, id)}
           initialTab={assignTab}
           currentAccountId={inbox.connectedAccountId ?? null}
+          closingAddress={company ? null : inbox.address}
         />
       )}
     </div>
