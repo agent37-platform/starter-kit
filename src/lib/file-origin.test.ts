@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { candidateSessions, MAX_READS, wroteFile } from "./file-origin.ts";
+import { candidateSessions, isRoutineSession, MAX_READS, wroteFile } from "./file-origin.ts";
 import type { ChatHistoryMessage, SessionSummary } from "./types.ts";
 
 const msg = (role: "user" | "assistant", content: string, files?: string[]): ChatHistoryMessage => ({ id: "m", session_id: "s", role, content, files, created_at: 0 });
@@ -34,11 +34,18 @@ test("sans date, les plus récentes, bornées", () => {
   assert.equal(got[0], "s19");
 });
 
-test("a reply naming the file alone, or by a link, wrote it", () => {
+test("a reply naming the file alone, or by a link, wrote it, but only when asked by name and only the whole name", () => {
   const msg = (content: string) => [{ id: "1", session_id: "s", role: "assistant" as const, content, created_at: 0 }];
   const p = "/home/node/Livrables/Fatima/flyers-cibles/Flyer-Entreprises_Shark-6_v1.png";
-  assert.equal(wroteFile(msg("Voici **Flyer-Entreprises_Shark-6_v1.png**, prêt."), p), true);
-  assert.equal(wroteFile(msg("https://x.app.yelema.ai/f/Flyer-Entreprises_Shark-6_v1.png"), p), true);
-  assert.equal(wroteFile(msg("Voici le flyer VTC."), p), false);
-  assert.equal(wroteFile(msg("Voici a_v1.png"), "/home/node/Livrables/Fatima/x/a_v1.png"), false);
+  assert.equal(wroteFile(msg("Voici **Flyer-Entreprises_Shark-6_v1.png**, prêt."), p), false);
+  assert.equal(wroteFile(msg("Voici **Flyer-Entreprises_Shark-6_v1.png**, prêt."), p, true), true);
+  assert.equal(wroteFile(msg("https://x.app.yelema.ai/f/Flyer-Entreprises_Shark-6_v1.png"), p, true), true);
+  assert.equal(wroteFile(msg("Voici Nouveau-Flyer-Entreprises_Shark-6_v1.png"), p, true), false);
+  assert.equal(wroteFile(msg("Voici le flyer VTC."), p, true), false);
+  assert.equal(wroteFile(msg("Voici a_v1.png"), "/home/node/Livrables/Fatima/x/a_v1.png", true), false);
+});
+
+test("a routine's run is told apart", () => {
+  assert.equal(isRoutineSession("cron_r1_20261213_0800"), true);
+  assert.equal(isRoutineSession("20261213_101500_ab12"), false);
 });

@@ -135,7 +135,7 @@ export function FilePreview({
                     disabled={at === 0}
                     aria-label="Livrable précédent"
                     title="Livrable précédent"
-                    className="grid size-10 place-items-center rounded-full border border-line text-ink transition-colors hover:bg-soft disabled:pointer-events-none disabled:opacity-35"
+                    className="grid size-11 place-items-center rounded-full border border-line text-ink transition-colors hover:bg-soft disabled:pointer-events-none disabled:opacity-35"
                   >
                     <ChevronLeft className="size-5" />
                   </button>
@@ -145,7 +145,7 @@ export function FilePreview({
                     disabled={at === steps.length - 1}
                     aria-label="Livrable suivant"
                     title="Livrable suivant"
-                    className="grid size-10 place-items-center rounded-full border border-line text-ink transition-colors hover:bg-soft disabled:pointer-events-none disabled:opacity-35"
+                    className="grid size-11 place-items-center rounded-full border border-line text-ink transition-colors hover:bg-soft disabled:pointer-events-none disabled:opacity-35"
                   >
                     <ChevronRight className="size-5" />
                   </button>

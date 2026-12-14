@@ -278,11 +278,11 @@ export function FilesView({
       archiveDir: fb.visibleEntries.find(isArchiveDir) ?? null,
     };
   }, [fb.visibleEntries, variants, byVisual]);
-  // The files in the order the folder shows them: the visuals by variant, then the list, then older versions.
+  // The files in the order the folder shows them: the visuals by variant, then the list (older versions fold away).
   const previewOrder = useMemo(() => {
     const shown = variants && byVisual ? variants.groups.flatMap((g) => g.formats.flatMap((f) => f.files.map((x) => x.file))) : [];
-    return [...shown, ...listEntries, ...olderVersions].filter((e) => !isDir(e));
-  }, [variants, byVisual, listEntries, olderVersions]);
+    return [...shown, ...listEntries].filter((e) => !isDir(e));
+  }, [variants, byVisual, listEntries]);
   const inArchive = !!fb.path && isArchived(fb.path);
 
   // Archiving moves the files into « Archivées » beside them, made if needed; « Remettre » moves them back.
