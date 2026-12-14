@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deliveryLabel, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf } from "./routines.ts";
+import { deliveryLabel, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentOnly, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf, withoutSilentMarker } from "./routines.ts";
 
 const sp = (s: string) => s.replace(/\u00a0/g, " ");
 
@@ -165,4 +165,18 @@ test("toutes les N minutes en mots, jamais l’expression brute", () => {
   assert.equal(scheduleLabel("1d"), "Tous les jours");
   assert.equal(scheduleLabel("every 0m"), "Horaire : every 0m");
   assert.match(scheduleLabel("*/15 8-18 * * 1-5"), /^Toutes les 15 minutes de 8\sh à 18\sh, du lundi au vendredi$/);
+});
+
+test("a conversation hides a reply made only of the marker, keeps any text or file without it", () => {
+  for (const only of ["[SILENT]", "  NO_REPLY  ", "[SILENT]\nNO_REPLY", "[no_reply]."]) assert.equal(isSilentOnly(only), true, only);
+  const mail = "J’ai relancé Awa par mail, elle répond d’ici vendredi. [SILENT]";
+  assert.equal(isSilentOnly(mail), false);
+  assert.equal(withoutSilentMarker(mail), "J’ai relancé Awa par mail, elle répond d’ici vendredi.");
+  assert.equal(withoutSilentMarker("[SILENT] Rien de neuf côté Prosuma.\nNO_REPLY"), "Rien de neuf côté Prosuma.");
+  const file = "MEDIA:~/Livrables/devis-prosuma.pdf\n[SILENT]";
+  assert.equal(isSilentOnly(file), false);
+  assert.equal(withoutSilentMarker(file), "MEDIA:~/Livrables/devis-prosuma.pdf");
+  assert.equal(isSilentOnly("https://docs.google.com/document/d/abc\nNO_REPLY"), false);
+  assert.equal(withoutSilentMarker("Le mode [SILENT] est utile."), "Le mode [SILENT] est utile.");
+  assert.equal(isSilentOnly(""), false);
 });

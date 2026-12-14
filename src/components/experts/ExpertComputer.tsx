@@ -1,5 +1,6 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useChatSidePanel } from "@/components/chat/chat-layout";
 import { Maximize2, Monitor, X } from "lucide-react";
@@ -126,7 +127,7 @@ export function ComputerDialog({ onWrite, ...props }: ComputerProps & { onWrite:
       >
         <DialogHeader className="pr-8 text-left">
           <DialogTitle className="font-display text-[20px] font-bold tracking-tight text-ink">
-            L’ordinateur de {props.expert.name}
+            L’ordinateur de {renamed(props.expert.name)}
           </DialogTitle>
           <DialogDescription className="flex items-center gap-2 text-[13px] text-ink-3">
             {live && <LiveDot />}
@@ -148,7 +149,7 @@ export function ComputerDialog({ onWrite, ...props }: ComputerProps & { onWrite:
               onWrite();
             }}
           >
-            Écrire à {props.expert.name}
+            Écrire à {renamed(props.expert.name)}
           </Button>
           <Button onClick={() => setDialogOpen(false)}>Fermer</Button>
         </DialogFooter>
