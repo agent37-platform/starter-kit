@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import {
   Archive,
   ArchiveRestore,
@@ -29,7 +29,9 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { fileLabel } from "@/lib/drive-paths";
+import { DRIVE_ABS, DRIVE_ROOT, fileLabel } from "@/lib/drive-paths";
+import { useExpertsIfAny } from "@/components/experts/ExpertsProvider";
+import { ownerOf as expertOfFolder } from "./useAllDeliverables";
 import { DropOverlay } from "@/components/DropOverlay";
 import { HiddenFileInput } from "@/components/HiddenFileInput";
 import { FilePreview, ReducedImage } from "./FilePreview";
@@ -81,6 +83,17 @@ export function FilesView({
   onAsk?: () => void;
 }) {
   const fb = useFileBrowser(agentId, initialPath, inbox);
+  // An Expert's folder keeps the catalogue's name on the drive (« Djeneba », « Kouassi »): it shows under the name the
+  // company gave it (Alma, Victor), in the list and in the path.
+  const experts = useExpertsIfAny();
+  const shownName = useCallback(
+    (path: string, name: string) => {
+      const parent = path.slice(0, path.lastIndexOf("/"));
+      if (parent !== DRIVE_ROOT && parent !== DRIVE_ABS) return name;
+      return expertOfFolder(experts, agentId, name)?.displayName || name;
+    },
+    [experts, agentId]
+  );
   // A folder named in the address (« ?dossier= », from a path cited in the chat) opens here.
   // The first one is already the browser's starting folder; a cited folder gone opens the root.
   const { navigate: fbNavigate } = fb;
@@ -241,9 +254,10 @@ export function FilesView({
 
   const crumbs = useMemo(() => {
     const all = fb.path ? breadcrumbs(fb.path) : [];
-    if (!home || !fb.path || !(fb.path === home || fb.path.startsWith(`${home}/`))) return all;
-    return all.filter((c) => c.path.length >= home.length).map((c) => (c.path === home ? { ...c, label: "Livrables" } : c));
-  }, [fb.path, home]);
+    const named = all.map((c, i) => (i > 0 ? { ...c, label: shownName(c.path, c.label) } : c));
+    if (!home || !fb.path || !(fb.path === home || fb.path.startsWith(`${home}/`))) return named;
+    return named.filter((c) => c.path.length >= home.length).map((c) => (c.path === home ? { ...c, label: "Livrables" } : c));
+  }, [fb.path, home, shownName]);
   // Every folder shows a glimpse of what it holds: its best cover anywhere inside (a picture, a PDF's first page…),
   // else the names of its newest three entries (Leslie, 20/11 : « qu'on entrevoie ce qu'il y a à l'intérieur »).
   const [peeks, setPeeks] = useState<Map<string, FolderPeek>>(new Map());
@@ -563,7 +577,7 @@ export function FilesView({
                             ) : (
                               <div className="flex min-w-0 items-center gap-2">
                                 <span className="min-w-0 flex-1">
-                                  <EntryName entry={entry} selected={selected} />
+                                  <EntryName entry={entry} label={isDir(entry) ? shownName(entry.path, entry.name) : undefined} selected={selected} />
                                 </span>
                                 {kept.has(entry.path) && <KeptPill />}
                                 {inArchive && !isDir(entry) && <RestoreButton onClick={() => void restore(entry)} />}
@@ -610,7 +624,7 @@ export function FilesView({
                             skipBlurRef={skipBlurRef}
                           />
                         ) : (
-                          <EntryName entry={entry} layout="grid" selected={selected} />
+                          <EntryName entry={entry} label={isDir(entry) ? shownName(entry.path, entry.name) : undefined} layout="grid" selected={selected} />
                         )}
                         {kept.has(entry.path) && <KeptPill className="mt-1.5" />}
                         {inArchive && !isDir(entry) && <RestoreButton className="mt-1.5" onClick={() => void restore(entry)} />}
@@ -640,7 +654,7 @@ export function FilesView({
                       {...entryHandlers(entry)}
                     >
                       <span className="min-w-0 flex-1">
-                        <EntryName entry={entry} selected={selectedEntry?.path === entry.path} />
+                        <EntryName entry={entry} label={isDir(entry) ? shownName(entry.path, entry.name) : undefined} selected={selectedEntry?.path === entry.path} />
                       </span>
                       <span className="shrink-0 text-xs text-muted-foreground max-sm:hidden">{formatBytes(entry.size)}</span>
                       <span className="w-44 shrink-0 text-right text-xs text-muted-foreground max-sm:hidden">{formatMtime(entry.modified)}</span>
@@ -841,10 +855,13 @@ function EntryName({
   entry,
   layout = "list",
   selected,
+  label,
 }: {
   entry: FileEntry;
   layout?: ViewMode;
   selected: boolean;
+  /** What to call it, when not its own file name (an Expert's folder under the Expert's name). */
+  label?: string;
 }) {
   const dir = isDir(entry);
 
@@ -866,7 +883,7 @@ function EntryName({
           entry.hidden && "text-muted-foreground"
         )}
       >
-        {fileLabel(entry)}
+        {label ?? fileLabel(entry)}
         {dir && isSourceFolder(entry.name) && <small className="block truncate text-xs font-normal text-muted-foreground">Fichiers modifiables : HTML, images, polices</small>}
       </span>
     </div>
