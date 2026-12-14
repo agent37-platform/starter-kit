@@ -214,10 +214,17 @@ export function conversationStatus(s: ActivityState, key: string): ConversationS
 export function expertActivity(
   s: ActivityState,
   agentId: string,
-  profile: string | null
+  profile: string | null,
+  /** Where an item counts when not on its own Expert (a proposal goes to Djénéba's Updates: lib/team-updates). */
+  homeOf?: (i: NotificationItem) => { agentId: string; profile: string | null }
 ): { running: boolean; unread: number; waiting: NotificationItem | null } {
   const prefix = `${expertKey(agentId, profile)}|`;
   const running = Object.values(s.turns).some((t) => expertKey(t.agentId, t.profile) === expertKey(agentId, profile));
+  if (homeOf) {
+    const here = expertKey(agentId, profile);
+    const mine = allNotifications(s).filter((i) => i.unread && !i.silent && expertKey(homeOf(i).agentId, homeOf(i).profile) === here);
+    return { running, unread: mine.length, waiting: mine[0] ?? null };
+  }
   // A run with nothing to report is in the bell only: no conversation to point the Expert's badge at.
   const unread = Object.keys(s.unread).filter((k) => k.startsWith(prefix) && !s.notes[k]?.silent).length;
   // The newest conversation behind the badge, looked for in everything unread and not only in the bell's
