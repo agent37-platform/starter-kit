@@ -69,6 +69,35 @@ export function summarize(task: string): string {
   return sentence.length > 160 ? `${sentence.slice(0, 157)}…` : sentence;
 }
 
+// What a member reads under « Voir la consigne »: a consigne the Expert or the pack generated (it opens with
+// « Tu es X. » or loads a skill) in plain sentences, without « Tu es Djénéba. », the skills it
+// loads (`skill_view(…)`, « Charge la compétence … », « Applique … avant d'envoyer »), the file paths and the code
+// marks. A consigne a member wrote is shown as written. The Expert still runs the full text; editing a routine
+// still shows it whole.
+const TECH = /skill_view|SKILL\.md|compétence\b|\bréférence[s]?\/|`|\.md\b|\.py\b|~\/|\/home\//i;
+export function readableTask(task: string): string {
+  if (!/^\s*Tu es [^.\n]+\./.test(task) && !/skill_view\(/.test(task)) return task.trim();
+  const text = task
+    .replace(/^Tu es [^.\n]+\.\s*/, "")
+    .replace(/skill_view\([^)]*\)/g, "")
+    // « (dans `transverse-…` : ) » and other brackets left empty or technical once the call is gone
+    .replace(/\s*\([^()]*\)/g, (m) => (TECH.test(m) || !/[a-zà-ÿ]{3}/i.test(m.replace(/dans|:/g, "")) ? "" : m));
+  const paragraphs = text.split(/\n\s*\n/).map((p) =>
+    p
+      .replace(/\s*\n\s*/g, " ")
+      .split(/(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9«])/)
+      .filter((s) => s.trim() && !TECH.test(s) && !/^(Charge|Applique|Suis le gabarit|Lis la compétence|Ouvre la compétence)\b/i.test(s.trim()))
+      .join(" ")
+      .replace(/\s{2,}/g, " ")
+      .trim()
+  );
+  const out = paragraphs.filter(Boolean).join("\n\n");
+  return out || summarize(task);
+}
+
+/** The consigne a member reads for a routine: its task made readable, else its summary. */
+export const shownTask = (r: Pick<Routine, "task" | "summary">): string => (r.task ? readableTask(r.task) : r.summary);
+
 // A name from the task when none is given: its first clause, cut at a word.
 export function nameFrom(task: string): string {
   const clause = task.trim().split(/[.,;:\n]/)[0].trim();
