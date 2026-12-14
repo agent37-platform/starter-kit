@@ -80,3 +80,31 @@ export function unreadUpdates<E extends UpdatesExpert, S extends Row>(spaces: re
   const later = new Set(marks.later ?? []);
   return teamProposals(spaces, marks, { fresh: true }).filter((p) => isUnread(p.key) && !later.has(p.key)).length;
 }
+
+// The badges follow Updates (Leslie, 14/12, option A): with Djénéba installed, a proposal not taken up yet counts on
+// her row of the Experts menu and opens her Updates, from the menu as from the bell; an answer stays with its Expert.
+
+export interface NoteRef {
+  key: string;
+  agentId: string;
+  profile: string | null;
+  kind: string;
+  silent?: boolean;
+}
+
+/** A notification of a routine run that brought something up, not taken up yet: a card of Updates. */
+export function isProposalNote(n: NoteRef, dug: readonly string[] | undefined): boolean {
+  return n.kind === "routine" && !n.silent && !(dug ?? []).includes(n.key);
+}
+
+/** Where a notification counts and opens: Djénéba's Updates for a proposal when she is installed, else its own Expert. */
+export function noteHome(n: NoteRef, host: UpdatesExpert | null, dug: readonly string[] | undefined): { agentId: string; profile: string | null; updates: boolean } {
+  if (host && isProposalNote(n, dug)) return { agentId: host.agentId, profile: host.profileId, updates: true };
+  return { agentId: n.agentId, profile: n.profile, updates: false };
+}
+
+/** A proposal's line in the bell when it opens Djénéba's Updates: who proposes, then its subject. */
+export function teamProposalTitle(name: string, subject?: string | null): string {
+  const t = subject?.trim();
+  return t ? `${name} propose : ${t}` : `${name} vous propose`;
+}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { UPDATES_SESSION } from "@/lib/updates";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
@@ -45,7 +46,8 @@ export function ExpertItem({
 }) {
   // Never the profile or instance id: a member has no use for either.
   const subtitle = expert.title ?? expert.role ?? expert.agentName ?? "";
-  const { running, unread, waiting } = useExpertActivity(expert.agentId, expert.profileId);
+  // With Djénéba installed, the other Experts' proposals count on her row and open her Updates (Leslie, 14/12).
+  const { running, unread, waiting, updates } = useExpertActivity(expert.agentId, expert.profileId);
   const bell = useNotifications();
   const toInstall = useInstallPending(expert);
   // Not for Djénéba: « Chief of Staff & Direction » under her name says it already (Leslie, 03/11).
@@ -67,7 +69,7 @@ export function ExpertItem({
       prefetch={readAhead && !(typeof navigator !== "undefined" && sparingData()) ? true : undefined}
       href={
         waiting
-          ? `${agentTabPath(expert.agentId, "chat", expert.profileId)}?session=${encodeURIComponent(waiting.sessionId)}`
+          ? `${agentTabPath(expert.agentId, "chat", expert.profileId)}?session=${encodeURIComponent(updates ? UPDATES_SESSION : waiting.sessionId)}`
           : agentTabPath(expert.agentId, "chat", expert.profileId)
       }
       onClick={(e) => {

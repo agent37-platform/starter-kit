@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { NO_MARKS } from "./chat-marks.ts";
-import { isUpdatesHost, teamProposals, unreadUpdates, updatesHost, updatesMode, updatesSpaces } from "./team-updates.ts";
+import { EMPTY_ACTIVITY, expertActivity, type ActivityState } from "./activity.ts";
+import { isProposalNote, isUpdatesHost, noteHome, teamProposalTitle, teamProposals, unreadUpdates, updatesHost, updatesMode, updatesSpaces } from "./team-updates.ts";
 
 type E = { agentId: string; profileId: string; catalogueKey: string | null; displayName: string };
 const dje: E = { agentId: "a1", profileId: "unifood__djeneba", catalogueKey: "djeneba", displayName: "Aminata" };
@@ -53,4 +54,48 @@ test("taken up: still a card (a link), no longer fresh nor counted", () => {
   assert.deepEqual(teamProposals(spaces, marks, { fresh: true }).map((p) => p.session.session_id), ["d1", "f1"]);
   const unread = new Set(["a1|unifood__fatima|f1", "a1|unifood__fatima|f2", "a1|unifood__djeneba|d1"]);
   assert.equal(unreadUpdates(spaces, marks, (k) => unread.has(k)), 1);
+});
+
+const FK = (sid: string) => `a1|unifood__fatima|${sid}`;
+const state = (): ActivityState => ({
+  ...EMPTY_ACTIVITY,
+  unread: { [FK("f0")]: { at: 300, kind: "routine" }, [FK("c1")]: { at: 200, kind: "reply" }, [FK("f9")]: { at: 100, kind: "routine" } },
+  notes: {
+    [FK("f0")]: { at: 300, kind: "routine", text: "+18 %", routine: "Les ventes montent" },
+    [FK("c1")]: { at: 200, kind: "reply", text: "Voici le plan", routine: null },
+    [FK("f9")]: { at: 100, kind: "routine", text: "Avis Google", routine: "Deux avis" },
+  },
+});
+
+test("a proposal not taken up is a card of Updates; an answer, a silent run or a taken one is not", () => {
+  assert.equal(isProposalNote({ key: "k", agentId: "a1", profile: "p", kind: "routine" }, []), true);
+  assert.equal(isProposalNote({ key: "k", agentId: "a1", profile: "p", kind: "routine", silent: true }, []), false);
+  assert.equal(isProposalNote({ key: "k", agentId: "a1", profile: "p", kind: "reply" }, []), false);
+  assert.equal(isProposalNote({ key: "k", agentId: "a1", profile: "p", kind: "routine" }, ["k"]), false);
+});
+
+test("with Djénéba, a proposal counts and opens on her row; without her, on its own Expert", () => {
+  const n = { key: FK("f0"), agentId: "a1", profile: fat.profileId, kind: "routine" };
+  assert.deepEqual(noteHome(n, dje, []), { agentId: "a1", profile: dje.profileId, updates: true });
+  assert.deepEqual(noteHome(n, null, []), { agentId: "a1", profile: fat.profileId, updates: false });
+  assert.deepEqual(noteHome({ ...n, kind: "reply" }, dje, []), { agentId: "a1", profile: fat.profileId, updates: false });
+});
+
+test("the Experts menu: Fatima keeps her answers and taken proposals, Djénéba gets the others", () => {
+  const dug = [FK("f9")];
+  const homeOf = (i: Parameters<typeof noteHome>[0]) => noteHome(i, dje, dug);
+  const f = expertActivity(state(), "a1", fat.profileId, homeOf);
+  assert.equal(f.unread, 2);
+  assert.equal(f.waiting?.sessionId, "c1");
+  const d = expertActivity(state(), "a1", dje.profileId, homeOf);
+  assert.equal(d.unread, 1);
+  assert.equal(d.waiting?.sessionId, "f0");
+  // Without Djénéba, as today.
+  assert.equal(expertActivity(state(), "a1", fat.profileId).unread, 3);
+  assert.equal(expertActivity(state(), "a1", fat.profileId, (i) => noteHome(i, null, dug)).unread, 3);
+});
+
+test("the bell names who proposes", () => {
+  assert.equal(teamProposalTitle("Fatima", "Les ventes montent"), "Fatima propose : Les ventes montent");
+  assert.equal(teamProposalTitle("Fatima", null), "Fatima vous propose");
 });
