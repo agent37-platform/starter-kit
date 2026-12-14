@@ -1,5 +1,6 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -85,7 +86,7 @@ function ExpertCard({ expert }: { expert: Entry }) {
       className="relative aspect-[4/5] overflow-hidden rounded-card bg-[#8E6FB0] text-white sm:aspect-[400/698]"
     >
       <ExpertMedia
-        name={expert.name}
+        name={renamed(expert.name)}
         image={expert.portraitUrl ?? expert.avatarUrl}
         videoUrl={expert.videoUrl}
         hovered={hovered}
@@ -102,7 +103,7 @@ function ExpertCard({ expert }: { expert: Entry }) {
       )}
 
       <div className="pointer-events-none absolute inset-x-[18px] bottom-[18px] flex flex-col gap-[3px]">
-        <h2 className="font-display text-2xl font-bold tracking-[-0.01em]">{expert.name}</h2>
+        <h2 className="font-display text-2xl font-bold tracking-[-0.01em]">{renamed(expert.name)}</h2>
         {expert.role && <p className="text-[13.5px] font-semibold text-[#D9CCFF]">{expert.role}</p>}
         {expert.tagline && <p className="mt-1.5 text-sm leading-snug text-white/90">{expert.tagline}</p>}
         {/* Two buttons of one size, stacked: the chat first for an expert of the team, else the sheet. */}
@@ -111,7 +112,7 @@ function ExpertCard({ expert }: { expert: Entry }) {
             <Button asChild className="h-10 w-full rounded-full bg-white px-4 text-[#301667] hover:bg-white/90">
               <Link href={agentTabPath(mine.agentId, "chat", mine.profileId)}>
                 <MessageCircle />
-                Écrire à {expert.name}
+                Écrire à {renamed(expert.name)}
               </Link>
             </Button>
           )}
