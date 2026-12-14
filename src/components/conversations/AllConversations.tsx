@@ -1,5 +1,6 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArchiveRestore, CheckCheck, Lock, Pin, Repeat, Search } from "lucide-react";
@@ -207,7 +208,7 @@ export function AllConversations({ initial = null }: { initial?: ServerReading<R
                     <span className="min-w-0 flex-1">
                       <span className={cn("flex items-center gap-1.5 truncate text-sm text-ink", unread ? "font-bold" : "font-semibold")}>
                         {r.session.routine && <Repeat className="size-3.5 shrink-0 text-ink-3" />}
-                        <span className="truncate">{r.session.routine ?? (r.session.title || "Nouvelle conversation")}</span>
+                        <span className="truncate">{renamed(r.session.routine ?? (r.session.title || "Nouvelle conversation"))}</span>
                       </span>
                       <span className="block truncate text-xs text-ink-3">{r.expert ? r.expert.displayName : "Chat d’entreprise"}</span>
                     </span>

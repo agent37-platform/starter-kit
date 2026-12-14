@@ -39,6 +39,8 @@ import {
 import { ToolLogo } from "./ToolLogo";
 import { CleanupDialog } from "./CleanupDialog";
 import { StatePill } from "./StatePill";
+import { MailIndexSwitch } from "./MailIndexSwitch";
+import { activeMailboxes } from "@/lib/mail-index";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import type { ExpertTool } from "@/lib/expert-tools";
 import { forWhom, recommendTools } from "@/lib/recommended-tools";
@@ -310,6 +312,7 @@ export function ConnectorsView({ agentId }: { agentId: string }) {
       {mine.length > 0 && (
         <section>
           <h2 className="mb-3 text-[17px] font-bold text-ink">Vos outils</h2>
+          <MailIndexSwitch mailboxes={activeMailboxes(connections ?? [])} />
           {brokenCount > 0 && (
             // A calm line, as « connexions inachevées » in a tool's panel (Leslie, 30/11, maquette 1A).
             <div className="mb-3 flex items-center justify-between gap-3 rounded-[14px] bg-soft py-1 pl-4 pr-1 text-[14px]">

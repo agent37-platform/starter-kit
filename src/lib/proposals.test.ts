@@ -12,7 +12,7 @@ test("the rail names a proposal by its subject once the engine titled it, else b
   assert.equal(proposalLabel({ title: "4 factures à relancer", routine: "Ce que j'ai repéré" }), "4 factures à relancer");
   assert.equal(proposalLabel({ title: "Ce que j'ai repéré · Dec 5 09:30", routine: "Ce que j'ai repéré" }), "Ce que j'ai repéré");
   assert.equal(proposalLabel({ title: "[IMPORTANT: You are running as a scheduled cron job", routine: "Veille" }), "Veille");
-  assert.equal(proposalLabel({ title: null, routine: "" }), "Proposition");
+  assert.equal(proposalLabel({ title: null, routine: "" }), "Routine");
 });
 
 test("the notification line skips the greeting, tables and rules, and keeps the first sentence", () => {
