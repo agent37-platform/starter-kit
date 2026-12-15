@@ -3,7 +3,7 @@
 import { renamed } from "@/lib/expert-renames";
 import { isProposal, proposalLabel } from "@/lib/proposals";
 import { UPDATES_SESSION, dig, inUpdates, isUpdates } from "@/lib/updates";
-import { updatesHost } from "@/lib/team-updates";
+import { dugChatProject, updatesHost, type DugChat } from "@/lib/team-updates";
 import { UpdatesFeed, takeQueuedNewChat, takeQueuedReply } from "./UpdatesFeed";
 import { AiNotice } from "@/components/chat/AiNotice";
 import { ApprovalAllowances } from "@/components/chat/ApprovalAllowances";
@@ -284,19 +284,20 @@ export function ChatView({
 
   // « Creuser avec Djénéba » on a card of the team's Updates: the new conversation starts with the card, sent at once,
   // and goes in her project of the same name once Hermes has named it.
-  const fileNew = useRef<string | null>(null);
+  const fileNew = useRef<DugChat | null>(null);
   useEffect(() => {
     if (activeSessionId !== null || loadingHistory) return;
     const next = takeQueuedNewChat();
     if (!next) return;
-    fileNew.current = next.projectId;
+    fileNew.current = next.projectId ? { projectId: next.projectId, known: sessions.map((s) => s.session_id) } : null;
     void post(next.text, models.groups.length ? rememberedFor(models.groups) : rememberedSettings());
-  }, [activeSessionId, loadingHistory, post, models.groups]);
+  }, [activeSessionId, loadingHistory, post, models.groups, sessions]);
   useEffect(() => {
-    const projectId = fileNew.current;
-    if (!projectId || !activeSessionId || updatesOpen) return;
+    const pending = fileNew.current;
+    if (!pending || !activeSessionId || updatesOpen) return;
     fileNew.current = null;
-    updateMarks((m) => placeIn(m, convKey(agentId, profile, activeSessionId), projectId));
+    const projectId = dugChatProject(pending, activeSessionId);
+    if (projectId) updateMarks((m) => placeIn(m, convKey(agentId, profile, activeSessionId), projectId));
   }, [activeSessionId, updatesOpen, updateMarks, agentId, profile]);
 
   const showWelcome = !updatesOpen && !loadingHistory && messages.length === 0;

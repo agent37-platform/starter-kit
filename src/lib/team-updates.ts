@@ -114,7 +114,7 @@ export function teamProposalTitle(name: string, subject?: string | null): string
 
 export interface NamedExpert extends UpdatesExpert {
   displayName: string;
-  /** The catalogue's first name, when the client renamed the Expert. */
+  /** Its name at the catalogue (« Djénéba », « Père Noël »), even once renamed. */
   defaultName?: string | null;
 }
 
@@ -123,9 +123,14 @@ const foldName = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowe
 const wordsOf = (t: string) => ` ${foldName(t).replace(/[^\p{L}\p{N}-]+/gu, " ").trim()} `;
 const first = (name: string | null | undefined) => (name ?? "").trim().split(/\s+/)[0] ?? "";
 
-/** The first names an Expert goes by in a text: the one shown, and the catalogue's when renamed. */
+/**
+ * The names an Expert goes by in a text: the catalogue's whole (« Père Noël », never « Père »), and the one shown, its
+ * first word when the client typed another name.
+ */
 export function namesOf(e: NamedExpert): string[] {
-  return [...new Set([first(e.displayName), first(e.defaultName)].map(foldName).filter((n) => n.length >= 2))];
+  const own = wordsOf(e.defaultName ?? "").trim();
+  const shown = wordsOf(e.displayName).trim();
+  return [...new Set([own, shown === own ? own : first(shown)].filter((n) => n.length >= 2))];
 }
 
 /** Whether `text` names an Expert of the team other than the proposer, as a whole word, accents aside. */
@@ -155,4 +160,16 @@ export function digMessage(proposerName: string, title: string, text: string, ma
     .trim();
   if (!body) return head;
   return `${head}\n\n${body.length > max ? `${body.slice(0, max - 1).trimEnd()}…` : body}`;
+}
+
+/** A conversation started by « Creuser avec Djénéba », to file in her project once Hermes gives it its id. */
+export interface DugChat {
+  projectId: string;
+  /** Her conversations before it: one the member opens meanwhile is never filed. */
+  known: readonly string[];
+}
+
+/** The project `sessionId` goes in: the new conversation's, null for one that was already there. */
+export function dugChatProject(pending: DugChat, sessionId: string): string | null {
+  return pending.known.includes(sessionId) ? null : pending.projectId;
 }
