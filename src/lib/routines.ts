@@ -348,7 +348,7 @@ export interface Recurrence {
 // The choices of the form's "Récurrent" list.
 export const RECURRENCES: Recurrence[] = [
   { label: "Chaque jour", dom: "*", dow: "*" },
-  { label: "Chaque jour ouvré", dom: "*", dow: "1-5" },
+  { label: "Du lundi au vendredi", dom: "*", dow: "1-5" },
   ...[1, 2, 3, 4, 5, 6, 0].map((d) => ({ label: `Chaque ${DAYS[d]}`, dom: "*", dow: String(d) })),
   { label: "Le 1er du mois", dom: "1", dow: "*" },
 ];
@@ -438,6 +438,8 @@ function fixedTimeLabel(f: string[]): string | null {
   if (!/^\d{1,2}$/.test(f[0]) || !/^\d{1,2}$/.test(f[1])) return null;
   const [, , dom, mon, dow] = f;
   const list = /^\d{1,2}(,\d{1,2})*$/;
+  const span = /^(\d{1,2})-(\d{1,2})$/.exec(dom);
+  if (span && mon === "*" && dow === "*") return `${span[1] === "28" ? "En fin de mois" : `Du ${dayNum(span[1])} au ${dayNum(span[2])} du mois`} à ${frTime(`${f[1]}:${f[0]}`)}`;
   if ((dom !== "*" && !list.test(dom)) || (mon !== "*" && !list.test(mon))) return null;
   const months = mon === "*" ? null : mon.split(",").map((m) => MONTHS[Number(m) - 1]);
   if (months?.some((m) => !m)) return null;
@@ -456,6 +458,27 @@ function fixedTimeLabel(f: string[]): string | null {
   }
   if (months) return `${days ? `Chaque semaine ${days}` : "Chaque jour"} en ${andList(months)} ${at}`;
   return days ? `Chaque semaine ${days} ${at}` : null;
+}
+
+// Several hours a day: « */5 16 * * 1-5 », « */10 7-8,16-23 * * 1-5 », « 0 8,10,12 * * 1-5 ». Null when it is not one.
+function severalHoursLabel(f: string[]): string | null {
+  const [min, hours, dom, mon, dow] = f;
+  if (dom !== "*" || mon !== "*") return null;
+  let days = "";
+  const range = /^([0-7])-([0-7])$/.exec(dow);
+  if (range) days = `, du ${DAYS[Number(range[1]) % 7]} au ${DAYS[Number(range[2]) % 7]}`;
+  else if (/^[0-7](,[0-7])*$/.test(dow)) days = `, le ${andList(dow.split(",").map((d) => DAYS[Number(d) % 7]))}`;
+  else if (dow !== "*") return null;
+  const spans = hours.split(",").map((h) => /^(\d{1,2})(?:-(\d{1,2}))?$/.exec(h));
+  if (spans.some((s) => !s)) return null;
+  const every = /^\*\/(\d{1,2})$/.exec(min);
+  if (every) {
+    const n = Number(every[1]);
+    if (n < 2 || 60 % n !== 0) return null;
+    return `Toutes les ${n} minutes, ${andList(spans.map((s) => `de ${frTime(s![1])} à ${frTime(s![2] ?? String(Number(s![1]) + 1))}`))}${days}`;
+  }
+  if (!/^\d{1,2}$/.test(min) || spans.some((s) => s![2])) return null;
+  return `À ${andList(spans.map((s) => frTime(`${s![1]}:${min}`)))}${days || ", chaque jour"}`;
 }
 
 // The engine's interval routines (« every 30m », « 30m », « every 2h », « 1d »), as an Expert creates them:
@@ -484,7 +507,21 @@ export function scheduleLabel(schedule: string): string {
   const iv = intervalLabel(schedule);
   if (iv) return iv;
   const f = schedule.trim().split(/\s+/);
-  return (f.length === 5 && (hourlyLabel(f) ?? fixedTimeLabel(f))) || `Horaire : ${schedule}`;
+  return (f.length === 5 && (hourlyLabel(f) ?? fixedTimeLabel(f) ?? severalHoursLabel(f))) || `Horaire : ${schedule}`;
+}
+
+/** The frequency as the form shows it: a schedule it cannot say in words is never shown raw. */
+export function frequencyLabel(schedule: string): string {
+  const label = scheduleLabel(schedule);
+  return label.startsWith("Horaire : ") || label === schedule ? "Horaire particulier" : label;
+}
+
+/** « mercredi 16 décembre à 17 h », with the year when it is not this one. */
+export function fullRunDate(at: number, now = Date.now()): string {
+  const d = new Date(at);
+  const year = d.getUTCFullYear() !== new Date(now).getUTCFullYear();
+  const day = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
+  return `${day} à ${frTime(`${d.getUTCHours()}:${d.getUTCMinutes()}`)}`;
 }
 
 // A run's day and hour, in words and in the routines' time zone (UTC): « aujourd’hui à 17 h »,

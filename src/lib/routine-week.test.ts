@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cronField, hoursShown, isFrequent, layoutWeek, occurrences, weekLabel, weekStart } from "./routine-week.ts";
+import { cronField, dayPart, isFrequent, nextRun, occurrences, weekRows, weekLabel, weekStart } from "./routine-week.ts";
 
 const MON = Date.UTC(2026, 11, 14); // lundi 14 décembre 2026
 
@@ -36,25 +36,28 @@ test("Friday at 15 h, the 1st of the month, a one-off", () => {
 test("an every-10-minutes routine is frequent", () => {
   assert.equal(isFrequent("*/10 * * * *"), true);
   assert.equal(isFrequent("0 8,17 * * *"), false);
+  assert.equal(isFrequent("0 8,12,18 * * *"), true);
+  assert.equal(isFrequent("every 30m"), true);
 });
 
-test("blocks last until the next run, and two runs at once sit side by side", () => {
-  const l = layoutWeek([
-    { item: "a", day: 0, minute: 17 * 60 },
-    { item: "b", day: 0, minute: 17 * 60 },
-    { item: "c", day: 0, minute: 8 * 60 },
-    { item: "d", day: 0, minute: 8 * 60 + 40 },
+test("one row per routine and hour, days in a row joined, earliest first", () => {
+  const runs = (item: string, cron: string) => occurrences(cron, MON).map((o) => ({ item, ...o }));
+  const rows = weekRows([...runs("soir", "0 17 * * 1-5"), ...runs("veille", "0 9 * * 1,3"), ...runs("tot", "40 6 * * 1-5")]);
+  assert.deepEqual(rows.map((r) => [r.item, r.minute, r.spans]), [
+    ["tot", 400, [[0, 4]]],
+    ["veille", 540, [[0, 0], [2, 2]]],
+    ["soir", 1020, [[0, 4]]],
   ]);
-  const by = Object.fromEntries(l.map((x) => [x.item, x]));
-  assert.equal(by.c.end - by.c.start, 40);
-  assert.equal(by.d.end - by.d.start, 60);
-  assert.deepEqual([by.a.lane, by.b.lane, by.a.lanes], [0, 1, 2]);
-  assert.equal(by.c.lanes, 1);
+  assert.deepEqual([400, 720, 1080].map(dayPart), ["Matin", "Après-midi", "Soir"]);
 });
 
-test("the grid widens to hold an early or late run", () => {
-  assert.deepEqual(hoursShown([{ start: 6 * 60 + 40, end: 7 * 60 + 40 }]), [6, 20]);
-  assert.deepEqual(hoursShown([{ start: 2 * 60, end: 3 * 60 }, { start: 21 * 60, end: 22 * 60 }]), [2, 22]);
+test("the next run after now", () => {
+  const tue18 = Date.UTC(2026, 11, 15, 18);
+  assert.equal(nextRun("0 17 * * 1-5", tue18), Date.UTC(2026, 11, 16, 17));
+  assert.equal(nextRun("0 17 * * 2", tue18), Date.UTC(2026, 11, 22, 17));
+  assert.equal(nextRun("0 9 1 * *", tue18), Date.UTC(2027, 0, 1, 9));
+  assert.equal(nextRun("2027-03-01T09:00:00+00:00", tue18), Date.UTC(2027, 2, 1, 9));
+  assert.equal(nextRun("illisible", tue18), null);
 });
 
 test("the week in words", () => {

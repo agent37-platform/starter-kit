@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deliveryChoices, deliveryLabel, deliveryOf, freshDelivery, keptDelivery, isMemoryRun, isRunTitle, latestRunPerRoutine, isUpkeep, runTitle, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, readableTask, shownTask, cronFor, cronParts, RECURRENCES, recurrenceOf, isSilentOnly, withoutSilentMarker } from "./routines.ts";
+import { deliveryChoices, deliveryLabel, deliveryOf, freshDelivery, keptDelivery, isMemoryRun, isRunTitle, latestRunPerRoutine, isUpkeep, runTitle, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, frequencyLabel, fullRunDate, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, readableTask, shownTask, cronFor, cronParts, RECURRENCES, recurrenceOf, isSilentOnly, withoutSilentMarker } from "./routines.ts";
 
 const sp = (s: string) => s.replace(/\u00a0/g, " ");
 
@@ -107,7 +107,7 @@ test("a memory routine's runs are never a conversation", () => {
 
 test("schedules and the next run read as a French reader says them", () => {
   assert.equal(sp(scheduleLabel("30 7 * * 1")), "Chaque lundi à 7 h 30");
-  assert.equal(sp(scheduleLabel("0 17 * * 1-5")), "Chaque jour ouvré à 17 h");
+  assert.equal(sp(scheduleLabel("0 17 * * 1-5")), "Du lundi au vendredi à 17 h");
   assert.equal(sp(scheduleLabel("17 7-21 * * *")), "Toutes les heures de 7 h à 21 h");
   assert.equal(sp(scheduleLabel("0 */2 * * 1-5")), "Toutes les 2 heures, du lundi au vendredi");
   assert.equal(sp(scheduleLabel("45 8 2 1,4,7,10 *")), "Le 2 janvier, avril, juillet et octobre à 8 h 45");
@@ -274,4 +274,17 @@ test("a conversation hides a reply made only of the marker, keeps any text or fi
   assert.equal(isSilentOnly("https://docs.google.com/document/d/abc\nNO_REPLY"), false);
   assert.equal(withoutSilentMarker("Le mode [SILENT] est utile."), "Le mode [SILENT] est utile.");
   assert.equal(isSilentOnly(""), false);
+});
+
+test("several hours a day read in words, and the form never shows a raw schedule", () => {
+  const sp = (t: string) => t.replace(/\u00a0/g, " ");
+  assert.equal(sp(scheduleLabel("*/5 16 * * 1-5")), "Toutes les 5 minutes, de 16 h à 17 h, du lundi au vendredi");
+  assert.equal(sp(scheduleLabel("*/10 7-8,16-23 * * 1-5")), "Toutes les 10 minutes, de 7 h à 8 h et de 16 h à 23 h, du lundi au vendredi");
+  assert.equal(sp(scheduleLabel("0 8,12,18 * * 1-5")), "À 8 h, 12 h et 18 h, du lundi au vendredi");
+  assert.equal(sp(scheduleLabel("30 8,17 * * *")), "À 8 h 30 et 17 h 30, chaque jour");
+  assert.equal(sp(scheduleLabel("0 16 28-31 * *")), "En fin de mois à 16 h");
+  assert.equal(sp(scheduleLabel("0 9 1-5 * *")), "Du 1er au 5 du mois à 9 h");
+  assert.equal(frequencyLabel("5-10 * * * *"), "Horaire particulier");
+  assert.equal(sp(frequencyLabel("*/30 8-19 * * 1-5")), "Toutes les 30 minutes de 8 h à 19 h, du lundi au vendredi");
+  assert.equal(sp(fullRunDate(Date.UTC(2026, 11, 16, 17), Date.UTC(2026, 11, 15))), "mercredi 16 décembre à 17 h");
 });

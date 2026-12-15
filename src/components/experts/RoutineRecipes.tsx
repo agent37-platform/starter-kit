@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { Loader2, Sparkles } from "lucide-react";
-import { scheduleLabel } from "@/lib/routines";
+import { frequencyLabel } from "@/lib/routines";
 import type { Recipe, RecipeNeed, RecipeOffer } from "@/lib/routine-recipes";
 import { Button } from "@/components/ui/button";
 
 const NEED_LABELS: Record<RecipeNeed, string> = { mail: "messagerie", agenda: "agenda" };
 
-// « Recettes prêtes » : one card per recipe, « Activer » in one click, « Personnaliser » to change the hour first.
+// « Routines prêtes à activer » : one card per recipe, « Activer » in one click, « Personnaliser » to change the hour first.
 export function RoutineRecipes({
   offers,
   missing,
@@ -24,8 +24,8 @@ export function RoutineRecipes({
 }) {
   if (!offers.length && !missing.length) return null;
   return (
-    <section className="mt-5" aria-label="Recettes prêtes">
-      <p className="mb-2 text-[12px] font-bold uppercase tracking-wider text-ink-3">Recettes prêtes</p>
+    <section className="mt-5" aria-label="Routines prêtes à activer">
+      <p className="mb-2 text-[12px] font-bold uppercase tracking-wider text-ink-3">Routines prêtes à activer</p>
       {offers.length > 0 && (
         <div className="grid gap-2 sm:grid-cols-2">
           {offers.map((o) => {
@@ -39,7 +39,7 @@ export function RoutineRecipes({
                   <div className="min-w-0 leading-tight">
                     <p className="text-[14.5px] font-semibold text-ink">{o.recipe.name}</p>
                     <p className="mt-0.5 text-[12.5px] text-ink-3">{o.recipe.description}</p>
-                    <p className="mt-1 text-[12px] font-medium text-ink-2">{scheduleLabel(o.schedule)}</p>
+                    <p className="mt-1 text-[12px] font-medium text-ink-2">{frequencyLabel(o.schedule)}</p>
                   </div>
                 </div>
                 <div className="flex justify-end gap-1.5">

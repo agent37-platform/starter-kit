@@ -19,6 +19,7 @@ import { RoutineDialog, type RoutineExpert } from "./RoutineDialog";
 import { RoutineHistoryDialog } from "./RoutineHistoryDialog";
 import { RoutineSendDialog } from "./RoutineSendDialog";
 import { EVENT_TRIGGERS, RoutineKindDialog } from "./RoutineKindDialog";
+import { RoutineCard } from "./RoutineCard";
 import { RoutineRecipes } from "./RoutineRecipes";
 import { RoutinesList } from "./RoutinesList";
 import { RoutinesWeek, type WeekExpert } from "./RoutinesWeek";
@@ -95,6 +96,15 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
     if (scope === "un") return [mine];
     return team.map((e, i) => (e.profileId === expertKey ? mine : { key: e.profileId, name: e.displayName, photo: e.photoUrl ?? null, color: color(i), routines: others[e.profileId] ?? [] }));
   }, [scope, team, others, routines, expertKey, expert.name]);
+
+  // The routine opened from the week, read again from the lists so its switch follows.
+  const [card, setCard] = useState<{ key: string; id: string } | null>(null);
+  const shownCard = useMemo(() => {
+    const e = card && weekExperts.find((x) => x.key === card.key);
+    const routine = e?.routines.find((x) => x.id === card?.id);
+    return e && routine ? { expert: e, routine } : null;
+  }, [card, weekExperts]);
+  const cardOwner = card && card.key !== expertKey ? team.find((t) => t.profileId === card.key) : undefined;
 
   const base = `/api/agents/${agentId}/routines`;
 
@@ -373,11 +383,7 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
               <RoutinesWeek
                 experts={weekExperts}
                 onOpen={(e, r) => {
-                  if (e.key === expertKey) setEditing({ routine: r, key: Date.now() });
-                  else {
-                    const other = team.find((t) => t.profileId === e.key);
-                    if (other) router.push(agentTabPath(other.agentId, "routines", other.profileId));
-                  }
+                  setCard({ key: e.key, id: r.id });
                 }}
               />
             </>
@@ -423,6 +429,29 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
             setSendingRoutine(false);
             router.push(`${agentTabPath(agentId, "chat", expertKey)}?dire=${encodeURIComponent(text)}`);
           }}
+        />
+      )}
+
+      {card && shownCard && (
+        <RoutineCard
+          expert={shownCard.expert}
+          routine={shownCard.routine}
+          busy={busyId === card.id}
+          onClose={() => setCard(null)}
+          onEdit={() => {
+            setCard(null);
+            setEditing({ routine: shownCard.routine, key: Date.now() });
+          }}
+          onToggle={() => toggle(shownCard.routine, !shownCard.routine.enabled)}
+          onRunNow={() => void runNow(shownCard.routine)}
+          onVisit={
+            cardOwner
+              ? () => {
+                  setCard(null);
+                  router.push(agentTabPath(cardOwner.agentId, "routines", cardOwner.profileId));
+                }
+              : undefined
+          }
         />
       )}
 

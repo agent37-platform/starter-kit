@@ -4,8 +4,9 @@ import { namesNote, renamed } from "@/lib/expert-renames";
 import { useState } from "react";
 import { ChevronDown, Loader2, Paperclip, Repeat, Send, Sparkles, Wrench } from "lucide-react";
 import { relativeFr } from "@/lib/fr-dates";
+import { aboutRoutine } from "@/lib/routine-about";
 import { grantLine } from "@/lib/routine-sends";
-import { deliveryLabel, isUpkeep, nextRunChip, runDayLabel, scheduleLabel, shownTask, type Routine } from "@/lib/routines";
+import { deliveryLabel, isUpkeep, nextRunChip, runDayLabel, frequencyLabel, shownTask, type Routine } from "@/lib/routines";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Check, RowMenu, Switch, type RoutineActions } from "./RoutinesTable";
@@ -161,8 +162,9 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                   </span>
                   <div className="min-w-0 flex-1 leading-tight">
                     <p className="line-clamp-2 text-[14.5px] font-semibold text-ink sm:truncate">{renamed(r.name)}</p>
+                    <p className="mt-1 text-[13px] leading-snug text-ink-2">{renamed(aboutRoutine(r))}</p>
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-ink-3">
-                      <span className="min-w-0 sm:truncate">{scheduleLabel(r.schedule)}</span>
+                      <span className="min-w-0 sm:truncate">{frequencyLabel(r.schedule)}</span>
                       {next(r)}
                     </p>
                     {/* When it last ran and where it arrives (PDF du 30/10, « Mes routines »). */}
@@ -206,8 +208,9 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                       <Sparkles className="size-[17px]" />
                     </span>
                     <div className="min-w-0 flex-1 leading-tight">
-                      <p className="truncate text-[14.5px] font-semibold text-ink">{renamed(r.name)}</p>
-                      <p className="mt-0.5 truncate text-[12.5px] text-ink-3">{scheduleLabel(r.schedule)}</p>
+                      <p className="line-clamp-2 text-[14.5px] font-semibold text-ink sm:truncate">{renamed(r.name)}</p>
+                      <p className="mt-1 text-[13px] leading-snug text-ink-2">{renamed(aboutRoutine(r))}</p>
+                      <p className="mt-0.5 truncate text-[12.5px] text-ink-3">{frequencyLabel(r.schedule)}</p>
                     </div>
                     <span className="max-sm:hidden">{voir(r)}</span>
                     <Button size="sm" disabled={busy} onClick={() => act.onToggle(r, true)}>
@@ -260,7 +263,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                     <div className="min-w-0 flex-1 leading-tight">
                       <p className="truncate text-[14px] font-medium text-ink-2">{renamed(r.name)}</p>
                       <p className="mt-0.5 truncate text-[12.5px] text-ink-3">
-                        {scheduleLabel(r.schedule)}
+                        {frequencyLabel(r.schedule)}
                         {r.suggested ? "" : !r.enabled ? " · en pause" : !Number.isNaN(at) ? ` · faite ${relativeFr(at)}` : ""}
                       </p>
                     </div>

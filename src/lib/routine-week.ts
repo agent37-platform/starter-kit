@@ -34,8 +34,8 @@ export interface Occurrence {
   minute: number;
 }
 
-/** Every run of a schedule during the week that starts at `monday`, at most `limit` (an every-10-minutes one
- *  would fill the screen: it is one block per day, see `isFrequent`). */
+/** Every run of a schedule during the week that starts at `monday`, at most `limit` (one that runs several
+ *  times a day is a line of its own, see `isFrequent`). */
 export function occurrences(schedule: string, monday: number, limit = 500): Occurrence[] {
   const s = schedule.trim();
   if (s.includes("T")) {
@@ -75,72 +75,60 @@ export function occurrences(schedule: string, monday: number, limit = 500): Occu
   return out;
 }
 
-/** More than 6 runs a day: shown as one band « toutes les N min » rather than a block per run. */
+/** More than 2 runs a day: one line under « En continu » rather than a block per run. */
 export function isFrequent(schedule: string): boolean {
+  if (/^(?:every\s+)?\d{1,4}\s*(?:m|h)/i.test(schedule.trim())) return true; // « every 30m »
   const f = schedule.trim().split(/\s+/);
   if (f.length !== 5) return false;
   const minutes = cronField(f[0], 0, 59);
   const hours = cronField(f[1], 0, 23);
-  return !!minutes && !!hours && minutes.size * hours.size > 6;
+  return !!minutes && !!hours && minutes.size * hours.size > 2;
 }
 
-export interface WeekItem<T> {
+export type DayPart = "Matin" | "Après-midi" | "Soir";
+export const dayPart = (minute: number): DayPart => (minute < 12 * 60 ? "Matin" : minute < 18 * 60 ? "Après-midi" : "Soir");
+
+export interface WeekRow<T> {
   item: T;
-  day: number;
-  /** Start and end, in minutes after midnight. */
-  start: number;
-  end: number;
-  /** Side by side when two runs overlap: its lane and how many lanes the group has. */
-  lane: number;
-  lanes: number;
+  /** Minutes after midnight. */
+  minute: number;
+  /** The days it runs, as bars of days in a row: [0, 4] = Monday to Friday. */
+  spans: [number, number][];
 }
 
-/** Each run placed: a block lasts until the next one of the day, between `min` and `max` minutes, and runs that
- *  still overlap sit side by side. */
-export function layoutWeek<T>(runs: { item: T; day: number; minute: number }[], min = 30, max = 60): WeekItem<T>[] {
-  const out: WeekItem<T>[] = [];
-  for (let day = 0; day < 7; day++) {
-    const today = runs.filter((r) => r.day === day).sort((a, b) => a.minute - b.minute);
-    const starts = [...new Set(today.map((r) => r.minute))];
-    const placed = today.map((r) => {
-      const next = starts.find((m) => m > r.minute);
-      const end = r.minute + Math.max(min, Math.min(max, next === undefined ? max : next - r.minute));
-      return { item: r.item, day, start: r.minute, end, lane: 0, lanes: 1 };
-    });
-    // Groups of blocks that touch each other share their lanes.
-    let group: typeof placed = [];
-    let groupEnd = -1;
-    const close = () => {
-      const lanesEnd: number[] = [];
-      for (const p of group) {
-        let lane = lanesEnd.findIndex((e) => e <= p.start);
-        if (lane < 0) lane = lanesEnd.length;
-        lanesEnd[lane] = p.end;
-        p.lane = lane;
+/** One row per routine and hour, earliest first, its consecutive days joined in one bar. */
+export function weekRows<T>(runs: readonly { item: T; day: number; minute: number }[]): WeekRow<T>[] {
+  const rows = new Map<T, Map<number, Set<number>>>();
+  for (const r of runs) {
+    const hours = rows.get(r.item) ?? new Map<number, Set<number>>();
+    rows.set(r.item, hours.set(r.minute, (hours.get(r.minute) ?? new Set<number>()).add(r.day)));
+  }
+  const out: WeekRow<T>[] = [];
+  for (const [item, hours] of rows)
+    for (const [minute, days] of hours) {
+      const spans: [number, number][] = [];
+      for (const d of [...days].sort((a, b) => a - b)) {
+        const last = spans[spans.length - 1];
+        if (last && last[1] === d - 1) last[1] = d;
+        else spans.push([d, d]);
       }
-      for (const p of group) p.lanes = lanesEnd.length;
-      out.push(...group);
-      group = [];
-    };
-    for (const p of placed) {
-      if (group.length && p.start >= groupEnd) close();
-      group.push(p);
-      groupEnd = Math.max(groupEnd, p.end);
+      out.push({ item, minute, spans });
     }
-    close();
-  }
-  return out;
+  return out.sort((a, b) => a.minute - b.minute || a.spans[0][0] - b.spans[0][0]);
 }
 
-/** The hours the grid shows: 6 h to 20 h, widened to hold every run. */
-export function hoursShown(items: readonly { start: number; end: number }[], from = 6, to = 20): [number, number] {
-  let a = from;
-  let b = to;
-  for (const i of items) {
-    a = Math.min(a, Math.floor(i.start / 60));
-    b = Math.max(b, Math.ceil(i.end / 60));
+/** The next time a schedule runs after `now`, within about two months; null when it cannot be told. */
+export function nextRun(schedule: string, now: number): number | null {
+  if (schedule.includes("T")) {
+    const at = Date.parse(schedule);
+    return at > now ? at : null;
   }
-  return [a, Math.min(24, b)];
+  for (let monday = weekStart(now), i = 0; i < 9; i++, monday += 7 * DAY_MS)
+    for (const o of occurrences(schedule, monday, 10_080)) {
+      const at = monday + o.day * DAY_MS + o.minute * 60_000;
+      if (at > now) return at;
+    }
+  return null;
 }
 
 /** « 14 au 20 déc. 2026 », « 28 déc. 2026 au 3 janv. 2027 ». */
