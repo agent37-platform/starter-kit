@@ -6,6 +6,7 @@ import { expertDisplayName } from "@/lib/experts";
 import { orderExperts } from "@/lib/expert-order";
 import { authViaBackoffice } from "@/lib/runtime-config";
 import { isCompanionProfile, type Companion } from "@/lib/companion";
+import { coffretBaseKey, coffretCardOf, coffretName, coffretTitle } from "@/lib/coffret";
 import { currentInstallation, currentInstance } from "@/lib/session";
 import { listInstanceProfiles } from "@/lib/hermes-profiles";
 import { ApiError, dbError } from "@/lib/http";
@@ -147,7 +148,13 @@ export async function userExperts(agents: AgentRow[]): Promise<UserExperts> {
   const experts: Expert[] = profiles.filter((p) => !isCompanionProfile(p.profileId)).map((p) => {
     const entry = matchCatalogue(catalogue.experts, p.profileId);
     const look = looks.get(p.profileId);
-    const { displayName, photoUrl } = presented(p.profileId, entry, look);
+    const shown = presented(p.profileId, entry, look);
+    // Un Expert du coffret de Noël : son prénom et son métier propres, et la photo du même Expert hors coffret.
+    const card = coffretCardOf({ catalogueKey: entry?.key ?? null, profileId: p.profileId });
+    const base = card && !shown.photoUrl ? catalogue.experts.find((e) => e.key === coffretBaseKey(card)) : null;
+    const displayName = card ? coffretName(shown.displayName, card) : shown.displayName;
+    const photoUrl = shown.photoUrl ?? (card ? entry?.portraitUrl ?? base?.avatarUrl ?? null : null);
+    const job = catalogueJob({ catalogueKey: entry?.key ?? null, profileId: p.profileId }, entry?.title ?? null);
     return {
       profileId: p.profileId,
       displayName,
@@ -156,8 +163,8 @@ export async function userExperts(agents: AgentRow[]): Promise<UserExperts> {
       gateway: p.gateway,
       distribution: p.distribution,
       catalogueKey: entry?.key ?? null,
-      role: entry?.role ?? null,
-      title: catalogueJob({ catalogueKey: entry?.key ?? null, profileId: p.profileId }, entry?.title ?? null),
+      role: card ? coffretTitle(card, job) : entry?.role ?? null,
+      title: card ? coffretTitle(card, job) : job,
       tagline: entry?.tagline ?? null,
       suggestions: entry?.suggestions ?? [],
       photoUrl,

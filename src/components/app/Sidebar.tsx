@@ -69,7 +69,9 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
   const experts = [...installed].sort((a, b) => expertRank(a) - expertRank(b));
   const ownAgentId = useOwnAgentId();
   // The first Experts as the menu shows them are read ahead: page, conversations and models.
-  const shown = groupByCycle(experts).flatMap((g) => g.experts);
+  // Un coffret de Noël : les Experts en une seule liste, sans titres de cycles (Leslie, 14/12).
+  const groups = coffret ? [{ cycle: null, experts }] : groupByCycle(experts);
+  const shown = groups.flatMap((g) => g.experts);
   const ahead = new Set(shown.slice(0, READ_AHEAD).map((e) => `${e.agentId}:${e.profileId}`));
   useReadAhead(shown);
   useWarmMenu(ownAgentId, shown);
@@ -109,6 +111,9 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
             // sa case, avec une petite marge, menu ouvert ou replié.
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logoUrl} alt="" className="size-10 shrink-0 rounded-xl bg-surface object-contain p-0.5" />
+          ) : coffret ? (
+            // Coffret de Noël sans logo connu : le Y de Yelema plutôt qu'une initiale (Leslie, 15/12, option B).
+            <Image src="/yelema_y_violet.svg" alt="" width={40} height={40} className="size-10 shrink-0" />
           ) : (
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand font-display text-lg font-bold text-on-brand">
               {(current?.name?.trim()[0] ?? "?").toUpperCase()}
@@ -117,7 +122,11 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
           {!collapsed && (
             <span className="min-w-0">
               <b className="block truncate text-[15px] text-ink">{current?.name ?? "…"}</b>
-              <span className="block text-[11px] text-ink-3">Espace de travail</span>
+              {coffret ? (
+                <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#B8892A] dark:text-[#E8C766]">Coffret de Noël</span>
+              ) : (
+                <span className="block text-[11px] text-ink-3">Espace de travail</span>
+              )}
             </span>
           )}
         </Link>
@@ -213,7 +222,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
         <div data-tour="nav-experts" className="px-2.5 pt-4 pb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-3">Mes Experts</div>
       )}
 
-      {groupByCycle(experts).map((g) => {
+      {groups.map((g) => {
         const folded =
           !collapsed && g.cycle !== null && (cycleChoice[g.cycle.key] ?? (experts.length > FOLD_FROM && !g.experts.some(isActive)));
         // Folded, a cycle shows the faces of its Experts instead of a count (Leslie, 02/11, option C).
@@ -260,7 +269,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
                   onNavigate={onNavigate}
                   readAhead={ahead.has(`${e.agentId}:${e.profileId}`)}
                   className={g.cycle && !collapsed ? "pl-4" : undefined}
-                  showCycle={!g.cycle}
+                  showCycle={!g.cycle && !coffret}
                 />
               ))}
           </div>
@@ -274,7 +283,8 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
         </p>
       )}
 
-      {!collapsed && ownAgentId && <CompanyChats agentId={ownAgentId} pathname={pathname} onNavigate={onNavigate} />}
+      {/* Le coffret n'a pas de chat d'entreprise (Leslie, 14/12). */}
+      {!collapsed && ownAgentId && !coffret && <CompanyChats agentId={ownAgentId} pathname={pathname} onNavigate={onNavigate} />}
 
       {!collapsed && (
         <Link

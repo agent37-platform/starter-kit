@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, ChevronRight, Folder, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Sparkles } from "lucide-react";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import { convKey } from "@/lib/activity";
 import { ComputerButton, ComputerDialog, ComputerMenuItem, ComputerPanel } from "@/components/experts/ExpertComputer";
 import { ExpertMoreMenu } from "@/components/experts/ExpertMoreMenu";
@@ -337,6 +338,7 @@ export function ChatView({
   const full = useChatFull();
   const sidePanel = useChatSidePanel();
   const hasComputer = Boolean(profile) && hasScreen(instance);
+  const coffretMode = useCoffretMode();
 
   // The documents this discussion produced: the « Livrables » button of the chat's bar lists them.
   const [docs, setDocs] = useState<TurnDoc[]>([]);
@@ -401,7 +403,8 @@ export function ChatView({
         </div>
         <div className="flex shrink-0 items-center gap-2">
         {profile && messages.length > 0 && <ConversationDocs agentId={agentId} docs={docs} google={google} folderHref={docsHref} />}
-        {inHeader && actionsSlot ? (
+        {/* Le coffret de Noël : ni « … » ni ordinateur ni tableau de bord dans l'en-tête (Leslie, 14/12). */}
+        {coffretMode ? null : inHeader && actionsSlot ? (
           createPortal(
             <ExpertMoreMenu onAction={onAction}>
               {hasComputer && <ComputerMenuItem />}

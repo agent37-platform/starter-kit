@@ -28,6 +28,35 @@ export const COFFRET_CARDS: readonly CoffretCard[] = [
 ];
 export const coffretCard = (slug: string): CoffretCard | null => COFFRET_CARDS.find((c) => c.slug === slug) ?? null;
 
+// ---- Les Experts du coffret dans l'app ----------------------------------------------------------------------
+
+const bare = (v: string): string => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+/** La carte d'un Expert installé, par sa clé de catalogue (`fatima-noel`) ou son profil ; `null` hors coffret. */
+export function coffretCardOf(e: { catalogueKey?: string | null; profileId: string }): CoffretCard | null {
+  for (const id of [e.catalogueKey, e.profileId]) {
+    const hit = id && COFFRET_CARDS.find((c) => new RegExp(`(^|[^a-z])${c.key}($|[^a-z])`).test(bare(id)));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** La clé du même Expert hors coffret (`fatima-noel` → `fatima`), pour reprendre sa photo ; aucune pour le Père Noël. */
+export const coffretBaseKey = (card: CoffretCard): string | null => (card.key !== "pere-noel" && card.key.endsWith("-noel") ? card.key.slice(0, -5) : null);
+
+/**
+ * Le nom montré d'un Expert du coffret : le prénom propre (« Djénéba ») à la place du nom technique que le
+ * back-office lui donne (« Djeneba noel »), mais jamais à la place d'un nom que le membre a choisi.
+ */
+export function coffretName(shown: string, card: CoffretCard): string {
+  const plain = bare(shown).replace(/[\s_-]+noel$/, "").replace(/[\s_-]+/g, " ");
+  return plain === bare(card.name) || plain === "pere" || plain === "" ? card.name : shown;
+}
+
+/** Le métier montré : celui de l'app, sauf le Père Noël, conteur (Leslie, 14/12). */
+export const coffretTitle = (card: CoffretCard, title: string | null): string | null =>
+  card.key === "pere-noel" ? "Conteur de Noël" : title && !/coffret|no[eë]l/i.test(title) ? title : card.role;
+
 /** L'accueil d'une conversation vide (l'Expert répond au premier message) ; `firstName` (l'inscrit) passe avant `greetName`. */
 export function welcomeOf(card: Pick<MemberCard, "expert" | "greetName">, firstName: string | null = null): string | null {
   const known = COFFRET_CARDS.find((c) => c.key === card.expert.key);
@@ -266,8 +295,8 @@ export function retryAfterSeconds(header: string | null | undefined): number | n
 /** Mode coffret : au moins une carte qui vaut encore (une carte annulée ne compte pas). */
 export const coffretMode = (cards: readonly MemberCard[]): boolean => cards.some((c) => c.state !== "void");
 
-/** Les écrans qui montrent d'autres personnes ou l'entreprise, fermés en mode coffret. */
-const COFFRET_HIDDEN = /^\/(equipe|echanges|parametres\/(membres|organigramme|entreprise|instances))(\/|$)/;
+/** Les écrans qui montrent d'autres personnes ou l'entreprise, et Analytics (Leslie, 14/12), fermés en mode coffret. */
+const COFFRET_HIDDEN = /^\/(equipe|echanges|parametres\/(membres|organigramme|entreprise|instances|analytics))(\/|$)/;
 export const coffretHidden = (pathname: string): boolean => COFFRET_HIDDEN.test(pathname);
 
 /** La carte du membre qui porte ce code ; sans code, la première de cet Expert. Jamais une carte annulée. */

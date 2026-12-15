@@ -198,3 +198,38 @@ test("connexion par e-mail : la carte ouverte d’abord, sinon les livrables d�
   assert.deepEqual(homeCard([card("a", "void"), card("c", "closed")]), { card: card("c", "closed"), tab: "files" });
   assert.equal(homeCard([card("a", "void")]), null);
 });
+
+// ---- Les Experts du coffret dans l'app ------------------------------------------------------------------
+import { coffretBaseKey as baseKey, coffretCardOf as cardOf, coffretName as nameOf, coffretTitle as titleOf } from "./coffret.ts";
+
+test("coffretCardOf : par clé de catalogue ou profil, jamais un Expert hors coffret", () => {
+  assert.equal(cardOf({ catalogueKey: "djeneba-noel", profileId: "x" })?.name, "Djénéba");
+  assert.equal(cardOf({ catalogueKey: null, profileId: "acme__fatima-noel" })?.name, "Fatima");
+  assert.equal(cardOf({ catalogueKey: "pere-noel", profileId: "u-abc123__pere-noel" })?.name, "Père Noël");
+  assert.equal(cardOf({ catalogueKey: "fatima", profileId: "acme__fatima" }), null);
+  assert.equal(cardOf({ catalogueKey: "djeneba", profileId: "djeneba-noelle" }), null);
+});
+
+test("coffretName : le prénom propre à la place du nom technique, jamais à la place d'un nom choisi", () => {
+  const djeneba = cardOf({ profileId: "djeneba-noel" })!;
+  const santa = cardOf({ profileId: "pere-noel" })!;
+  assert.equal(nameOf("Djeneba noel", djeneba), "Djénéba");
+  assert.equal(nameOf("Djénéba", djeneba), "Djénéba");
+  assert.equal(nameOf("Pere noel", santa), "Père Noël");
+  assert.equal(nameOf("Mon assistante", djeneba), "Mon assistante");
+});
+
+test("coffretTitle et coffretBaseKey", () => {
+  const koffi = cardOf({ profileId: "koffi-noel" })!;
+  const santa = cardOf({ profileId: "pere-noel" })!;
+  assert.equal(titleOf(santa, "coffret noel"), "Conteur de Noël");
+  assert.equal(titleOf(koffi, "Design de marque"), "Design de marque");
+  assert.equal(titleOf(koffi, "coffret noel"), "Design de marque");
+  assert.equal(baseKey(koffi), "koffi");
+  assert.equal(baseKey(santa), null);
+});
+
+test("coffretHidden ferme aussi Analytics", () => {
+  assert.equal(coffretHidden("/parametres/analytics"), true);
+  assert.equal(coffretHidden("/parametres/apparence"), false);
+});

@@ -20,7 +20,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const active = settingsEntry(pathname);
   const groups = SETTINGS_GROUPS.map((g) => ({
     ...g,
-    entries: g.entries.filter((e) => (!e.adminOnly || admin) && (!e.backoffice || authVia === "backoffice") && !(coffret && e.company)),
+    entries: g.entries.filter((e) => (!e.adminOnly || admin) && (!e.backoffice || authVia === "backoffice") && !(coffret && (e.company || e.noCoffret))),
   })).filter((g) => g.entries.length > 0);
 
   const nav = useRef<HTMLElement>(null);

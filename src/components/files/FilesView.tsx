@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { DRIVE_ABS, DRIVE_ROOT, fileLabel } from "@/lib/drive-paths";
 import { useExpertsIfAny } from "@/components/experts/ExpertsProvider";
 import { ownerOf as expertOfFolder } from "./useAllDeliverables";
+import { renamed } from "@/lib/expert-renames";
 import { DropOverlay } from "@/components/DropOverlay";
 import { HiddenFileInput } from "@/components/HiddenFileInput";
 import { FilePreview, ReducedImage } from "./FilePreview";
@@ -989,7 +990,7 @@ function EmptyFolder({
       <span className="mb-4 inline-flex size-12 items-center justify-center rounded-md bg-background text-primary shadow-sm">
         <Folder className="h-7 w-7" />
       </span>
-      <p className="text-sm font-medium text-foreground">{owner ? `Les livrables de ${owner} arriveront ici.` : "Ce dossier est vide."}</p>
+      <p className="text-sm font-medium text-foreground">{owner ? `Les livrables de ${renamed(owner)} arriveront ici.` : "Ce dossier est vide."}</p>
       <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
         {ask && (
           <Button size="sm" onClick={onAsk}>
