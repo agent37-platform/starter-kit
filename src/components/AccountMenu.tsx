@@ -8,6 +8,7 @@ import { askNotificationPermission, notificationSupport, type NotificationSuppor
 import { signOutEverywhere, useSupabase } from "@/lib/supabase/client";
 import { useWorkspace } from "@/components/WorkspaceProvider";
 import { usePublicConfig } from "@/components/PublicConfigProvider";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,7 +23,9 @@ import { cn } from "@/lib/utils";
 // espace appartient au back-office.
 export function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
   const supabase = useSupabase();
-  const { current, userEmail, userName, userAvatarUrl } = useWorkspace();
+  const { current, userEmail, userName, userFirstName, userAvatarUrl } = useWorkspace();
+  // Un coffret : le compte partagé « Accès E001 » ne se montre pas ; l'inscrit, et rien à régler.
+  const coffret = useCoffretMode();
   // The profile is the back office's: only there can the user change their own name.
   const editable = usePublicConfig().authVia === "backoffice";
   // Offered while the browser has not been asked yet; read after mount (no window on the server).
@@ -36,7 +39,7 @@ export function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
     else if (next === "denied") toast.info("Notifications refusées. Vous pouvez les autoriser dans les réglages du navigateur.");
   }
 
-  const shown = userName ?? userEmail;
+  const shown = coffret ? (userFirstName ?? "Invité") : (userName ?? userEmail);
   const initial = (shown.trim()[0] ?? "?").toUpperCase();
 
   async function signOut() {
@@ -59,7 +62,7 @@ export function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
             <span className="min-w-0 grow">
               <span className="block truncate text-sm font-semibold text-ink">{shown}</span>
               <small className="block truncate text-xs text-ink-3">
-                {current?.role === "admin" ? "Administrateur" : "Membre"}
+                {coffret ? current?.name : current?.role === "admin" ? "Administrateur" : "Membre"}
               </small>
             </span>
             <MoreHorizontal className="size-4 shrink-0 text-ink-3" />
@@ -72,12 +75,12 @@ export function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
           <Face url={userAvatarUrl} initial={initial} />
           <span className="min-w-0">
             <b className="block truncate text-sm">{shown}</b>
-            {userName && <small className="block truncate text-xs text-ink-3">{userEmail}</small>}
+            {userName && !coffret && <small className="block truncate text-xs text-ink-3">{userEmail}</small>}
             <small className="block truncate text-xs text-ink-3">{current?.name}</small>
           </span>
         </div>
 
-        {editable && (
+        {editable && !coffret && (
           <DropdownMenuItem asChild className="mt-1.5 gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
             <Link href="/parametres/profil">
               <UserRound className="size-4" />
@@ -85,15 +88,17 @@ export function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
             </Link>
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem asChild className={cn("gap-2.5 rounded-[10px] px-2.5 py-2 text-sm", !editable && "mt-1.5")}>
-          <Link href="/parametres">
-            <Settings2 className="size-4" />
-            Paramètres
-          </Link>
-        </DropdownMenuItem>
+        {!coffret && (
+          <DropdownMenuItem asChild className={cn("gap-2.5 rounded-[10px] px-2.5 py-2 text-sm", !editable && "mt-1.5")}>
+            <Link href="/parametres">
+              <Settings2 className="size-4" />
+              Paramètres
+            </Link>
+          </DropdownMenuItem>
+        )}
 
         {notif === "default" && (
-          <DropdownMenuItem onSelect={enableNotifications} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
+          <DropdownMenuItem onSelect={enableNotifications} className={cn("gap-2.5 rounded-[10px] px-2.5 py-2 text-sm", coffret && "mt-1.5")}>
             <Bell className="size-4" />
             Activer les notifications
           </DropdownMenuItem>
