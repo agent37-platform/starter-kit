@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { activatedView, cardView, POLL_DEADLINE_MS, POLL_MS, retryable, sessionOutcome, stepOf, type CardView } from "@/lib/coffret";
 import { wipeDevice } from "@/lib/device-cache-client";
 import { within } from "@/lib/first-screen";
-import { ExpertCard, GOLD, GOLD_BUTTON, NoelHeading, NoelShell } from "./NoelShell";
+import { ExpertCard, GOLD_BUTTON, NoelHeading, NoelShell } from "./NoelShell";
 
 // Un code, de l'arrivée à la conversation, sans rien demander : l'accès s'ouvre, l'Expert se prépare, la session s'ouvre.
 // Le navigateur ne parle qu'aux routes `/noel/c/<code>/*` de ce site ; le back-office reste derrière le serveur.
@@ -125,7 +125,6 @@ export function NoelEntry({ code, initial, hasSession, photoUrl }: { code: strin
           <button type="button" onClick={() => setStep("waiting")} className={GOLD_BUTTON}>Réessayer</button>
         </>
       )}
-      <p className={`text-center text-[12px] ${GOLD} opacity-80`}>Yelema · Coffret de Noël 2026</p>
     </NoelShell>
   );
 }
