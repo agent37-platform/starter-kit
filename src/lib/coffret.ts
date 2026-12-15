@@ -44,6 +44,17 @@ export function coffretCardOf(e: { catalogueKey?: string | null; profileId: stri
 /** La clé du même Expert hors coffret (`fatima-noel` → `fatima`), pour reprendre sa photo ; aucune pour le Père Noël. */
 export const coffretBaseKey = (card: CoffretCard): string | null => (card.key !== "pere-noel" && card.key.endsWith("-noel") ? card.key.slice(0, -5) : null);
 
+/** La clé par laquelle le back-office ouvre un appel : celle du catalogue, sinon celle de la carte du coffret. */
+export const callKeyOf = (e: { catalogueKey?: string | null; profileId: string }): string | null => e.catalogueKey ?? coffretCardOf(e)?.key ?? null;
+
+/** La voix par défaut d'un Expert du coffret : celle du même Expert hors coffret, Nicolas pour le Père Noël ; null hors coffret. */
+export function coffretVoiceOf(key: string): { base: string } | { voice: string; pronoun: "il" } | null {
+  const card = COFFRET_CARDS.find((c) => c.key === key);
+  if (!card) return null;
+  const base = coffretBaseKey(card);
+  return base ? { base } : { voice: "nicolas", pronoun: "il" };
+}
+
 /**
  * Le nom montré d'un Expert du coffret : le prénom propre (« Djénéba ») à la place du nom technique que le
  * back-office lui donne (« Djeneba noel »), mais jamais à la place d'un nom que le membre a choisi.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activatedView, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
+import { activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
@@ -234,4 +234,15 @@ test("coffretTitle et coffretBaseKey", () => {
 test("coffretHidden ferme aussi Analytics", () => {
   assert.equal(coffretHidden("/parametres/analytics"), true);
   assert.equal(coffretHidden("/parametres/apparence"), false);
+});
+
+test("a coffret Expert is called by its card's key, with the voice of the same Expert outside the coffret", () => {
+  assert.equal(callKeyOf({ catalogueKey: null, profileId: "e001__koffi-noel" }), "koffi-noel");
+  assert.equal(callKeyOf({ catalogueKey: null, profileId: "e001__pere-noel" }), "pere-noel");
+  assert.equal(callKeyOf({ catalogueKey: "fatima", profileId: "fatima" }), "fatima");
+  assert.equal(callKeyOf({ catalogueKey: null, profileId: "notes-internes" }), null);
+  assert.deepEqual(coffretVoiceOf("koffi-noel"), { base: "koffi" });
+  assert.deepEqual(coffretVoiceOf("djeneba-noel"), { base: "djeneba" });
+  assert.deepEqual(coffretVoiceOf("pere-noel"), { voice: "nicolas", pronoun: "il" });
+  assert.equal(coffretVoiceOf("koffi"), null);
 });

@@ -64,6 +64,11 @@ test("an Expert's own default voice: one of the new French voices of its gender,
   assert.equal(chosenVoice(voices, { language: "fr", voices: { fr: "v7" } }, { key: "fatima", pronoun: "elle" })?.key, "v7");
   assert.equal(chosenVoice(voices, { language: "fr", voices: {} }, { key: "fatima", pronoun: "elle" })?.key, her?.key);
   assert.equal(chosenVoice(voices, { language: "fr", voices: {} }, { key: "x", pronoun: null })?.key, "aicha");
+  // An Expert's own voice (the Père Noël's) comes before the spread; a voice chosen still wins.
+  const santa = { key: "pere-noel", pronoun: "il" as const, voice: "v5" };
+  assert.equal(chosenVoice(voices, { language: "fr", voices: {} }, santa)?.key, "v5");
+  assert.equal(chosenVoice(voices, { language: "fr", voices: { fr: "v7" } }, santa)?.key, "v7");
+  assert.ok(["v4", "v5", "v6"].includes(expertDefaultVoice(voices, "fr", { ...santa, voice: "absent" })?.key ?? ""));
 });
 
 test("stored voice settings: read leniently, anything unreadable is no setting", () => {
