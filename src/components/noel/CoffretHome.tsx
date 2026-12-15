@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Check, Gift, MessageCircle } from "lucide-react";
+import { Gift, MessageCircle } from "lucide-react";
 import { useWorkspace } from "@/components/WorkspaceProvider";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { CallButton } from "@/components/voice/CallButton";
-import { FESTIVE_CSS, Garland, Snow } from "@/components/noel/NoelShell";
+import { FESTIVE_CSS, Snow } from "@/components/noel/NoelShell";
 import { coffretCardOf, helloName } from "@/lib/coffret";
 import { expertRank } from "@/lib/expert-cycle";
 import { agentTabPath } from "@/lib/expert-tabs";
@@ -24,13 +24,14 @@ export function CoffretHome() {
     <div className="relative min-h-full shrink-0 overflow-hidden">
       <style>{FESTIVE_CSS}</style>
       <Snow tint="#C9A23F" scope="absolute" />
-      <div className="relative z-10 mx-auto w-full max-w-[960px] px-4 pb-16 pt-8 sm:px-8 sm:pt-14">
-        <Garland className="mx-auto mb-3 h-auto w-full max-w-[320px] sm:max-w-[440px]" />
+      <PineGarland className="relative z-0 block h-[96px] w-full sm:hidden" fit="slice" />
+      <PineGarland className="relative z-0 hidden h-auto w-full sm:block" fit="meet" />
+      <div className="relative z-10 mx-auto w-full max-w-[960px] px-4 pb-16 pt-2 sm:px-8 sm:pt-0">
         <h1 className="flex flex-col items-center justify-center gap-1 text-center font-display text-[30px] font-bold leading-tight tracking-tight text-ink sm:flex-row sm:gap-3 sm:text-[42px]">
           <Tree />
           <span>{hello ? `Joyeuses fêtes, ${hello}` : "Joyeuses fêtes"}</span>
         </h1>
-        <p className="mt-2 text-center text-[15px] text-ink-2">Tes Experts ont chacun un cadeau pour toi.</p>
+        <p className="mt-2 text-center text-[15px] text-ink-2">Vos Experts ont chacun un cadeau pour vous.</p>
 
         {loading && team.length === 0 ? (
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
@@ -70,16 +71,8 @@ function GiftCard({ expert }: { expert: Expert }) {
         <p className="mt-3 flex items-start gap-2 rounded-2xl bg-[#FBF3DA] px-3 py-2.5 text-[14.5px] font-semibold text-[#5A4310] dark:bg-[#E8C766]/15 dark:text-[#F3E3AE]">
           <Gift className="mt-0.5 size-4 shrink-0 text-[#B8892A] dark:text-[#E8C766]" aria-hidden />
           <span>
-            <span className="block text-[11.5px] font-bold uppercase tracking-wide text-[#B8892A] dark:text-[#E8C766]">Ton cadeau</span>
+            <span className="block text-[11.5px] font-bold uppercase tracking-wide text-[#B8892A] dark:text-[#E8C766]">Votre cadeau</span>
             {card.gift}
-            <ul className="mt-1.5 space-y-1 text-[13.5px] font-medium text-[#6B5320] dark:text-[#EADBA8]">
-              {card.gifts.map((g) => (
-                <li key={g} className="flex items-start gap-1.5">
-                  <Check className="mt-[3px] size-3.5 shrink-0 text-[#B8892A] dark:text-[#E8C766]" aria-hidden />
-                  {g}
-                </li>
-              ))}
-            </ul>
           </span>
         </p>
       )}
@@ -119,6 +112,65 @@ function Ribbon() {
       <path d="M20 18c-4-8-12-9-12-4s8 5 12 4Zm0 0c4-8 12-9 12-4s-8 5-12 4Z" fill="#E8C766" />
       <path d="M18 19l-5 12 4-2 2 4 2-13zm4 0l5 12-4-2-2 4-2-13z" fill="#C9A23F" />
       <circle cx="20" cy="18" r="2.6" fill="#B8892A" />
+    </svg>
+  );
+}
+
+// La guirlande de sapin en haut de l'accueil (Leslie, 15/12 : « plus festif ») : branches vertes en festons,
+// nœuds rouges, petites lumières qui scintillent et boules suspendues, d'un bord à l'autre.
+const SWAGS = 4;
+const W = 1200;
+const LIGHTS = ["#F3C94B", "#E5484D", "#FFFFFF", "#7BC47F"];
+const BALLS: { x: number; len: number; r: number; c: string }[] = [
+  { x: 150, len: 34, r: 13, c: "#C8323C" },
+  { x: 225, len: 18, r: 9, c: "#E8C766" },
+  { x: 450, len: 40, r: 14, c: "#E8C766" },
+  { x: 525, len: 22, r: 10, c: "#2F8F5B" },
+  { x: 750, len: 30, r: 13, c: "#C8323C" },
+  { x: 825, len: 16, r: 9, c: "#E8C766" },
+  { x: 1050, len: 38, r: 14, c: "#2F8F5B" },
+  { x: 975, len: 20, r: 10, c: "#C8323C" },
+];
+
+function swagY(x: number): number {
+  const w = W / SWAGS;
+  const t = (x % w) / w;
+  return 18 + 44 * 4 * t * (1 - t);
+}
+
+function PineGarland({ className, fit }: { className: string; fit: "slice" | "meet" }) {
+  const w = W / SWAGS;
+  const path = Array.from({ length: SWAGS }, (_, i) => `M${i * w} 18 Q${i * w + w / 2} 106 ${(i + 1) * w} 18`).join(" ");
+  const lights = Array.from({ length: 29 }, (_, i) => {
+    const x = 20 + i * 40 + (i % 2 ? 6 : -6);
+    return { x, y: swagY(x) + (i % 2 ? 9 : -9), c: LIGHTS[i % LIGHTS.length], d: (i % 5) * 0.45 };
+  });
+  return (
+    <svg aria-hidden viewBox={`0 0 ${W} 150`} preserveAspectRatio={`xMidYMin ${fit}`} className={`pointer-events-none ${className}`}>
+      {BALLS.map((b) => {
+        const top = swagY(b.x) + 6;
+        return (
+          <g key={b.x}>
+            <line x1={b.x} y1={top} x2={b.x} y2={top + b.len} stroke="#B8892A" strokeWidth="1.4" />
+            <rect x={b.x - 3.5} y={top + b.len - 3} width="7" height="5" rx="1" fill="#C9A23F" />
+            <circle cx={b.x} cy={top + b.len + b.r} r={b.r} fill={b.c} />
+            <circle cx={b.x - b.r / 3} cy={top + b.len + b.r * 0.62} r={b.r / 3.2} fill="#fff" opacity=".45" />
+          </g>
+        );
+      })}
+      <path d={path} fill="none" stroke="#1E5E3D" strokeWidth="22" strokeLinecap="round" />
+      <path d={path} fill="none" stroke="#2F8F5B" strokeWidth="14" strokeLinecap="round" strokeDasharray="3 5" />
+      <path d={path} fill="none" stroke="#5DB57E" strokeWidth="6" strokeLinecap="round" strokeDasharray="2 9" />
+      {lights.map((l, i) => (
+        <circle key={i} className="noel-twinkle" style={{ animationDelay: `${l.d}s` }} cx={l.x} cy={l.y} r="4.2" fill={l.c} />
+      ))}
+      {Array.from({ length: SWAGS + 1 }, (_, i) => (
+        <g key={i} transform={`translate(${i * w} 16)`}>
+          <path d="M0 0c-6-10-20-12-20-4s14 7 20 4Zm0 0c6-10 20-12 20-4s-14 7-20 4Z" fill="#C8323C" />
+          <path d="M-2 2l-9 20 6-3 3 6 3-23zm4 0l9 20-6-3-3 6-3-23z" fill="#A6262F" />
+          <circle r="4" fill="#8E1F27" />
+        </g>
+      ))}
     </svg>
   );
 }

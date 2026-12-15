@@ -1,5 +1,6 @@
 "use client";
 
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -77,7 +78,12 @@ function YeleHint({ onOpen, onClose, className }: { onOpen: () => void; onClose:
   );
 }
 
+// Pas de Yélé pour les comptes du coffret de Noël (Leslie, 15/12) : les six Experts suffisent pendant le test.
 export function YeleTopButton() {
+  return useCoffretMode() ? null : <YeleTopButtonInner />;
+}
+
+function YeleTopButtonInner() {
   const { companion } = useExpertsContext();
   const hydrated = useHydrated();
   const [hint, hintDone] = useFirstHint(Boolean(companion) && hydrated);
@@ -104,7 +110,12 @@ export function YeleTopButton() {
   );
 }
 
+// Pas de Yélé pour les comptes du coffret de Noël (Leslie, 15/12) : les six Experts suffisent pendant le test.
 export function YeleBubble() {
+  return useCoffretMode() ? null : <YeleBubbleInner />;
+}
+
+function YeleBubbleInner() {
   const { companion } = useExpertsContext();
   const [open, setOpen] = useState(false);
   // An expert's workspace keeps its chat composer at the bottom: there the bubble is a round in the
