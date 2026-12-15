@@ -63,7 +63,7 @@ Two planes, one `sk_live_` key — and this template now drives **both**. The
 
 Exec is the one row not called on `api.agent37.com`: this app sends it to
 `https://sandbox.agent37.app/v1/instances/{id}/exec` with the `X-Agent37-Key` header, which the
-machine the instance runs on answers directly. The `api.agent37.com` form still works, a hop slower.
+machine the instance runs on answers directly.
 
 The **Integrations** tab is also control plane: it manages a per-agent Composio
 entity through `/instances/{id}/integrations/*` (toolkits / connect / connections).

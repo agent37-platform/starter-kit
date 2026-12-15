@@ -25,7 +25,7 @@ const BASE = "https://api.agent37.com";
 const INSTANCE_DOMAIN = "agent37.app";
 
 // exec is answered by the machine the instance runs on, at this address, with the raw key in
-// X-Agent37-Key. api.agent37.com/v1/instances/{id}/exec still works but forwards here, a hop slower.
+// X-Agent37-Key.
 const SANDBOX_BASE = "https://sandbox.agent37.app";
 
 function instanceBaseUrl(id: string): string {
