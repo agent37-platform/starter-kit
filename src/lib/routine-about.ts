@@ -122,6 +122,10 @@ export function aboutRoutine(r: Pick<Routine, "name" | "task" | "summary">): str
   return BY_NAME.get(key(r.name)) ?? summarize(readableTask(r.task));
 }
 
+/** What the routine's sheet shows: a member's own task whole, as written; one written for the Expert in plain words. */
+export const routineWhat = (r: Pick<Routine, "name" | "task" | "summary">): string =>
+  r.task.trim() && !isExpertBrief(r.task) ? r.task.trim() : aboutRoutine(r);
+
 // Routines withdrawn from the Experts: an instance installed before keeps its paused copy, no longer offered.
 const RETIRED = new Set(["conseil des ministres"]);
 

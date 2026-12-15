@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { aboutRoutine, isExpertBrief, isRetiredOffer } from "./routine-about.ts";
+import { aboutRoutine, isExpertBrief, isRetiredOffer, routineWhat } from "./routine-about.ts";
 
 const r = (name: string, task: string, summary = "") => ({ name, task, summary });
 const BRIEF = 'Tu es Djénéba. Regarde les réunions de l\'agenda. Charge la compétence `x` (`skill_view("a", "references/x/SKILL.md")`).';
@@ -25,4 +25,11 @@ test("a withdrawn routine is no longer offered, but one turned on stays", () => 
   assert.equal(isRetiredOffer({ name: "Conseil des ministres (Djénéba)", suggested: true }), true);
   assert.equal(isRetiredOffer({ name: "Conseil des ministres", suggested: false }), false);
   assert.equal(isRetiredOffer({ name: "Point du lundi", suggested: true }), false);
+});
+
+test("the sheet shows a member's own task whole, a shipped one as its plain sentence", () => {
+  const own = "Envoie-moi les ventes du week-end. Ajoute les retours.\nCompare à la semaine passée.";
+  assert.equal(routineWhat(r("Point du lundi", own)), own);
+  assert.match(routineWhat(r("Après chaque réunion", BRIEF)), /^Dès qu’une réunion est finie/);
+  assert.equal(routineWhat(r("Sans consigne", "  ", "Le résumé.")), "Le résumé.");
 });
