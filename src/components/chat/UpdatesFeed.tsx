@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Clock, CornerDownRight, Folder, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { useActivityState, useNotifications } from "@/components/activity/ActivityProvider";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
@@ -11,7 +12,7 @@ import { projectsOf, type ChatProject } from "@/lib/chat-marks";
 import { cleanReply } from "@/lib/chat-errors";
 import { proposalLabel } from "@/lib/proposals";
 import { agentTabPath } from "@/lib/expert-tabs";
-import { teamProposals } from "@/lib/team-updates";
+import { digHome, digMessage, teamProposals, updatesHost } from "@/lib/team-updates";
 import type { Expert } from "@/lib/types";
 import { DocumentCards } from "@/components/chat/DocumentCards";
 import { turnDocs } from "@/lib/drive-links";
@@ -38,12 +39,21 @@ export function takeQueuedReply(sessionId: string): string | null {
   queued.delete(sessionId);
   return t;
 }
+// « Creuser avec Djénéba »: the first message of a new conversation in her space, and the project it goes in.
+let queuedNew: { text: string; projectId: string | null } | null = null;
+export function takeQueuedNewChat(): { text: string; projectId: string | null } | null {
+  const t = queuedNew;
+  queuedNew = null;
+  return t;
+}
 
 // The name the client gave the Expert, its first word: « Aminata », never « Aminata Koné ».
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+const fold = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
 
 export function UpdatesFeed() {
-  const { agentId, profile, sessions, selectSession } = useChatContext();
+  const { agentId, profile, sessions, selectSession, startNewChat } = useChatContext();
+  const { experts } = useExpertsContext();
   const router = useRouter();
   const activity = useActivityState();
   const { markRead } = useNotifications();
@@ -115,13 +125,25 @@ export function UpdatesFeed() {
     return facts.map((f, i) => ({ r, s, index: i, key: factKey(r.key, i), title: f.title, text: f.text }));
   });
   // Taken up with the proposing Expert's key, then opened in its space.
-  const open = (it: Item, project: ChatProject | null, reply?: string) => {
+  const take = (it: Item, project: ChatProject | null) =>
     update((m) => {
       const next = dig(m, it.r.key, project?.id);
       return it.index < 0 ? next : dig(next, it.key);
     });
+  const open = (it: Item, project: ChatProject | null, reply?: string) => {
+    take(it, project);
     if (reply) queued.set(it.s.session_id, reply);
     goTo(it.r);
+  };
+  // In the team's Updates, a card that names another Expert is dug with Djénéba (Leslie, 14/12): a new conversation
+  // here, opened by who proposed what, filed in her project of the same name. Her own cards open as before.
+  const host = team.team ? updatesHost(experts) : null;
+  const digsHere = (it: Item) => !!host && !here(it.r.expert) && here(host) && digHome(`${it.title}\n${it.text ?? ""}`, it.r.expert, experts, host) === "host";
+  const digWithHost = (it: Item, project: ChatProject | null) => {
+    take(it, project);
+    const mine = project ? projectsOf(marks, expertKey(agentId, profile ?? "")).find((p) => fold(p.name) === fold(project.name)) : undefined;
+    queuedNew = { text: digMessage(it.r.expert.displayName, it.title, it.text ?? ""), projectId: mine?.id ?? null };
+    startNewChat();
   };
 
   const shown = items.filter((it) => !later.has(it.key));
@@ -149,6 +171,7 @@ export function UpdatesFeed() {
     const project = projectOf(it.r, text ?? "");
     const taken = dug.has(it.key);
     const many = it.index >= 0;
+    const withHost = digsHere(it);
     // The work already done shows itself (Leslie, 10/12 : « le livrable quasi prêt, que ça soit plus visuel ») : its first page, then Télécharger.
     const docs = text ? turnDocs(text, []) : [];
     const summary = text === undefined ? null : frenchSpacing(many ? factBody(text, title) : updateSummary(text));
@@ -213,8 +236,13 @@ export function UpdatesFeed() {
             <button type="button" onClick={() => open(it, project, many ? `Oui, vas-y pour : « ${title} »` : "Oui, vas-y.")} className="inline-flex min-h-9 items-center rounded-full bg-brand px-4 text-[13.5px] font-semibold text-on-brand hover:bg-brand/90">
               Oui, vas-y
             </button>
-            <button type="button" onClick={() => open(it, project, many ? `Creusons ce point : « ${title} »` : undefined)} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line px-4 text-[13.5px] font-semibold text-ink hover:bg-soft">
-              <CornerDownRight className="size-4" aria-hidden /> Creuser
+            <button
+              type="button"
+              data-dig={withHost ? "host" : "proposer"}
+              onClick={() => (withHost ? digWithHost(it, project) : open(it, project, many ? `Creusons ce point : « ${title} »` : undefined))}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line px-4 text-[13.5px] font-semibold text-ink hover:bg-soft"
+            >
+              <CornerDownRight className="size-4" aria-hidden /> {withHost && host ? `Creuser avec ${firstName(host.displayName)}` : "Creuser"}
             </button>
             <button
               type="button"

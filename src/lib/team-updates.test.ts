@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { NO_MARKS } from "./chat-marks.ts";
 import { EMPTY_ACTIVITY, expertActivity, type ActivityState } from "./activity.ts";
-import { isProposalNote, isUpdatesHost, noteHome, teamProposalTitle, teamProposals, unreadUpdates, updatesHost, updatesMode, updatesSpaces } from "./team-updates.ts";
+import { digHome, digMessage, dugChatProject, isProposalNote, isUpdatesHost, noteHome, teamProposalTitle, teamProposals, unreadUpdates, updatesHost, updatesMode, updatesSpaces } from "./team-updates.ts";
 
 type E = { agentId: string; profileId: string; catalogueKey: string | null; displayName: string };
 const dje: E = { agentId: "a1", profileId: "unifood__djeneba", catalogueKey: "djeneba", displayName: "Aminata" };
@@ -98,4 +98,65 @@ test("the Experts menu: Fatima keeps her answers and taken proposals, Djénéba 
 test("the bell names who proposes", () => {
   assert.equal(teamProposalTitle("Fatima", "Les ventes montent"), "Fatima propose : Les ventes montent");
   assert.equal(teamProposalTitle("Fatima", null), "Fatima vous propose");
+});
+
+test("« Creuser » goes to Djénéba when the card names another Expert, accents aside, as a whole word", () => {
+  const mam = { agentId: "a1", profileId: "unifood__mamadou", catalogueKey: "mamadou", displayName: "Mamadou" };
+  const ade = { agentId: "a1", profileId: "unifood__adele", catalogueKey: "adele", displayName: "Adèle" };
+  const crew = [...team, mam, ade];
+  assert.equal(digHome("Je propose de caler la campagne avec Mamadou avant vendredi.", fat, crew, dje), "host");
+  assert.equal(digHome("Voir avec ADELE pour le budget.", fat, crew, dje), "host");
+  // A compound first name is a person.
+  assert.equal(digHome("Voir avec Adèle-Marie pour le budget.", fat, crew, dje), "proposer");
+  // Inside another word, never.
+  assert.equal(digHome("Les Mamadoulais ont signé.", fat, crew, dje), "proposer");
+  // A person of the client who is no Expert.
+  assert.equal(digHome("Relancer Christelle sur le devis.", fat, crew, dje), "proposer");
+  // The proposer naming himself.
+  assert.equal(digHome("Fatima a préparé trois relances.", fat, crew, dje), "proposer");
+  // Without Djénéba, always the proposer.
+  assert.equal(digHome("Avec Mamadou.", fat, [fat, mam], null), "proposer");
+});
+
+test("a renamed Expert is found by the name shown, and by its catalogue name", () => {
+  const vic = { agentId: "a1", profileId: "sacri__kouassi", catalogueKey: "kouassi", displayName: "Victor", defaultName: "Kouassi" };
+  const crew = [...team, vic];
+  assert.equal(digHome("Victor a trouvé deux offres.", fat, crew, dje), "host");
+  assert.equal(digHome("Kouassi a trouvé deux offres.", fat, crew, dje), "host");
+  // Djénéba renamed Aminata: naming her sends the card to her too.
+  assert.equal(digHome("Aminata pourra le mettre à l'agenda.", fat, crew, dje), "host");
+});
+
+test("an Expert named in several words by the catalogue is found by that whole name, never by its first common word", () => {
+  const noel = { agentId: "a1", profileId: "unifood__pere-noel", catalogueKey: "pere-noel", displayName: "Père Noël", defaultName: "Père Noël" };
+  const crew = [...team, noel];
+  assert.equal(digHome("Une vidéo du Père Noël pour vos clients.", fat, crew, dje), "host");
+  assert.equal(digHome("Un cadeau pour le père de famille.", fat, crew, dje), "proposer");
+  // Renamed, by the first word shown and by the catalogue's whole name.
+  const nico = { ...noel, displayName: "Nicolas Mensah" };
+  assert.equal(digHome("Nicolas a écrit le conte.", fat, [...team, nico], dje), "host");
+  assert.equal(digHome("Le Père Noël a écrit le conte.", fat, [...team, nico], dje), "host");
+  assert.equal(digHome("Le père a écrit le conte.", fat, [...team, nico], dje), "proposer");
+});
+
+test("Djénéba's own proposal stays hers, whatever it names", () => {
+  assert.equal(digHome("Rien de particulier.", dje, team, dje), "host");
+  assert.equal(digHome("Fatima et Koffi doivent se voir.", dje, team, dje), "host");
+});
+
+test("the first message with Djénéba names who proposed what, then the card in plain words", () => {
+  assert.equal(digMessage("Fatima Traoré", " Relance Orange ", ""), "Creusons ce point de Fatima : « Relance Orange »");
+  assert.equal(
+    digMessage("Fatima", "Relance", "  Voir **Mamadou** demain.\n\n\n\n<yelema-card>{}</yelema-card>Ensuite le devis.  "),
+    "Creusons ce point de Fatima : « Relance »\n\nVoir Mamadou demain.\n\nEnsuite le devis."
+  );
+  const long = digMessage("Koffi", "Long", "a".repeat(3000));
+  assert.ok(long.length < 1600);
+  assert.ok(long.endsWith("…"));
+});
+
+test("the conversation dug with Djénéba is filed in her project, never one the member opened meanwhile", () => {
+  const pending = { projectId: "p1", known: ["s1", "s2"] };
+  assert.equal(dugChatProject(pending, "s9"), "p1");
+  assert.equal(dugChatProject(pending, "s2"), null);
 });

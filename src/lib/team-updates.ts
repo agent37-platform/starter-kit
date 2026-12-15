@@ -108,3 +108,68 @@ export function teamProposalTitle(name: string, subject?: string | null): string
   const t = subject?.trim();
   return t ? `${name} propose : ${t}` : `${name} vous propose`;
 }
+
+// « Creuser » follows what the card says (Leslie, 14/12): a card that names another Expert of the team, or one Djénéba
+// brought up herself, is dug with Djénéba, who coordinates; any other stays with the Expert who proposes it.
+
+export interface NamedExpert extends UpdatesExpert {
+  displayName: string;
+  /** Its name at the catalogue (« Djénéba », « Père Noël »), even once renamed. */
+  defaultName?: string | null;
+}
+
+const foldName = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+// A hyphen joins a compound first name (« Adèle-Marie »): a person, never the Expert.
+const wordsOf = (t: string) => ` ${foldName(t).replace(/[^\p{L}\p{N}-]+/gu, " ").trim()} `;
+const first = (name: string | null | undefined) => (name ?? "").trim().split(/\s+/)[0] ?? "";
+
+/**
+ * The names an Expert goes by in a text: the catalogue's whole (« Père Noël », never « Père »), and the one shown, its
+ * first word when the client typed another name.
+ */
+export function namesOf(e: NamedExpert): string[] {
+  const own = wordsOf(e.defaultName ?? "").trim();
+  const shown = wordsOf(e.displayName).trim();
+  return [...new Set([own, shown === own ? own : first(shown)].filter((n) => n.length >= 2))];
+}
+
+/** Whether `text` names an Expert of the team other than the proposer, as a whole word, accents aside. */
+export function namesAnotherExpert(text: string, proposer: UpdatesExpert, team: readonly NamedExpert[]): boolean {
+  const hay = wordsOf(text);
+  return team.some((e) => !same(e, proposer.agentId, proposer.profileId) && namesOf(e).some((n) => hay.includes(` ${n} `)));
+}
+
+/** Where « Creuser » goes: Djénéba's space when the card names another Expert or is hers, else the proposer's. */
+export function digHome(text: string, proposer: UpdatesExpert, team: readonly NamedExpert[], host: UpdatesExpert | null): "host" | "proposer" {
+  if (!host) return "proposer";
+  if (same(host, proposer.agentId, proposer.profileId)) return "host";
+  return namesAnotherExpert(text, proposer, team) ? "host" : "proposer";
+}
+
+/** The first message of the conversation opened with Djénéba: who proposed what, then the card's text. */
+export function digMessage(proposerName: string, title: string, text: string, max = 1500): string {
+  const head = `Creusons ce point de ${first(proposerName) || proposerName} : « ${title.trim()} »`;
+  // Plain words: the app's cards, tags, code and bold marks out.
+  const body = text
+    .replace(/<(yelema-[\w-]+)[^>]*>[\s\S]*?<\/\1>/g, "\n")
+    .replace(/```[\s\S]*?(```|$)/g, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\*\*|__/g, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (!body) return head;
+  return `${head}\n\n${body.length > max ? `${body.slice(0, max - 1).trimEnd()}…` : body}`;
+}
+
+/** A conversation started by « Creuser avec Djénéba », to file in her project once Hermes gives it its id. */
+export interface DugChat {
+  projectId: string;
+  /** Her conversations before it: one the member opens meanwhile is never filed. */
+  known: readonly string[];
+}
+
+/** The project `sessionId` goes in: the new conversation's, null for one that was already there. */
+export function dugChatProject(pending: DugChat, sessionId: string): string | null {
+  return pending.known.includes(sessionId) ? null : pending.projectId;
+}
