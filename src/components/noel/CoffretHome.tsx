@@ -7,7 +7,7 @@ import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { CallButton } from "@/components/voice/CallButton";
 import { FESTIVE_CSS, Snow } from "@/components/noel/NoelShell";
-import { coffretCardOf, helloName } from "@/lib/coffret";
+import { callKeyOf, coffretCardOf, helloName } from "@/lib/coffret";
 import { expertRank } from "@/lib/expert-cycle";
 import { agentTabPath } from "@/lib/expert-tabs";
 import type { Expert } from "@/lib/types";
@@ -53,7 +53,8 @@ export function CoffretHome() {
 
 function GiftCard({ expert }: { expert: Expert }) {
   const card = coffretCardOf(expert);
-  const callee = expert.catalogueKey ? { key: expert.catalogueKey, name: expert.displayName, photoUrl: expert.photoUrl ?? null } : null;
+  const key = callKeyOf(expert);
+  const callee = key ? { key, name: expert.displayName, photoUrl: expert.photoUrl ?? null } : null;
   const subtitle = expert.title ?? expert.role ?? "";
   return (
     <section className="relative flex flex-col overflow-hidden rounded-[22px] border border-[#E8C766]/50 bg-surface p-4 shadow-[0_14px_34px_-22px_rgb(48_22_103_/_0.45)]">

@@ -153,9 +153,11 @@ const SPREAD: Record<"elle" | "il", string[]> = { elle: ["Adèle", "Emma", "Cél
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
 /** The voice an Expert takes by default in French: always the same one for the same Expert; null when unknown. */
-export type VoiceExpert = { key: string; pronoun: "elle" | "il" | null; /** Its place among the catalogue's Experts of the same gender: they take the voices in turn. */ rank?: number };
+export type VoiceExpert = { key: string; pronoun: "elle" | "il" | null; /** Its place among the catalogue's Experts of the same gender: they take the voices in turn. */ rank?: number; /** Its own voice, when it has one (the coffret's Père Noël). */ voice?: string };
 
 export function expertDefaultVoice(voices: VoiceOption[], language: VoiceLanguage, expert?: VoiceExpert): VoiceOption | null {
+  const own = expert?.voice ? voices.find((v) => v.language === language && v.key === expert.voice) : undefined;
+  if (own) return own;
   if (language !== "fr" || !expert?.pronoun) return null;
   const pool = SPREAD[expert.pronoun].flatMap((name) => voices.filter((v) => v.language === "fr" && plain(v.label) === plain(name)).slice(0, 1));
   if (!pool.length) return null;

@@ -19,6 +19,7 @@ import { expertDisplayName } from "@/lib/experts";
 import { DRIVE_ROOT } from "@/lib/drive-paths";
 import { readHandoff, type Handoff } from "@/lib/chat-handoff";
 import { inboxOf } from "@/lib/mail";
+import { callKeyOf } from "@/lib/coffret";
 import { ChatProvider } from "@/components/chat/ChatProvider";
 import { ChatSidebar } from "@/components/chat/ChatSidebar";
 import { ChatView, hasScreen } from "@/components/chat/ChatView";
@@ -145,22 +146,23 @@ export function AgentWorkspace({
   };
   // Routines belong to an expert's profile: the instance's default home has none here. E-mails show
   // for catalogue experts whenever the workspace mail module is enabled (so the member can opt in).
-  // Calls are offered where voice is on, for an expert of the catalogue.
+  // Calls are offered where voice is on, for an expert the back office can call (catalogue or coffret).
   const voiceOn = useVoices().length > 0;
   const takesNotes = profileId !== null && isNotetaker(profileId, expert?.catalogueKey);
+  const callKey = expert ? callKeyOf(expert) : null;
   const tabs = TABS.filter((t) =>
     t.id === "routines" ? profileId !== null
     : t.id === "tools" ? profileId !== null
     : t.id === "emails" ? mail.enabled && Boolean(expert?.catalogueKey)
-    : t.id === "calls" ? (voiceOn || takesNotes) && Boolean(expert?.catalogueKey)
+    : t.id === "calls" ? (voiceOn || takesNotes) && Boolean(callKey)
     : true
   );
   const sheet = useCatalogueExpert(expert?.catalogueKey);
   const expertName = expert?.displayName ?? (profileId ? expertDisplayName(profileId) : "");
   // The face for a call: the photo, or the full-body portrait cropped to it.
   const portrait = expert?.photoUrl ?? (sheet ? sheet.portraitUrl : null);
-  // Only an expert of the catalogue can be called: the back office opens the call by its key.
-  const callee = expert?.catalogueKey ? { key: expert.catalogueKey, name: expertName, photoUrl: portrait } : null;
+  // The back office opens the call by this key: a catalogue Expert's, or a coffret card's.
+  const callee = callKey ? { key: callKey, name: expertName, photoUrl: portrait } : null;
 
   // A message typed on the home page rides the URL as ?q= and is sent once the chat is up; a ?q= this tab did
   // not write itself only fills the field (lib/chat-handoff.ts). Read once mounted, like ?session= below: on a
