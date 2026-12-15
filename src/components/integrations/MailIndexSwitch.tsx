@@ -7,7 +7,7 @@ import { showMailIndex, type MailIndexView } from "@/lib/mail-index";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Switch } from "@/components/ui/switch";
 
-const LABEL = "Mes e-mails indexés sur mon espace";
+const LABEL = "Recherche rapide dans mes e-mails";
 
 // Shown once a Gmail or Outlook account is connected; `mailboxes` (active ones in the list) re-reads the state.
 export function MailIndexSwitch({ mailboxes }: { mailboxes: number }) {
@@ -28,7 +28,7 @@ export function MailIndexSwitch({ mailboxes }: { mailboxes: number }) {
     setSaving(true);
     try {
       setView(await apiFetch<MailIndexView>("/api/account/mail-index", { method: "PUT", body: JSON.stringify({ enabled }) }));
-      toast.success(enabled ? "Vos e-mails vont être copiés sur votre espace." : "La copie de vos e-mails va être effacée.");
+      toast.success(enabled ? "Recherche rapide activée." : "Recherche rapide désactivée. La copie va être effacée.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Réglage non enregistré.");
     } finally {
@@ -42,7 +42,7 @@ export function MailIndexSwitch({ mailboxes }: { mailboxes: number }) {
       <div className="min-w-0">
         <p className="text-[14px] font-semibold text-ink">{LABEL}</p>
         <p className="text-[13px] text-ink-2">
-          Copiés sur votre propre espace pour que vos experts les retrouvent en une seconde, jamais chez Yelema. Couper efface la copie.
+          Vos Experts retrouvent vos e-mails plus vite. Une copie est gardée dans votre espace, et effacée si vous désactivez.
         </p>
       </div>
       <Switch label={LABEL} checked={view.enabled} disabled={saving} onChange={(next) => (next ? void save(true) : setConfirmOff(true))} />
@@ -50,9 +50,9 @@ export function MailIndexSwitch({ mailboxes }: { mailboxes: number }) {
         <ConfirmDialog
           open
           onOpenChange={(o) => !o && setConfirmOff(false)}
-          title="Effacer la copie de vos e-mails ?"
-          description="Vos experts chercheront à nouveau directement dans Gmail ou Outlook, plus lentement. Vous pourrez la refaire à tout moment."
-          confirmText="Couper et effacer"
+          title="Désactiver la recherche rapide ?"
+          description="La copie de vos e-mails sera effacée. Vos Experts chercheront directement dans Gmail ou Outlook, plus lentement."
+          confirmText="Désactiver"
           destructive
           onConfirm={async () => {
             setConfirmOff(false);

@@ -72,7 +72,7 @@ test("company inbox request and refusals", () => {
   assert.equal(parseCompanyInboxInput({ expert: "fatima", agentId: "inst_1", connectedAccountId: "../x" }), null);
   assert.equal(parseCompanyInboxInput({ expert: "fatima", agentId: "inst_1", connectedAccountId: "ca_1", kind: "yelema" }), null);
   assert.equal(parseCompanyInboxInput({ expert: "fatima", connectedAccountId: "ca_1" }), null);
-  for (const [status, code] of [[404, "error"], [404, "not_found"], [501, "unavailable"]] as const) {
+  for (const [status, code] of [[404, "error"], [404, "not_found"], [405, "error"], [501, "unavailable"]] as const) {
     assert.deepEqual(companyInboxRefusal(status, code, "x"), { status: 501, code: COMPANY_INBOX_UNAVAILABLE_CODE, message: COMPANY_INBOX_UNAVAILABLE_TEXT });
   }
   assert.equal(companyInboxRefusal(404, "account_not_found", "Ce compte n’existe plus.").message, "Ce compte n’existe plus.");

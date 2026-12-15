@@ -264,10 +264,12 @@ export function ExpertEmails({
                 <Trash2 />
               </Button>
             )}
-            <Button onClick={() => setCompose({ replyTo: null })} disabled={!inbox.canSend} data-tour="expert-mail-new" className="max-sm:h-11">
-              <Plus />
-              Nouveau message
-            </Button>
+            {inbox.canSend && (
+              <Button onClick={() => setCompose({ replyTo: null })} disabled={!inbox.canSend} data-tour="expert-mail-new" className="max-sm:h-11">
+                <Plus />
+                Nouveau message
+              </Button>
+            )}
           </div>
         </header>
       ) : (
@@ -354,9 +356,9 @@ export function ExpertEmails({
       ) : messages.length === 0 && !error ? (
         <div className="rounded-[22px] border border-line bg-surface p-10 text-center">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-soft text-ink-3"><Inbox className="h-6 w-6" /></span>
-          <h2 className="mt-3 text-base font-semibold text-ink">Aucun e-mail ici</h2>
+          <h2 className="mt-3 text-base font-semibold text-ink">{company ? "Boîte prête" : "Aucun e-mail ici"}</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-ink-3">
-            {company ? `Ce que ${expertName} envoie depuis ${inbox.address}, et ce que ses routines y lisent, apparaît ici.` : `Les e-mails envoyés à ${inbox.address}, et ceux que ${expertName} envoie, apparaissent ici.`}
+            {company ? `${expertName} écrit et lit ses e-mails dans ${inbox.address}. Retrouvez-les dans ${PROVIDER_LABELS[provider]}.` : `Les e-mails envoyés à ${inbox.address}, et ceux que ${expertName} envoie, apparaissent ici.`}
           </p>
         </div>
       ) : (
