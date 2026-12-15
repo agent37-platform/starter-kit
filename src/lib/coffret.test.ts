@@ -14,6 +14,8 @@ test("a card code is typed freely and read without ambiguous signs", () => {
 test("the coffret's short addresses lead to its pages, on its host only", () => {
   const host = "christmas-with-yelema.app.yelema.ai";
   assert.equal(coffretRedirect(host, "/"), "/noel");
+  assert.equal(coffretRedirect(host, "/", true), null, "signed in: the app's home, not a loop through /noel");
+  assert.equal(coffretRedirect(host, "/fatima", true), "/noel/fatima");
   assert.equal(coffretRedirect(host, "/fatima"), "/noel/fatima");
   assert.equal(coffretRedirect(host, "/santa/"), "/noel/santa");
   assert.equal(coffretRedirect(host, "/c/7KQ2M9XD"), "/noel/c/7KQ2M9XD");

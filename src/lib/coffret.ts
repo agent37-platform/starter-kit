@@ -68,10 +68,11 @@ export function welcomeOf(card: Pick<MemberCard, "expert" | "greetName">, firstN
 /** Sous-domaine de l'espace du coffret : ses adresses courtes mènent aux pages `/noel/…`. */
 export const COFFRET_SUBDOMAIN = "christmas-with-yelema";
 
-/** Adresse courte imprimée ou envoyée (`/fatima`, `/c/<code>`, `/confirmer/<lien>`) → page du coffret ; `null` sinon. */
-export function coffretRedirect(host: string | null, pathname: string, subdomain = COFFRET_SUBDOMAIN): string | null {
+/** Adresse courte imprimée ou envoyée (`/fatima`, `/c/<code>`, `/confirmer/<lien>`) → page du coffret ; `null` sinon.
+ *  La racine n'y mène que sans session : `/noel` renvoie une personne connectée vers `/` (sinon boucle). */
+export function coffretRedirect(host: string | null, pathname: string, signedIn = false, subdomain = COFFRET_SUBDOMAIN): string | null {
   if (!host?.startsWith(`${subdomain}.`)) return null;
-  if (pathname === "/") return NOEL_PATH;
+  if (pathname === "/") return signedIn ? null : NOEL_PATH;
   const short = /^\/([a-z]{2,20})\/?$/.exec(pathname)?.[1];
   if (short && coffretCard(short)) return `${NOEL_PATH}/${short}`;
   const m = /^\/(c|confirmer)\/([A-Za-z0-9_-]{1,64})\/?$/.exec(pathname);
