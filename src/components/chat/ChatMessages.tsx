@@ -26,6 +26,7 @@ import type { Expert } from "@/lib/types";
 import { useChatContext } from "./ChatProvider";
 import { DocumentCards, useDriveListing } from "./DocumentCards";
 import { CallCard } from "./CallCard";
+import { ListenReply } from "./ListenReply";
 import { GoogleDocCards } from "./GoogleDocs";
 import { googleDocs, usedGoogleDocs, withoutGoogleActions, type GoogleDoc } from "@/lib/google-docs";
 import { Markdown } from "./Markdown";
@@ -581,6 +582,7 @@ const MessageRow = memo(function MessageRow({
           {!live && (
             <div className="flex items-center gap-1">
               {content && !(routineThread && isSilentRun(content)) && <CopyReply text={cleanReply(content)} />}
+              {content && !(routineThread && isSilentRun(content)) && <ListenReply text={cleanReply(content)} agentId={agentId} profile={profile} />}
               {m.at != null && <MessageTime at={m.at} className="mt-0.5" />}
             </div>
           )}

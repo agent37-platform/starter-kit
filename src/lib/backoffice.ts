@@ -56,6 +56,8 @@ const AVATAR_GENERATE_TIMEOUT_MS = 120_000;
 const MEMORY_ASK_TIMEOUT_MS = 75_000;
 // A dictation is transcribed in about the time it was spoken (4 minutes at most).
 const DICTATION_TIMEOUT_MS = 95_000;
+// A long answer is read in pieces one after the other: the back office allows itself 120 s.
+const SPEAK_TIMEOUT_MS = 115_000;
 
 export class BackofficeError extends Error {
   status: number;
@@ -337,20 +339,37 @@ async function call<T>(path: string, init: { method?: string; token?: string | n
   } catch {
     // A gateway page instead of JSON: treated as an outage below.
   }
-  if (!res.ok) {
-    const err = (data as { error?: { code?: string; message?: string; suggestions?: unknown } } | null)?.error;
-    const retry = Number(res.headers.get("retry-after"));
-    if (!err) console.error(`[backoffice] ${logPath(path)}: ${res.status}`, text.slice(0, 300));
-    throw new BackofficeError(
-      res.status,
-      err?.code ?? (res.status >= 500 ? "unavailable" : "error"),
-      err?.message ?? "Le service est momentanément indisponible. Réessayez dans un instant.",
-      Number.isFinite(retry) && retry > 0 ? retry : null,
-      Array.isArray(err?.suggestions) ? err.suggestions : [],
-      err && typeof err === "object" ? (err as Record<string, unknown>) : {}
-    );
-  }
+  if (!res.ok) throw refusal(res, path, text, data);
   return data as T;
+}
+
+// The back office's refusal, its sentence kept; a body that is not its JSON reads as an outage.
+function refusal(res: Response, path: string, text: string, data: unknown): BackofficeError {
+  const err = (data as { error?: { code?: string; message?: string; suggestions?: unknown } } | null)?.error;
+  const retry = Number(res.headers.get("retry-after"));
+  if (!err) console.error(`[backoffice] ${logPath(path)}: ${res.status}`, text.slice(0, 300));
+  return new BackofficeError(
+    res.status,
+    err?.code ?? (res.status >= 500 ? "unavailable" : "error"),
+    err?.message ?? "Le service est momentanément indisponible. Réessayez dans un instant.",
+    Number.isFinite(retry) && retry > 0 ? retry : null,
+    Array.isArray(err?.suggestions) ? err.suggestions : [],
+    err && typeof err === "object" ? (err as Record<string, unknown>) : {}
+  );
+}
+
+// A JSON POST whose answer is a file (the MP3 of « Écouter »), handed back unread; a refusal as `call` reads it.
+async function postForFile(path: string, token: string, body: unknown, timeoutMs: number): Promise<Response> {
+  const res = await send(path, { method: "POST", timeoutMs, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (res.ok && res.body) return res;
+  const text = await res.text().catch(() => "");
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // Not the back office's JSON: an outage.
+  }
+  throw refusal(res, path, text, data);
 }
 
 // The guest routes take this server's resolver token as their secret; without it, an outage, never a call.
@@ -590,6 +609,8 @@ export const backoffice = {
   voiceVoices: async (token: string) => (await call<{ items: VoiceOption[] }>("/app/voice/voices", { token })).items,
   // A dictation of the chat (WAV/FLAC/Ogg), transcribed by the back office's speech service.
   voiceTranscribe: (token: string, form: FormData) => call<{ text: string }>("/app/voice/transcribe", { method: "POST", token, form, timeoutMs: DICTATION_TIMEOUT_MS }),
+  // « Écouter » : the answer read aloud by the back office (MP3), with the expert's voice.
+  voiceSpeak: (token: string, body: { text: string; expert: string | null }) => postForFile("/app/voice/speak", token, body, SPEAK_TIMEOUT_MS),
   // A voice note an instance received (Telegram…), relayed with its token by /api/stt.
   voiceNoteTranscribe: (instanceToken: string, workspace: string, form: FormData) =>
     call<{ text: string }>("/app/voice/instance-transcribe", { method: "POST", token: instanceToken, workspace, form, timeoutMs: DICTATION_TIMEOUT_MS }),
