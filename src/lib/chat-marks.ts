@@ -111,10 +111,25 @@ export function keepLocalProjects(server: ChatMarks, local: ChatMarks): ChatMark
   return { ...kept, projects: local.projects, inProject: local.inProject };
 }
 
-/** True when this browser holds projects or Updates choices the account has never received (its copy has no such field). */
+/** True when this browser holds a project or an Updates choice the account's copy lacks. */
 export function onlyHereMarks(server: Partial<ChatMarks> | null | undefined, local: ChatMarks): boolean {
   const s = server ?? {};
-  return (s.projects === undefined && !!local.projects?.length) || (s.dug === undefined && !!local.dug?.length) || (s.later === undefined && !!local.later?.length);
+  const lacks = (there: readonly string[] | undefined, here: readonly string[] | undefined) => (here ?? []).some((k) => !(there ?? []).includes(k));
+  return lacks(s.projects?.map((p) => p.id), local.projects?.map((p) => p.id)) || lacks(s.dug, local.dug) || lacks(s.later, local.later);
+}
+
+const MAX_CHOICES = 500;
+
+/** The account's copy with what only this browser holds added: its projects, their conversations, its Updates choices.
+ * The account wins where both hold something (a conversation's project, a choice taken up). */
+export function withHere(server: ChatMarks, local: ChatMarks): ChatMarks {
+  const ids = new Set((server.projects ?? []).map((p) => p.id));
+  const projects = [...(server.projects ?? []), ...(local.projects ?? []).filter((p) => !ids.has(p.id))];
+  const known = new Set(projects.map((p) => p.id));
+  const inProject = { ...Object.fromEntries(Object.entries(local.inProject ?? {}).filter(([, id]) => known.has(id))), ...server.inProject };
+  const both = (a: string[] | undefined, b: string[] | undefined) => [...new Set([...(a ?? []), ...(b ?? [])])].slice(0, MAX_CHOICES);
+  const dug = both(server.dug, local.dug);
+  return { ...server, projects, inProject, dug, later: both(server.later, local.later).filter((k) => !dug.includes(k)) };
 }
 
 /** Pinning brings a conversation back from the archive; archiving unpins it. */

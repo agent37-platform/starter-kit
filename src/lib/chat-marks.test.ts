@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { NO_MARKS, addProject, arrange, arrangeWithProjects, editProject, keepLocalProjects, movePinned, onlyHereMarks, parseMarks, placeIn, removeProject, setMark } from "./chat-marks.ts";
+import { NO_MARKS, addProject, arrange, arrangeWithProjects, editProject, keepLocalProjects, movePinned, onlyHereMarks, parseMarks, placeIn, removeProject, setMark, withHere } from "./chat-marks.ts";
+import { marksQueue } from "./marks-queue.ts";
 import type { ChatMarks } from "./chat-marks.ts";
 
 test("pinning and archiving exclude each other", () => {
@@ -102,7 +103,51 @@ test("a project made again on the account's copy is not added twice, and keeps i
 test("onlyHereMarks: projects or Updates this browser alone holds are sent up once", () => {
   const local: ChatMarks = { pinned: [], archived: [], projects: [{ id: "p", name: "A", color: "#E4765A", space: "s" }], inProject: {}, dug: ["u"] };
   assert.equal(onlyHereMarks({ pinned: [], archived: [] }, local), true);
-  assert.equal(onlyHereMarks({ pinned: [], archived: [], projects: [], dug: [] }, local), false);
+  assert.equal(onlyHereMarks({ pinned: [], archived: [], projects: [{ id: "p", name: "A", color: "#E4765A", space: "s" }], inProject: {}, dug: ["u"] }, local), false);
   assert.equal(onlyHereMarks({ pinned: [], archived: [] }, { pinned: ["k"], archived: [] }), false);
   assert.equal(onlyHereMarks(null, { pinned: [], archived: [], later: ["x"] }), true);
+});
+
+test("onlyHereMarks: a project or an Updates choice the account's copy lacks is still this browser's own", () => {
+  const p = { id: "p2", name: "B", color: "#E4765A", space: "s" };
+  const account: ChatMarks = { pinned: [], archived: [], projects: [{ ...p, id: "p1" }], dug: ["u1"], later: [] };
+  assert.equal(onlyHereMarks(account, { pinned: [], archived: [], projects: [p] }), true);
+  assert.equal(onlyHereMarks(account, { pinned: [], archived: [], dug: ["u2"] }), true);
+  assert.equal(onlyHereMarks(account, { pinned: [], archived: [], projects: [{ ...p, id: "p1" }], dug: ["u1"] }), false);
+});
+
+test("withHere: the account's copy keeps its own, and gains this browser's projects, their conversations and Updates choices", () => {
+  const p = (id: string) => ({ id, name: id, color: "#E4765A", space: "s" });
+  const account: ChatMarks = { pinned: ["k"], archived: [], projects: [p("p1")], inProject: { a: "p1" }, dug: ["u1"], later: ["u3"] };
+  const here: ChatMarks = { pinned: [], archived: [], projects: [p("p1"), p("p2")], inProject: { a: "p2", b: "p2", c: "gone" }, dug: ["u3", "u2"], later: ["u1"] };
+  assert.deepEqual(withHere(account, here), {
+    pinned: ["k"], archived: [], projects: [p("p1"), p("p2")], inProject: { a: "p1", b: "p2" }, dug: ["u1", "u3", "u2"], later: [],
+  });
+  assert.equal(withHere(account, { pinned: [], archived: [], dug: Array.from({ length: 600 }, (_, i) => `d${String(i)}`) }).dug?.length, 500);
+});
+
+test("two browsers with their own projects: both reach the account, one load after the other", async () => {
+  const p = (id: string) => ({ id, name: id, color: "#E4765A", space: "s" });
+  let account: ChatMarks = { pinned: [], archived: [] };
+  const browser = (projects: ChatMarks["projects"]) => {
+    let local: ChatMarks = { pinned: [], archived: [], projects, inProject: {} };
+    const q = marksQueue<ChatMarks>({
+      read: async () => parseMarks(JSON.stringify(account)),
+      write: async (v) => ((account = parseMarks(JSON.stringify(v))), true),
+      local: () => local,
+      store: (v) => (local = v),
+      merge: keepLocalProjects,
+    });
+    return async () => {
+      const here = local;
+      local = keepLocalProjects(parseMarks(JSON.stringify(account)), here);
+      if (onlyHereMarks(account, here)) q.change((m) => withHere(m, here));
+      await q.settled();
+    };
+  };
+  const a = browser([p("pa")]);
+  const b = browser([p("pb")]);
+  await a();
+  await b();
+  assert.deepEqual(account.projects?.map((x) => x.id), ["pa", "pb"]);
 });

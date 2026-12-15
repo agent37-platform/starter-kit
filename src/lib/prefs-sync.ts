@@ -4,13 +4,16 @@ import { adoptSettings, rememberedSettings } from "@/components/chat/rememberedS
 import type { ChatSettings } from "@/components/chat/types";
 import { apiFetch } from "@/lib/api";
 import { bootstrap } from "@/lib/bootstrap-client";
-import { keepLocalProjects, onlyHereMarks, parseMarks, type ChatMarks } from "@/lib/chat-marks";
+import { keepLocalProjects, onlyHereMarks, parseMarks, withHere, type ChatMarks } from "@/lib/chat-marks";
 import { marksQueue } from "@/lib/marks-queue";
 import { parseChatSettings } from "@/lib/chat-settings";
 import { DEFAULT_NOTIFY_PREFS, readNotifyPrefs, storeNotifyPrefs, type NotifyPrefs } from "@/lib/notify-prefs";
 
 export const MARKS_KEY = "yelema.chat-marks";
 export const MARKS_EVENT = "yelema:chat-marks";
+// Set once this browser's own projects and Updates choices are on the account: from then on the account's copy wins, so a
+// project removed on another computer is not brought back from here. Erased at sign-out (lib/device-metadata).
+export const MERGED_KEY = "yelema.chat-marks.merged";
 const URL = "/api/account/preferences";
 
 // `chatSettings` absent: an older back office, the browser's copy stays the only one.
@@ -34,6 +37,8 @@ export function storeLocalMarks(marks: ChatMarks): void {
   window.dispatchEvent(new Event(MARKS_EVENT));
 }
 
+// An older back office drops projects: until the account keeps them, this browser's stay its own.
+const holdsAll = (account: ChatMarks, here: ChatMarks) => account.projects !== undefined && !onlyHereMarks(account, here);
 const isEmpty = (m: ChatMarks) => !m.pinned.length && !m.archived.length && !m.projects?.length;
 const sameNotify = (a: NotifyPrefs, b: NotifyPrefs) => (Object.keys(a) as (keyof NotifyPrefs)[]).every((k) => a[k] === b[k]);
 
@@ -44,13 +49,13 @@ export function syncPrefs(): Promise<void> {
     const server = ((await bootstrap())?.preferences as Prefs | null | undefined) ?? (await apiFetch<Prefs>(URL).catch(() => null));
     if (!server) return;
     const local = readLocalMarks();
-    if (isEmpty(server.chatMarks) && !isEmpty(local)) pushPrefs({ chatMarks: local });
+    if (isEmpty(server.chatMarks) && !isEmpty(local) && !merged()) pushPrefs({ chatMarks: local });
     else {
       const kept = parseMarks(JSON.stringify(server.chatMarks));
       storeLocalMarks(keepLocalProjects(kept, local));
-      // Projects or Updates only this browser holds, on an account that has none yet: sent up once, so the member's
-      // other browsers find them (they used to stay in each browser, Leslie 14/12).
-      if (onlyHereMarks(server.chatMarks, local)) changeMarks((m) => m);
+      // Projects or Updates only this browser holds: added to the account's, once, so the member's other browsers find them.
+      if (holdsAll(kept, local)) markMerged();
+      else if (!merged() && onlyHereMarks(kept, local)) changeMarks((m) => withHere(m, local));
     }
     const notify = { ...DEFAULT_NOTIFY_PREFS, ...server.notify };
     const localNotify = readNotifyPrefs();
@@ -81,8 +86,11 @@ const marks = marksQueue<ChatMarks>({
     return server?.chatMarks ? parseMarks(JSON.stringify(server.chatMarks)) : null;
   },
   write: (next) =>
-    apiFetch(URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatMarks: next }) })
-      .then(() => true)
+    apiFetch<Prefs>(URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatMarks: next }) })
+      .then((saved) => {
+        if (saved?.chatMarks && holdsAll(parseMarks(JSON.stringify(saved.chatMarks)), next)) markMerged();
+        return true;
+      })
       .catch(() => false),
   local: readLocalMarks,
   store: storeLocalMarks,
@@ -96,6 +104,22 @@ const marks = marksQueue<ChatMarks>({
     }
   },
 });
+
+function merged(): boolean {
+  try {
+    return localStorage.getItem(MERGED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markMerged(): void {
+  try {
+    localStorage.setItem(MERGED_KEY, "1");
+  } catch {
+    // No storage: this browser's projects are added again at the next page, none is lost.
+  }
+}
 
 /** The account's marks again, or first what this page could not send. */
 export const refreshMarks = (): Promise<void> => marks.refresh();
