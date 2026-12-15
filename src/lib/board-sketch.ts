@@ -94,9 +94,12 @@ class Pen {
     this.put(name, color, 2.6, (o) => (closed ? generator.polygon(at, o) : generator.linearPath(at, o)), extra);
   }
   arrow(x1: number, y1: number, x2: number, y2: number, color = CORAL) {
-    const top = Math.min(y1, y2) - 26;
+    // Une flèche courte (téléphone, trois dessins de front) reste presque droite, avec une pointe à sa taille.
+    const reach = Math.abs(x2 - x1);
+    const top = Math.min(y1, y2) - Math.min(26, reach * 0.16);
+    const tip = Math.min(1, reach / 90);
     this.put("fleche", color, 2.8, (o) => generator.curve([[this.x + x1, this.y + y1], [this.x + (x1 + x2) / 2, this.y + top], [this.x + x2, this.y + y2]], o));
-    this.poly("pointe", [[x2 - 17, y2 - 13], [x2, y2], [x2 - 19, y2 + 5]], color);
+    this.poly("pointe", [[x2 - 17 * tip, y2 - 13 * tip], [x2, y2], [x2 - 17 * tip, y2 + 9 * tip]], color);
   }
 }
 
