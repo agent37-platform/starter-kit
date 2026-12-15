@@ -153,7 +153,8 @@ export async function userExperts(agents: AgentRow[]): Promise<UserExperts> {
     const card = coffretCardOf({ catalogueKey: entry?.key ?? null, profileId: p.profileId });
     const base = card && !shown.photoUrl ? catalogue.experts.find((e) => e.key === coffretBaseKey(card)) : null;
     const displayName = card ? coffretName(shown.displayName, card) : shown.displayName;
-    const photoUrl = shown.photoUrl ?? (card ? entry?.portraitUrl ?? base?.avatarUrl ?? null : null);
+    // Le Père Noël du coffret n'a pas de photo au catalogue : celle des écrans d'entrée du coffret.
+    const photoUrl = shown.photoUrl || (card ? entry?.portraitUrl || base?.avatarUrl || (card.key === "pere-noel" ? "/noel/pere-noel.jpg" : null) : null) || null;
     const job = catalogueJob({ catalogueKey: entry?.key ?? null, profileId: p.profileId }, entry?.title ?? null);
     return {
       profileId: p.profileId,
