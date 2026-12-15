@@ -12,7 +12,7 @@ import { kanbanNotice, kanbanTask, kanbanWork } from "@/lib/kanban-notice";
 import { TaskCard } from "./TaskCard";
 import { autoRequest } from "@/lib/auto-request";
 import { isRoutineRun, isSilentRun, routinePlainText, SILENT_RUN_LABEL, withoutSilentMarker } from "@/lib/routines";
-import { isCallTranscript } from "@/lib/voice";
+import { isCallFollowUp, isCallTranscript } from "@/lib/voice";
 import { callEcho } from "@/lib/call-conversation";
 import { isResumeSeed } from "@/lib/conversation-resume";
 import { dayLines, messageTime } from "@/lib/message-times";
@@ -427,6 +427,13 @@ const MessageRow = memo(function MessageRow({
       ) : (
         <p className="flex items-center justify-center gap-2 text-xs text-ink-3">
           <PhoneCall className="h-3.5 w-3.5" /> Suite de la transcription de l’appel transmise à l’Expert
+        </p>
+      );
+    }
+    if (m.role === "user" && isCallFollowUp(m.content)) {
+      return (
+        <p className="flex items-center justify-center gap-2 text-center text-xs text-ink-3">
+          <ClipboardCheck className="h-3.5 w-3.5 shrink-0" /> Demandes de l’appel : l’Expert s’en occupe
         </p>
       );
     }

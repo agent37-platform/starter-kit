@@ -4,7 +4,7 @@ import { Maximize2, Mic, MicOff, PhoneOff, Presentation } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { HALO_COLOR, haloOf, tint, type CallPhase } from "@/lib/call-turns";
 import type { Board } from "@/lib/whiteboard";
-import { MindMap } from "./MindMap";
+import { SketchBoard } from "./SketchBoard";
 import { Status, Subtitle } from "./CallDialog";
 import { faceProps } from "./face";
 import type { Caption } from "./useVoiceCall";
@@ -84,9 +84,7 @@ export function WhiteboardView(p: {
             <p className="max-w-[340px] text-[15px] text-ink-3">{first} remplit le tableau au fil de l’appel.</p>
           </div>
         ) : (
-          <div className="min-h-0 flex-1 px-2 pb-2">
-            <MindMap board={p.board} />
-          </div>
+          <SketchBoard board={p.board} name={first} />
         )}
       </section>
     </div>

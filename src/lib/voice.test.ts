@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { callDuration, callShareText, callHeaders, chosenVoice, expertDefaultVoice, countryFlag, countryName, filterVoices, sortVoices, isCallTranscript, parseVoicePrefs, signalingStep, transcriptOf, findInText, summarySections, frenchSpacing, voiceFacets, type VoiceOption } from "./voice.ts";
+import { callDuration, callShareText, callHeaders, chosenVoice, expertDefaultVoice, countryFlag, countryName, filterVoices, sortVoices, isCallFollowUp, isCallTranscript, parseVoicePrefs, signalingStep, transcriptOf, findInText, summarySections, frenchSpacing, voiceFacets, type VoiceOption } from "./voice.ts";
 
 test("a relayed step is only one the SDK sends, with its own method", () => {
   assert.equal(signalingStep("conv_abc-1", "offer", "POST"), "offer");
@@ -99,6 +99,9 @@ test("a call transcript handed to the expert is recognised by its prefix, in bot
   assert.equal(isCallTranscript("Exact transcript of the voice call of 17/10/2026 at 14:05 UTC — part 1/2 (for the record…)"), true);
   assert.equal(isCallTranscript("Peux-tu me donner la transcription exacte de l'appel vocal ?"), false);
   assert.equal(isCallTranscript("Demande faite pendant un appel vocal : …"), false);
+  assert.equal(isCallFollowUp("Suite de l'appel vocal : l'appel est terminé et la personne compte sur toi."), true);
+  assert.equal(isCallFollowUp("Follow-up to the voice call: the call is over"), true);
+  assert.equal(isCallFollowUp("Fais la suite de l'appel vocal : le devis"), false);
 });
 
 test("transcriptOf keeps well-formed lines only", () => {

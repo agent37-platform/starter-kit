@@ -237,6 +237,11 @@ export function transcriptOf(record: Pick<CallRecord, "transcript">): Transcript
 const CALL_TRANSCRIPT = /^(Transcription exacte de l'appel vocal|Exact transcript of the voice call) /;
 export const isCallTranscript = (content: string): boolean => CALL_TRANSCRIPT.test(content);
 
+// After a call that left work to do, the back office asks the expert to get on with it, in the call's
+// conversation (Leslie, 15/12). Prefix set by the back office (`FOLLOW_UP_INPUT`, voiceRecap.ts).
+const CALL_FOLLOW_UP = /^(Suite de l'appel vocal :|Follow-up to the voice call:) /;
+export const isCallFollowUp = (content: string): boolean => CALL_FOLLOW_UP.test(content);
+
 /** "3 min 16 s", "45 s". */
 export function callDuration(seconds: number | null): string {
   if (seconds == null) return "";
