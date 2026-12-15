@@ -28,6 +28,7 @@ import { CommandMenu } from "./CommandMenu";
 import { CreateMenu } from "./CreateMenu";
 import { CREATION_OTHER, creationMessage, creationsOf } from "@/lib/creations";
 import { UpdateSpinner, useDeployPhase } from "@/components/app/DeployStatus";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 
 interface Props {
   agentId: string;
@@ -271,6 +272,7 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
     }
   };
 
+  const coffret = useCoffretMode();
   const modelMenu = groups.length > 0 && (
     <ModelMenu
       groups={groups}
@@ -382,14 +384,19 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
             onOpen={() => setMenuRound((n) => n + 1)}
           />
         )}
-        <div className="flex min-w-0 shrink items-center gap-1.5 max-sm:hidden">
-          {modelMenu}
-          {effortMenu}
-        </div>
-        <PhoneSettings
-          model={modelMenu}
-          effort={<EffortMenu value={settings.reasoningEffort} emptyLabel="Par défaut" onChange={(reasoningEffort) => setSettings((s) => ({ ...s, reasoningEffort }))} />}
-        />
+        {/* Le coffret de Noël n'a ni modèle ni effort à choisir (Leslie, 14/12). */}
+        {!coffret && (
+          <>
+            <div className="flex min-w-0 shrink items-center gap-1.5 max-sm:hidden">
+              {modelMenu}
+              {effortMenu}
+            </div>
+            <PhoneSettings
+              model={modelMenu}
+              effort={<EffortMenu value={settings.reasoningEffort} emptyLabel="Par défaut" onChange={(reasoningEffort) => setSettings((s) => ({ ...s, reasoningEffort }))} />}
+            />
+          </>
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <AttachButton onFiles={att.addFiles} tour="chat-attach" />
           {canDictate && (

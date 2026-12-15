@@ -34,7 +34,7 @@ export function NoelShell({ children }: { children: React.ReactNode }) {
 
 // La fête, en CSS et en SVG seulement (quelques Ko, aucune image) : neige qui tombe, guirlande d'ampoules qui scintillent.
 // Rien ne bouge pour qui a demandé moins d'animations ; tout reste derrière le texte et ne capte aucun toucher.
-const FESTIVE_CSS = `
+export const FESTIVE_CSS = `
 @keyframes noel-fall{from{transform:translate3d(0,-16px,0)}to{transform:translate3d(var(--noel-dx,0),104vh,0)}}
 @keyframes noel-twinkle{0%,100%{opacity:.7;transform:scale(.85)}50%{opacity:1;transform:scale(1)}}
 .noel-flake{position:absolute;top:0;border-radius:9999px;background:#fff;animation:noel-fall linear infinite;will-change:transform}
@@ -50,14 +50,14 @@ const FLAKES: [number, number, number, number, number, number][] = [
   [96, 3, 0.65, 13, -5, -14], [8, 3, 0.55, 18, -15, 10], [47, 3, 0.55, 19, -16, -10], [71, 3, 0.55, 20, -17, 12],
 ];
 
-function Snow() {
+export function Snow({ tint = "#fff", scope = "fixed" }: { tint?: string; scope?: "fixed" | "absolute" } = {}) {
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+    <div aria-hidden className={`pointer-events-none ${scope} inset-0 z-0 overflow-hidden`}>
       {FLAKES.map(([left, size, opacity, duration, delay, dx], i) => (
         <span
           key={i}
           className="noel-flake"
-          style={{ left: `${left}%`, width: size, height: size, opacity, animationDuration: `${duration}s`, animationDelay: `${delay}s`, ["--noel-dx" as string]: `${dx}px` }}
+          style={{ left: `${left}%`, width: size, height: size, opacity, background: tint, animationDuration: `${duration}s`, animationDelay: `${delay}s`, ["--noel-dx" as string]: `${dx}px` }}
         />
       ))}
     </div>
@@ -73,9 +73,9 @@ const BULBS = Array.from({ length: 9 }, (_, i) => {
   return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, color: BULB_COLORS[i % 3], delay: (i % 4) * 0.55 };
 });
 
-function Garland() {
+export function Garland({ className = "h-auto w-full max-w-[400px]" }: { className?: string } = {}) {
   return (
-    <svg aria-hidden viewBox="0 0 400 96" className="h-auto w-full max-w-[400px]" fill="none">
+    <svg aria-hidden viewBox="0 0 400 96" className={className} fill="none">
       <path d="M0 14 Q200 78 400 14" stroke="#E8C766" strokeOpacity=".7" strokeWidth="1.6" />
       {BULBS.map((b, i) => (
         <g key={i}>

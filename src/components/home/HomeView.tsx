@@ -26,6 +26,8 @@ import { useChatHandoff } from "@/components/home/useChatHandoff";
 import type { Expert } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { helloName } from "@/lib/coffret";
+import { CoffretHome } from "@/components/noel/CoffretHome";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 
 // Four openers that suit any company, whoever the message goes to. A click writes a whole request
 // in the field, with what is left to fill [between brackets], the first one selected (Leslie, 25/10:
@@ -153,7 +155,10 @@ function shortcutsFor(to: Expert | null): readonly { label: string; icon: typeof
 /** A member with the company chat only gets its own home; everyone else the Experts' home. */
 export function HomeView() {
   const { current } = useWorkspace();
-  return current?.access === "entreprise" ? <EnterpriseHome /> : <ExpertsHome />;
+  // Un compte du coffret de Noël : son accueil à lui, sans chat d'entreprise (Leslie, 14/12).
+  const coffret = useCoffretMode();
+  if (current?.access === "entreprise") return <EnterpriseHome />;
+  return coffret ? <CoffretHome /> : <ExpertsHome />;
 }
 
 function ExpertsHome() {

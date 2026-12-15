@@ -17,16 +17,45 @@ export function canonicalCode(raw: unknown): string | null {
 export const displayCode = (canonical: string): string => `${canonical.slice(0, 4)}-${canonical.slice(4)}`;
 
 /** Les 6 cartes imprimées : leur adresse (`/<slug>`), l'Expert et sa présentation. Textes à relire (Leslie). */
-export interface CoffretCard { slug: string; key: string; name: string; role: string; gift: string; intro: string }
+export interface CoffretCard { slug: string; key: string; name: string; role: string; gift: string; intro: string; gifts: readonly string[] }
 export const COFFRET_CARDS: readonly CoffretCard[] = [
-  { slug: "adjoua", key: "adjoua-noel", name: "Adjoua", role: "Ressources humaines", gift: "Votre recrutement", intro: "Je t’aide à recruter : la fiche de poste, l’annonce, le tri des candidatures et les questions d’entretien. En 10 jours, ton prochain recrutement est prêt à partir." },
-  { slug: "kouassi", key: "kouassi-noel", name: "Kouassi", role: "Commercial", gift: "Votre pitch commercial", intro: "Je construis avec toi ton pitch : ce que tu vends, à qui, et pourquoi on doit t’acheter. Tu repars avec un argumentaire prêt à dire et à envoyer." },
-  { slug: "fatima", key: "fatima-noel", name: "Fatima", role: "Marketing", gift: "Un mois de réseaux", intro: "Je prépare avec toi un mois de publications pour tes réseaux : les idées, les textes et les visuels, au rythme qui te convient." },
-  { slug: "koffi", key: "koffi-noel", name: "Koffi", role: "Design de marque", gift: "Votre site internet", intro: "Je t’aide à poser ta marque et ton site : ce que tu dis, comment tu le montres, et une première version de ton site." },
-  { slug: "djeneba", key: "djeneba-noel", name: "Djénéba", role: "Direction", gift: "Votre plan 2027", intro: "Je t’accompagne pour écrire ton plan 2027 : tes priorités, tes chiffres et tes étapes, dans un document clair à partager." },
-  { slug: "santa", key: "pere-noel", name: "Père Noël", role: "Pour toute la famille", gift: "Les contes de Noël", intro: "J’invente avec toi des contes de Noël pour tes enfants, avec leurs prénoms, à lire ou à écouter le soir." },
+  { slug: "adjoua", key: "adjoua-noel", name: "Adjoua", role: "Ressources humaines", gift: "Votre recrutement", intro: "Je t’aide à recruter : la fiche de poste, l’annonce, le tri des candidatures et les questions d’entretien. En 10 jours, ton prochain recrutement est prêt à partir.", gifts: ["La fiche du poste", "Les annonces par canal", "La grille d’entretien et 20 profils"] },
+  { slug: "kouassi", key: "kouassi-noel", name: "Kouassi", role: "Commercial", gift: "Votre pitch commercial", intro: "Je construis avec toi ton pitch : ce que tu vends, à qui, et pourquoi on doit t’acheter. Tu repars avec un argumentaire prêt à dire et à envoyer.", gifts: ["Votre pitch en 2 et 10 minutes", "Les objections préparées", "Un entraînement au téléphone"] },
+  { slug: "fatima", key: "fatima-noel", name: "Fatima", role: "Marketing", gift: "Un mois de réseaux sociaux", intro: "Je prépare avec toi un mois de publications pour tes réseaux : les idées, les textes et les visuels, au rythme qui te convient.", gifts: ["L’audit de vos réseaux", "20 posts de Noël au Nouvel An", "8 visuels à vos couleurs"] },
+  { slug: "koffi", key: "koffi-noel", name: "Koffi", role: "Design de marque", gift: "Votre site internet", intro: "Je t’aide à poser ta marque et ton site : ce que tu dis, comment tu le montres, et une première version de ton site.", gifts: ["Votre page d’accueil refaite", "Votre page de dirigeant", "Votre carte de vœux animée"] },
+  { slug: "djeneba", key: "djeneba-noel", name: "Djénéba", role: "Direction", gift: "Votre plan 2027", intro: "Je t’accompagne pour écrire ton plan 2027 : tes priorités, tes chiffres et tes étapes, dans un document clair à partager.", gifts: ["Le bilan de l’année", "5 objectifs 2027", "Votre vision board"] },
+  { slug: "santa", key: "pere-noel", name: "Père Noël", role: "Pour toute la famille", gift: "Les contes de Noël", intro: "J’invente avec toi des contes de Noël pour tes enfants, avec leurs prénoms, à lire ou à écouter le soir.", gifts: ["Un conte rien qu’à lui", "Lu par le Père Noël", "Le livret et son coloriage"] },
 ];
 export const coffretCard = (slug: string): CoffretCard | null => COFFRET_CARDS.find((c) => c.slug === slug) ?? null;
+
+// ---- Les Experts du coffret dans l'app ----------------------------------------------------------------------
+
+const bare = (v: string): string => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+/** La carte d'un Expert installé, par sa clé de catalogue (`fatima-noel`) ou son profil ; `null` hors coffret. */
+export function coffretCardOf(e: { catalogueKey?: string | null; profileId: string }): CoffretCard | null {
+  for (const id of [e.catalogueKey, e.profileId]) {
+    const hit = id && COFFRET_CARDS.find((c) => new RegExp(`(^|[^a-z])${c.key}($|[^a-z])`).test(bare(id)));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** La clé du même Expert hors coffret (`fatima-noel` → `fatima`), pour reprendre sa photo ; aucune pour le Père Noël. */
+export const coffretBaseKey = (card: CoffretCard): string | null => (card.key !== "pere-noel" && card.key.endsWith("-noel") ? card.key.slice(0, -5) : null);
+
+/**
+ * Le nom montré d'un Expert du coffret : le prénom propre (« Djénéba ») à la place du nom technique que le
+ * back-office lui donne (« Djeneba noel »), mais jamais à la place d'un nom que le membre a choisi.
+ */
+export function coffretName(shown: string, card: CoffretCard): string {
+  const plain = bare(shown).replace(/[\s_-]+noel$/, "").replace(/[\s_-]+/g, " ");
+  return plain === bare(card.name) || plain === "pere" || plain === "" ? card.name : shown;
+}
+
+/** Le métier montré : celui de l'app, sauf le Père Noël, conteur (Leslie, 14/12). */
+export const coffretTitle = (card: CoffretCard, title: string | null): string | null =>
+  card.key === "pere-noel" ? "Conteur de Noël" : title && !/coffret|no[eë]l/i.test(title) ? title : card.role;
 
 /** L'accueil d'une conversation vide (l'Expert répond au premier message) ; `firstName` (l'inscrit) passe avant `greetName`. */
 export function welcomeOf(card: Pick<MemberCard, "expert" | "greetName">, firstName: string | null = null): string | null {
@@ -266,8 +295,8 @@ export function retryAfterSeconds(header: string | null | undefined): number | n
 /** Mode coffret : au moins une carte qui vaut encore (une carte annulée ne compte pas). */
 export const coffretMode = (cards: readonly MemberCard[]): boolean => cards.some((c) => c.state !== "void");
 
-/** Les écrans qui montrent d'autres personnes ou l'entreprise, fermés en mode coffret. */
-const COFFRET_HIDDEN = /^\/(equipe|echanges|parametres\/(membres|organigramme|entreprise|instances))(\/|$)/;
+/** Les écrans qui montrent d'autres personnes ou l'entreprise, et Analytics (Leslie, 14/12), fermés en mode coffret. */
+const COFFRET_HIDDEN = /^\/(equipe|echanges|parametres\/(membres|organigramme|entreprise|instances|analytics))(\/|$)/;
 export const coffretHidden = (pathname: string): boolean => COFFRET_HIDDEN.test(pathname);
 
 /** La carte du membre qui porte ce code ; sans code, la première de cet Expert. Jamais une carte annulée. */

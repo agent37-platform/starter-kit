@@ -35,6 +35,7 @@ import { VoiceButton } from "@/components/voice/VoiceButton";
 import { isNotetaker } from "@/lib/meetings/notetaker";
 import { useVoices } from "@/components/voice/useVoices";
 import { NotificationBell } from "@/components/app/NotificationBell";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 
 // Discussion is what opens: the other tabs' code is fetched when the page is idle (or at the click, if sooner),
 // not before the chat can answer a keystroke.
@@ -104,6 +105,11 @@ export function AgentWorkspace({
   const pathname = usePathname();
   const router = useRouter();
   useEffect(preloadTabs, []);
+  // Le coffret de Noël n'a pas de chat d'entreprise (l'accueil de l'instance, sans Expert) : retour à l'accueil.
+  const coffret = useCoffretMode();
+  useEffect(() => {
+    if (coffret && profileId === null) router.replace("/");
+  }, [coffret, profileId, router]);
   const { setCurrentId, current } = useWorkspace();
   // Only an admin gives or takes an expert's address; the back office checks it again.
   const mailAdmin = current?.role === "admin";
@@ -392,7 +398,7 @@ export function AgentWorkspace({
                 {/* « … » with Ordinateur and Tableau, placed here by the chat (they open its panels). */}
                 <span ref={setActionsSlot} className="flex items-center gap-2">
                   {/* Until the chat is first opened, the same menu opens it there. */}
-                  {profileId && !chatOpened && (
+                  {profileId && !chatOpened && !coffret && (
                     <ExpertMoreMenu onAction={() => selectTab("chat")}>
                       {hasScreen(agents.find((a) => a.agent37_id === agentId) ?? null) && <ComputerMenuItem />}
                       {EXPERT_DASHBOARD ? <DashboardMenuFace onSelect={() => setDashboardAsked(true)} /> : <DashboardSoonFace />}

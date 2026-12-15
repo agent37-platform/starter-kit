@@ -14,6 +14,7 @@ import { arrange } from "@/lib/chat-marks";
 import { capGroups } from "@/lib/paginate";
 import { fold, useAllConversations, useOwnAgentId, type ConversationRow } from "./useAllConversations";
 import { useChatMarks } from "./useChatMarks";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import { prefetchThread } from "@/components/chat/useChat";
 import { intentOf } from "@/components/usePrefetch";
 import type { ChatSession } from "@/components/chat/types";
@@ -50,6 +51,7 @@ const time = (at: number) =>
 // the list; archived ones only show under « Archivées », where they can be brought back. A row opens
 // the conversation in its space; « Tout marquer comme lu » clears the bell's marks.
 export function AllConversations({ initial = null }: { initial?: ServerReading<Record<string, ChatSession[]>> }) {
+  const coffret = useCoffretMode();
   const ownAgentId = useOwnAgentId();
   const { experts } = useExpertsContext();
   const rows = useAllConversations(ownAgentId, experts, true, initial);
@@ -165,7 +167,7 @@ export function AllConversations({ initial = null }: { initial?: ServerReading<R
               {
                 options: [
                   { value: "", label: "Tous les Experts" },
-                  { value: "entreprise", label: "Chat d’entreprise" },
+                  ...(coffret ? [] : [{ value: "entreprise", label: "Chat d’entreprise" }]),
                   ...experts.map((e) => ({ value: e.profileId, label: e.displayName })),
                 ],
               },

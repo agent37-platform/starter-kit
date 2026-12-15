@@ -11,6 +11,8 @@ export interface SettingsEntry {
   backoffice?: boolean;
   // Shows the company's other people or shared data: hidden in a coffret de Noël.
   company?: boolean;
+  // Hidden in a coffret de Noël too, though it is the member's own (Leslie, 14/12: Analytics).
+  noCoffret?: boolean;
 }
 
 // Paramètres, as in ChatGPT (Leslie, 24/10, option B): what is mine, for everyone, then what is the
@@ -25,7 +27,7 @@ export const SETTINGS_GROUPS: { label: string; entries: SettingsEntry[] }[] = [
       { href: "/parametres/notifications", label: "Notifications", icon: Bell },
       { href: "/parametres/profil", label: "Profil", icon: UserRound, backoffice: true },
       // Each member's own instance and nothing else: the route serves its owner only.
-      { href: "/parametres/analytics", label: "Analytics", icon: BarChart3 },
+      { href: "/parametres/analytics", label: "Analytics", icon: BarChart3, noCoffret: true },
     ],
   },
   {
