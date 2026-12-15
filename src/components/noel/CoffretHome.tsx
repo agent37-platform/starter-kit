@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Gift, MessageCircle } from "lucide-react";
+import { Check, Gift, MessageCircle } from "lucide-react";
 import { useWorkspace } from "@/components/WorkspaceProvider";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
@@ -72,6 +72,14 @@ function GiftCard({ expert }: { expert: Expert }) {
           <span>
             <span className="block text-[11.5px] font-bold uppercase tracking-wide text-[#B8892A] dark:text-[#E8C766]">Ton cadeau</span>
             {card.gift}
+            <ul className="mt-1.5 space-y-1 text-[13.5px] font-medium text-[#6B5320] dark:text-[#EADBA8]">
+              {card.gifts.map((g) => (
+                <li key={g} className="flex items-start gap-1.5">
+                  <Check className="mt-[3px] size-3.5 shrink-0 text-[#B8892A] dark:text-[#E8C766]" aria-hidden />
+                  {g}
+                </li>
+              ))}
+            </ul>
           </span>
         </p>
       )}
