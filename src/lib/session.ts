@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
+import { clearedSessionCookieOptions, sessionCookieOptions } from "@/lib/session-cookie";
 import { after } from "next/server";
 import { cache } from "react";
 import { backoffice, BackofficeError, type BoInstance, type BoInstanceReading, type BoMe, type BoSession } from "@/lib/backoffice";
@@ -22,8 +23,6 @@ import type { WorkspaceWithRole } from "@/lib/types";
 // still READ in production for one version, so nobody is signed out by the rename.
 export const LEGACY_SESSION_COOKIE = "yelema_session";
 export const SESSION_COOKIE = process.env.NODE_ENV === "production" ? `__Host-${LEGACY_SESSION_COOKIE}` : LEGACY_SESSION_COOKIE;
-// The renewal token outlives the access token by weeks; the cookie follows it.
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
 // Who the user is and what their instance holds, kept this long: a page makes many BFF calls, and
 // each would otherwise be a round-trip to the back office.
 const TTL_MS = 30_000;
@@ -56,13 +55,7 @@ export function secondsLeft(session: BoSession): number {
   return expiresAt - Date.now() / 1000;
 }
 
-export const sessionCookieOptions = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "lax" as const,
-  path: "/",
-  maxAge: COOKIE_MAX_AGE,
-};
+export { clearedSessionCookieOptions, sessionCookieOptions };
 
 /** The session cookie's value under its current name, else under the one it had before. */
 export function sessionCookieValue(jar: { get(name: string): { value: string } | undefined }): string | undefined {
@@ -77,7 +70,7 @@ export async function writeSession(session: BoSession): Promise<void> {
 
 export async function clearSession(): Promise<void> {
   const jar = await cookies();
-  jar.delete(SESSION_COOKIE);
+  jar.set(SESSION_COOKIE, "", clearedSessionCookieOptions);
   if (SESSION_COOKIE !== LEGACY_SESSION_COOKIE) jar.delete(LEGACY_SESSION_COOKIE);
 }
 

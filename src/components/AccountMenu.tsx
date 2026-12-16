@@ -44,7 +44,8 @@ export function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
 
   async function signOut() {
     await signOutEverywhere(supabase);
-    window.location.href = "/login?out=1";
+    // Un coffret revient au choix de l'entreprise (« Déjà inscrit ? »), pas à la connexion des clients.
+    window.location.href = coffret ? "/noel" : "/login?out=1";
   }
 
   return (

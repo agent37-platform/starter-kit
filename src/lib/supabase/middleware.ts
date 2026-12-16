@@ -8,7 +8,7 @@ import { mfaChallenge } from "@/lib/signin-steps";
 import { authViaBackoffice, deploymentWorkspaceId, multiTenant, resolverToken, siteUrl, supabaseAnonKey, supabaseUrl } from "@/lib/runtime-config";
 import { BEARER_HEADER, bearerDecision } from "@/lib/bearer-access";
 import { guestCookieApplies, guestCookieName } from "@/lib/guest-access";
-import { decodeSession, encodeSession, LEGACY_SESSION_COOKIE, secondsLeft, SESSION_COOKIE, sessionCookieOptions, sessionCookieValue, verifiedAccessToken } from "@/lib/session";
+import { decodeSession, encodeSession, LEGACY_SESSION_COOKIE, secondsLeft, SESSION_COOKIE, clearedSessionCookieOptions, sessionCookieOptions, sessionCookieValue, verifiedAccessToken } from "@/lib/session";
 import { renewBefore, tokenLifetime } from "@/lib/session-renewal";
 import { requestSiteOrigin } from "@/lib/site-url";
 import { sealTenant, writeTenantHeader } from "@/lib/tenant-header";
@@ -207,7 +207,7 @@ async function updateBackofficeSession(request: NextRequest, workspace: string |
   if (renewed) response.cookies.set(SESSION_COOKIE, renewed, sessionCookieOptions);
   // The cookie's earlier name goes once its value lives under the new one, or is dropped.
   if ((renewed || dropped) && SESSION_COOKIE !== LEGACY_SESSION_COOKIE) response.cookies.delete(LEGACY_SESSION_COOKIE);
-  if (dropped) response.cookies.delete(SESSION_COOKIE);
+  if (dropped) response.cookies.set(SESSION_COOKIE, "", clearedSessionCookieOptions);
   if (challenge) {
     const c = mfaCookie(challenge.ticket, challenge.expiresIn, hostOf(request.headers) ?? "");
     response.cookies.set(c.name, c.value, c.options);
