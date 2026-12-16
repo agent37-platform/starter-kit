@@ -307,8 +307,8 @@ export function retryAfterSeconds(header: string | null | undefined): number | n
 /** Mode coffret : au moins une carte qui vaut encore (une carte annulée ne compte pas). */
 export const coffretMode = (cards: readonly MemberCard[]): boolean => cards.some((c) => c.state !== "void");
 
-/** Les écrans qui montrent d'autres personnes ou l'entreprise, et Analytics (Leslie, 14/12), fermés en mode coffret. */
-const COFFRET_HIDDEN = /^\/(equipe|echanges|parametres\/(membres|organigramme|entreprise|instances|analytics))(\/|$)/;
+/** Les écrans qui montrent d'autres personnes ou l'entreprise, Analytics et les Intégrations, fermés en mode coffret. */
+const COFFRET_HIDDEN = /^\/(equipe|echanges|integrations|parametres\/(membres|organigramme|entreprise|instances|analytics))(\/|$)/;
 export const coffretHidden = (pathname: string): boolean => COFFRET_HIDDEN.test(pathname);
 
 /** La carte du membre qui porte ce code ; sans code, la première de cet Expert. Jamais une carte annulée. */

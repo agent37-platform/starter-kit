@@ -170,7 +170,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
           </>
         )}
       </button>
-      <Link
+      {!coffret && <Link
         href="/integrations"
         onClick={onNavigate}
         data-tour="nav-integrations"
@@ -182,7 +182,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
       >
         <Blocks className="size-5 shrink-0" strokeWidth={1.9} />
         {!collapsed && "Intégrations"}
-      </Link>
+      </Link>}
       {salons && (
         <Link
           href="/echanges"
