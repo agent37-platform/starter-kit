@@ -309,7 +309,9 @@ export const coffretMode = (cards: readonly MemberCard[]): boolean => cards.some
 
 /** Les écrans qui montrent d'autres personnes ou l'entreprise, et Analytics (Leslie, 14/12), fermés en mode coffret. */
 const COFFRET_HIDDEN = /^\/(equipe|echanges|parametres\/(membres|organigramme|entreprise|instances|analytics))(\/|$)/;
-export const coffretHidden = (pathname: string): boolean => COFFRET_HIDDEN.test(pathname);
+/** Les Intégrations (MCP, connecteurs) se règlent par les admins de l'espace du coffret ; un invité ne les voit pas. */
+const COFFRET_ADMIN_ONLY = /^\/integrations(\/|$)/;
+export const coffretHidden = (pathname: string, admin = false): boolean => COFFRET_HIDDEN.test(pathname) || (!admin && COFFRET_ADMIN_ONLY.test(pathname));
 
 /** La carte du membre qui porte ce code ; sans code, la première de cet Expert. Jamais une carte annulée. */
 export function cardOfCode(cards: readonly MemberCard[], code: string | null, expertKey: string): MemberCard | null {
