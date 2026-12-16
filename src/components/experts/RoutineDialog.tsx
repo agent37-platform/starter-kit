@@ -9,15 +9,19 @@ import { routinePath } from "@/lib/api-paths";
 import { DRIVE_ROOT } from "@/lib/drive-paths";
 import {
   RECURRENCES,
-  ROUTINE_TIMEZONE,
   cronFor,
   cronParts,
+  frequencyLabel,
+  fullRunDate,
   isOneOff,
   oneOffFor,
   recurrenceOf,
   todayIso,
   type Routine,
 } from "@/lib/routines";
+import { aboutRoutine, isExpertBrief } from "@/lib/routine-about";
+import { nextRun } from "@/lib/routine-week";
+import { renamed } from "@/lib/expert-renames";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,9 +52,7 @@ interface Draft {
   attachment: string | null;
 }
 
-type DraftSource = Pick<Routine, "name" | "task" | "skills" | "attachment" | "schedule">;
-
-function draftOf(routine: DraftSource | null): Draft {
+function draftOf(routine: Routine | null): Draft {
   const blank = { date: todayIso(1), time: "09:00", recurrence: "*|1-5" };
   if (!routine) return { name: "", task: "", recurring: true, skills: [], attachment: null, ...blank };
   const base = { name: routine.name, task: routine.task, skills: routine.skills, attachment: routine.attachment };
@@ -71,7 +73,6 @@ export function RoutineDialog({
   agentId,
   expert,
   routine,
-  template,
   onSaved,
 }: {
   open: boolean;
@@ -79,11 +80,9 @@ export function RoutineDialog({
   agentId: string;
   expert: RoutineExpert;
   routine: Routine | null;
-  /** A new routine's starting point (a recipe), when `routine` is null. */
-  template?: Pick<Routine, "name" | "task" | "schedule">;
   onSaved: (routine: Routine) => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => draftOf(routine ?? (template ? { ...template, skills: [], attachment: null } : null)));
+  const [draft, setDraft] = useState<Draft>(() => draftOf(routine));
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -96,8 +95,20 @@ export function RoutineDialog({
     ...(parts && !RECURRENCES.some((r) => r.dom === parts.dom && r.dow === parts.dow)
       ? [{ value: `${parts.dom}|${parts.dow}`, label: recurrenceOf(parts) }]
       : []),
-    ...(draft.recurrence === KEEP && routine ? [{ value: KEEP, label: `Comme aujourd’hui (${routine.schedule})` }] : []),
+    ...(draft.recurrence === KEEP && routine ? [{ value: KEEP, label: frequencyLabel(routine.schedule) }] : []),
   ];
+
+  // A task written for the Expert (skills, files, steps) stays folded: the member reads what the routine does.
+  const brief = routine && isExpertBrief(routine.task) ? routine : null;
+  const [unfolded, setUnfolded] = useState(false);
+
+  const scheduleOf = (d: Draft): string => {
+    if (!d.recurring) return oneOffFor(d.date, d.time);
+    if (d.recurrence === KEEP) return routine!.schedule;
+    const [dom, dow] = d.recurrence.split("|");
+    return cronFor({ dom, dow, time: d.time });
+  };
+  const next = nextRun(scheduleOf(draft), Date.now());
 
   async function attach(file: File) {
     if (tooLarge(file)) {
@@ -127,13 +138,7 @@ export function RoutineDialog({
       toast.error("Décrivez la tâche à faire.");
       return;
     }
-    let schedule: string;
-    if (!draft.recurring) schedule = oneOffFor(draft.date, draft.time);
-    else if (draft.recurrence === KEEP) schedule = routine!.schedule;
-    else {
-      const [dom, dow] = draft.recurrence.split("|");
-      schedule = cronFor({ dom, dow, time: draft.time });
-    }
+    const schedule = scheduleOf(draft);
     setBusy(true);
     try {
       const body = JSON.stringify({ expert: expert.profileId, name: draft.name, task: draft.task, skills: draft.skills, attachment: draft.attachment, schedule });
@@ -152,7 +157,7 @@ export function RoutineDialog({
   const label = "text-[13px] font-semibold text-ink-2";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100vh-2rem)] max-w-xl overflow-y-auto">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-xl grid-cols-[minmax(0,1fr)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {expert.name}, {routine ? "modifier la routine" : "nouvelle routine"}
@@ -161,7 +166,7 @@ export function RoutineDialog({
             {expert.name} la fait à l’heure dite, sans qu’on le demande. Le résultat arrive dans ses conversations et sur ses canaux.
           </DialogDescription>
         </DialogHeader>
-        <form id="routine-form" onSubmit={save} className="grid content-start gap-3">
+        <form id="routine-form" onSubmit={save} className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3">
           <Input
             placeholder="Nom de la routine"
             aria-label="Nom de la routine"
@@ -169,19 +174,29 @@ export function RoutineDialog({
             value={draft.name}
             onChange={(e) => set({ name: e.target.value })}
           />
-          <textarea
+          {brief && (
+            <div className="rounded-xl bg-soft px-4 py-3">
+              <p className={label}>Ce qu’elle fait</p>
+              <p className="mt-1 text-[15px] leading-relaxed text-ink">{renamed(aboutRoutine(brief))}</p>
+              <button type="button" aria-expanded={unfolded} onClick={() => setUnfolded((v) => !v)} className="mt-1 min-h-9 text-[13px] font-semibold text-brand-ink hover:underline">
+                {unfolded ? "Masquer la consigne complète" : "Modifier la consigne complète"}
+              </button>
+            </div>
+          )}
+          {(!brief || unfolded) && <textarea
             placeholder="Décrivez la tâche à faire"
             aria-label="Description"
             rows={5}
             value={draft.task}
             onChange={(e) => set({ task: e.target.value })}
             className="w-full resize-y rounded-xl border bg-card px-4 py-3 text-[15px] text-ink placeholder:text-ink-3 focus-visible:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/15"
-          />
+          />}
 
+          <p className={label}>Quand</p>
           <div className="flex w-fit rounded-xl bg-soft p-1" role="group" aria-label="Quand">
             {[
-              { recurring: false, label: "Plus tard", icon: History },
-              { recurring: true, label: "Récurrent", icon: Repeat },
+              { recurring: false, label: "Une seule fois", icon: History },
+              { recurring: true, label: "Régulièrement", icon: Repeat },
             ].map((m) => (
               <button
                 key={m.label}
@@ -221,10 +236,16 @@ export function RoutineDialog({
                 className="w-auto"
               />
             )}
-            <span className="flex items-center gap-1.5 text-[13px] text-ink-3">
-              <History className="h-3.5 w-3.5" /> {ROUTINE_TIMEZONE}, GMT
-            </span>
           </div>
+          <p className="text-[13.5px] text-ink-2">
+            {next ? (
+              <>
+                Prochaine fois : <span className="font-semibold text-ink">{fullRunDate(next)}</span>, heure d’Abidjan
+              </>
+            ) : (
+              "Heure d’Abidjan"
+            )}
+          </p>
 
           {expert.skills.length > 0 && (
             <div>

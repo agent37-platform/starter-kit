@@ -5,7 +5,8 @@ import { Check, Loader2, Paperclip, Send } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
 import { channelLabel, type GrantView } from "@/lib/routine-sends";
-import { nextRunChip, scheduleLabel, type Routine } from "@/lib/routines";
+import { routineWhat } from "@/lib/routine-about";
+import { nextRunChip, frequencyLabel, type Routine } from "@/lib/routines";
 import { cn } from "@/lib/utils";
 
 type Choice = { target: string; label: string; on: boolean };
@@ -67,15 +68,15 @@ export function RoutineSheet({
   return (
     <div className="mx-4 mb-3.5 rounded-xl bg-soft px-4 py-1.5 text-[13.5px] leading-relaxed text-ink sm:ml-[4.25rem]">
       <div className={row}>
-        <span className={label}>Quoi</span>
+        <span className={label}>Ce qu’elle fait</span>
         <div>
-          <p className="whitespace-pre-line">{r.task || r.summary}</p>
+          <p className="whitespace-pre-line">{routineWhat(r)}</p>
         </div>
       </div>
       <div className={cn(row, "border-t border-line/70")}>
         <span className={label}>Quand</span>
         <p>
-          {scheduleLabel(r.schedule)}
+          {frequencyLabel(r.schedule)}
           {r.enabled && !Number.isNaN(at) && <span className="text-ink-3">. {nextRunChip(at)}</span>}
           {!r.enabled && <span className="text-ink-3">. En pause</span>}
         </p>

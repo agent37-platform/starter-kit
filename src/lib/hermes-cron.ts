@@ -8,6 +8,7 @@ import { runPool } from "@/lib/bulk";
 import { parseGoals, type Goal } from "@/lib/objectifs";
 import type { NightTask } from "@/lib/nuit";
 import { currentInstance } from "@/lib/session";
+import { isRetiredOffer } from "@/lib/routine-about";
 
 // Hermes's own scheduler: each expert's routines live in its profile, the instance's gateway runs
 // them ONLY while the instance is awake (instances sleep after 45 idle minutes, so a routine due
@@ -172,7 +173,7 @@ export interface RoutineFields {
 export const hermesCron = {
   list: async (agentId: string, profile: string, expertName: string): Promise<Routine[]> => {
     const { jobs } = await hermes<{ jobs: HermesJob[] }>(agentId, "GET", jobsPath(profile, "?include_disabled=true"));
-    return jobs.map((j) => toRoutine(j, expertName));
+    return jobs.map((j) => toRoutine(j, expertName)).filter((r) => !isRetiredOffer(r));
   },
 
   create: async (agentId: string, profile: string, expertName: string, fields: RoutineFields): Promise<Routine> => {

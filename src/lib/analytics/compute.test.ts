@@ -262,7 +262,7 @@ test("onglet Routines : consommation par routine, son expert et son horaire ; le
   assert.deepEqual(
     r.map((i) => [i.name, i.subtitle, i.volume?.value, i.count, i.filter?.value]),
     [
-      ["Point du soir", "Djénéba · Chaque jour ouvré à 17 h", 5_000, 1, "djeneba/aaa111"],
+      ["Point du soir", "Djénéba · Du lundi au vendredi à 17 h", 5_000, 1, "djeneba/aaa111"],
       ["Veille créative", "Koffi · Chaque jour à 8 h · En pause", 5_000, 1, "koffi/bbb222"],
       ["Revue du lundi", "Koffi · Chaque lundi à 7 h 30", 0, 0, "koffi/ccc333"],
     ]
