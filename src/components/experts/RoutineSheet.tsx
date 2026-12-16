@@ -5,7 +5,7 @@ import { Check, Loader2, Paperclip, Send } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
 import { channelLabel, type GrantView } from "@/lib/routine-sends";
-import { aboutRoutine } from "@/lib/routine-about";
+import { routineWhat } from "@/lib/routine-about";
 import { nextRunChip, frequencyLabel, type Routine } from "@/lib/routines";
 import { cn } from "@/lib/utils";
 
@@ -70,7 +70,7 @@ export function RoutineSheet({
       <div className={row}>
         <span className={label}>Ce qu’elle fait</span>
         <div>
-          <p className="whitespace-pre-line">{aboutRoutine(r)}</p>
+          <p className="whitespace-pre-line">{routineWhat(r)}</p>
         </div>
       </div>
       <div className={cn(row, "border-t border-line/70")}>

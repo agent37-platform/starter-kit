@@ -284,6 +284,9 @@ test("several hours a day read in words, and the form never shows a raw schedule
   assert.equal(sp(scheduleLabel("30 8,17 * * *")), "À 8 h 30 et 17 h 30, chaque jour");
   assert.equal(sp(scheduleLabel("0 16 28-31 * *")), "En fin de mois à 16 h");
   assert.equal(sp(scheduleLabel("0 9 1-5 * *")), "Du 1er au 5 du mois à 9 h");
+  assert.equal(sp(scheduleLabel("0 9 28-30 * *")), "Du 28 au 30 du mois à 9 h");
+  assert.equal(frequencyLabel("0 9 5-40 * *"), "Horaire particulier");
+  assert.equal(frequencyLabel("0 9 15-10 * *"), "Horaire particulier");
   assert.equal(frequencyLabel("5-10 * * * *"), "Horaire particulier");
   assert.equal(sp(frequencyLabel("*/30 8-19 * * 1-5")), "Toutes les 30 minutes de 8 h à 19 h, du lundi au vendredi");
   assert.equal(sp(fullRunDate(Date.UTC(2026, 11, 16, 17), Date.UTC(2026, 11, 15))), "mercredi 16 décembre à 17 h");

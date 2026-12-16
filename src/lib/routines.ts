@@ -439,7 +439,10 @@ function fixedTimeLabel(f: string[]): string | null {
   const [, , dom, mon, dow] = f;
   const list = /^\d{1,2}(,\d{1,2})*$/;
   const span = /^(\d{1,2})-(\d{1,2})$/.exec(dom);
-  if (span && mon === "*" && dow === "*") return `${span[1] === "28" ? "En fin de mois" : `Du ${dayNum(span[1])} au ${dayNum(span[2])} du mois`} à ${frTime(`${f[1]}:${f[0]}`)}`;
+  if (span && mon === "*" && dow === "*") {
+    if (Number(span[1]) < 1 || Number(span[1]) >= Number(span[2]) || Number(span[2]) > 31) return null;
+    return `${dom === "28-31" ? "En fin de mois" : `Du ${dayNum(span[1])} au ${dayNum(span[2])} du mois`} à ${frTime(`${f[1]}:${f[0]}`)}`;
+  }
   if ((dom !== "*" && !list.test(dom)) || (mon !== "*" && !list.test(mon))) return null;
   const months = mon === "*" ? null : mon.split(",").map((m) => MONTHS[Number(m) - 1]);
   if (months?.some((m) => !m)) return null;
