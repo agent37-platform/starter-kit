@@ -24,7 +24,7 @@ export function normalizeOrigin(value?: string | null): string | null {
 
 function isLocalOrigin(origin: string): boolean {
   try {
-    return LOCAL_HOSTNAMES.has(new URL(origin).hostname);
+    return LOCAL_HOSTNAMES.has(new URL(origin).hostname.replace(/^\[|\]$/g, ""));
   } catch {
     return false;
   }
