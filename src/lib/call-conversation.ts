@@ -45,9 +45,12 @@ export function plausibleDuration(seconds: number | null | undefined): number | 
 // Labels that title a part of the expert's summary text, never a line of the summary itself.
 const LABEL = /^\s*(?:[-•*]\s*)?\**\s*(sujet|r[ée]sum[ée]|transcription|points? cl[ée]s|d[ée]cisions?|prochaines? [ée]tapes?)\s*\**\s*:?\s*\**\s*$/i;
 
+// « Suite : oui » : said by the expert to the back office (is there work left to do?), never a line of the summary.
+const FOLLOW_UP = /^\s*(?:[-•*]\s*)?\**\s*suite\s*\**\s*:\s*\**\s*[«"]?\s*(?:oui|non)\b/i;
+
 /** The summary's lines without the part titles (« Transcription : », « Résumé : ») the back office kept as lines. */
 export function summaryLines(lines: readonly string[]): string[] {
-  return lines.map((l) => l.trim()).filter((l) => l && !LABEL.test(l) && !/^\s*(?:[-•*]\s*)?transcription\s*:/i.test(l));
+  return lines.map((l) => l.trim()).filter((l) => l && !LABEL.test(l) && !/^\s*(?:[-•*]\s*)?transcription\s*:/i.test(l) && !FOLLOW_UP.test(l));
 }
 
 /**

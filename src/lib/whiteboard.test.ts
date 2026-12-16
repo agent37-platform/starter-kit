@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { describe, it, test } from "node:test";
+import { describe, it } from "node:test";
 
-import { boardOfCall, boardTree, FRAME_LOOK, noteCount, parseBoard } from "./whiteboard.ts";
+import { boardOfCall, noteCount, parseBoard } from "./whiteboard.ts";
 
 describe("tableau blanc", () => {
   it("relit le fichier de l'Expert, en français ou en anglais, et laisse de côté ce qui ne tient pas", () => {
@@ -27,12 +27,11 @@ describe("tableau blanc", () => {
   });
 });
 
-test("carte mentale : titre au centre, un cadre par branche, texte de l'Expert échappé, nouveauté surlignée", () => {
-  const b = parseBoard({ titre: "Plan <b>2027</b>", cadres: [{ type: "risques", notes: [{ texte: "<img src=x onerror=alert(1)>", nouveau: true }] }, { type: "calendrier", notes: [{ texte: "Lancement", quand: "Juin" }] }] }, 0)!;
-  const t = boardTree(b, "#301667");
-  assert.equal(t.content, "<strong>Plan &lt;b&gt;2027&lt;/b&gt;</strong>");
-  assert.equal(t.children.length, 2);
-  assert.equal(t.children[0].payload.color, FRAME_LOOK.risques.line);
-  assert.equal(t.children[0].children[0].content, "<mark>&lt;img src=x onerror=alert(1)&gt;</mark>");
-  assert.equal(t.children[1].children[0].content, "<strong>Juin</strong> Lancement");
+it("lit ce que l'Expert dessine : barré, entouré, à décider, dessin connu seulement", () => {
+  const b = parseBoard({ titre: "x", cadres: [{ type: "Schéma", notes: [{ texte: "Abidjan", dessin: "Boutique", fleche: "on copie" }, { texte: "3 ans", barre: true, entoure: "oui", dessin: "<svg>" }, { texte: "Chef", incertain: true }] }] }, 0)!;
+  assert.equal(b.frames[0].kind, "schema");
+  const [a, c, d] = b.frames[0].notes;
+  assert.deepEqual([a.drawing, a.arrow, a.struck], ["boutique", "on copie", false]);
+  assert.deepEqual([c.struck, c.circled, c.drawing], [true, false, null]);
+  assert.equal(d.unsure, true);
 });

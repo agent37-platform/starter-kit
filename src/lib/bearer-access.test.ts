@@ -30,6 +30,8 @@ describe("🔒 jeton de l'app mobile sur les routes d'instance", () => {
     for (const p of ["files/tree", "files/content", "files/thumb", "events"]) assert.ok(bearerRoute("GET", `/api/agents/inst00001/${p}`), p);
     assert.ok(bearerRoute("GET", "/api/agents/inst00001/experts/unifood__fatima/jour-zero"));
     assert.ok(!bearerRoute("POST", "/api/agents/inst00001/experts/unifood__fatima/jour-zero"));
+    assert.ok(bearerRoute("GET", "/api/agents/inst00001/experts/unifood__fatima/tableau"));
+    assert.ok(!bearerRoute("POST", "/api/agents/inst00001/experts/unifood__fatima/tableau"));
   });
 
   it("le chat du téléphone : lire les conversations, écrire un tour, l'arrêter, répondre à une demande d'accord", () => {
