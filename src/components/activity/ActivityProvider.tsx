@@ -1,5 +1,7 @@
 "use client";
 
+import { HANDED_LABEL } from "@/lib/session-rows";
+import { firstTime } from "@/lib/announced-once";
 import { proposalBody, proposalLabel, proposalLine, proposalTitle } from "@/lib/proposals";
 import { lastAnswer } from "@/components/chat/thread-peek";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -333,6 +335,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       held: (agentId, profile, items) => setPending((l) => replaceHeld(l, agentId, profile, items)),
       routineDone: (key, routine, sessionId, at, loud, silent = false) => {
         const ref = parseConvKey(key);
+        // A task handed over goes on being read while it works and when the member answers: announced once.
+        if (routine.startsWith(HANDED_LABEL) && !firstTime(typeof localStorage === "undefined" ? null : localStorage, "yelema.handed-announced", `${key}:${sessionId}`)) return;
         if (ref) {
           void parkedAfterRun(ref.agentId, ref.profile, announcedRef.current).then((r) => {
             if (!r) return;
@@ -342,7 +346,9 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         }
         // Nothing to report: a line in the bell, no conversation and no pop-up (Leslie, 28/10: « juste une notif »).
         if (ref && !silent && !instanceEvents.heard(ref.agentId, "files.changed")) driveChanged(ref.agentId);
-        if (ref && !silent) presenceRef.current.get(expertKey(ref.agentId, ref.profile))?.addSession({ session_id: sessionId, title: routine, last_active: at, routine });
+        // A task handed over is a conversation of the rail, never a routine's run (it would read as a proposal).
+        const handed = routine.startsWith(HANDED_LABEL);
+        if (ref && !silent) presenceRef.current.get(expertKey(ref.agentId, ref.profile))?.addSession(handed ? { session_id: sessionId, title: routine, last_active: at, routine: null, handed } : { session_id: sessionId, title: routine, last_active: at, routine });
         const now = Date.now();
         const r = routineFinished(stateRef.current, key, visible(), now, silent);
         commit(r.notice ? remember(r.state, r.notice, "", routine, now, silent) : r.state);
