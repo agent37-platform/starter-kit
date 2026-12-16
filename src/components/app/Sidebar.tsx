@@ -170,7 +170,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
           </>
         )}
       </button>
-      {!coffret && <Link
+      {(!coffret || current?.role === "admin") && <Link
         href="/integrations"
         onClick={onNavigate}
         data-tour="nav-integrations"

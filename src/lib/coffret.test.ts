@@ -236,6 +236,8 @@ test("coffretHidden ferme aussi Analytics", () => {
   assert.equal(coffretHidden("/parametres/apparence"), false);
   assert.equal(coffretHidden("/integrations"), true);
   assert.equal(coffretHidden("/integrations/connecteurs"), true);
+  assert.equal(coffretHidden("/integrations/mcp", true), false);
+  assert.equal(coffretHidden("/equipe", true), true);
 });
 
 test("a coffret Expert is called by its card's key, with the voice of the same Expert outside the coffret", () => {
