@@ -194,13 +194,14 @@ export function parseCompanyInboxInput(body: unknown): CompanyInboxInput | null 
   return { expert: r.expert, ...target, connectedAccountId: r.connectedAccountId, kind: "company" };
 }
 
-/** Said when the back office does not give company boxes yet (404 or 501 on its route). */
+/** Said when the back office does not give company boxes yet (404, 405 or 501 on its route). */
 export const COMPANY_INBOX_UNAVAILABLE_TEXT = "Pas encore disponible : l’équipe Yelema active cette option.";
 export const COMPANY_INBOX_UNAVAILABLE_CODE = "company_inbox_unavailable";
 
 /** A refusal of a company box, as the member reads it. */
 export function companyInboxRefusal(status: number, code: string | null, message: string): { status: number; code: string; message: string } {
-  if ((status === 404 && (!code || code === "not_found" || code === "error")) || status === 501 || code === "not_implemented") return { status: 501, code: COMPANY_INBOX_UNAVAILABLE_CODE, message: COMPANY_INBOX_UNAVAILABLE_TEXT };
+  // 405: without the route, « company » is read as an Expert's key, whose route has no POST.
+  if (status === 405 || (status === 404 && (!code || code === "not_found" || code === "error")) || status === 501 || code === "not_implemented") return { status: 501, code: COMPANY_INBOX_UNAVAILABLE_CODE, message: COMPANY_INBOX_UNAVAILABLE_TEXT };
   if (status >= 500 || code === "unavailable") return { status: 503, code: "unavailable", message: MAIL_DOWN_TEXT };
   return { status, code: code ?? "error", message };
 }
