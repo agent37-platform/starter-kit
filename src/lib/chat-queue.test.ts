@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { batchQueued, FOLLOW_UP_HEADER, hasWritten, insertBefore, isSteer, placeSplit, sentenceCut, splitReply, steerText, takeWaiting, unreadSteerCount } from "./chat-queue.ts";
+import { batchQueued, FOLLOW_UP_HEADER, hasWritten, insertBefore, isSteer, placeSplit, sentenceCut, splitReply, steerText, takeWaiting } from "./chat-queue.ts";
+import { unreadSteerCount } from "./chat-core/rules.ts";
 
 test("one message goes out as it is", () => {
   assert.deepEqual(batchQueued([{ text: " Bonjour ", files: ["/a"] }]), { text: "Bonjour", files: ["/a"] });
