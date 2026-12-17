@@ -16,16 +16,6 @@ export function batchQueued(items: QueuedInput[]): QueuedInput {
   return { text, files: [...new Set(items.flatMap((i) => i.files))] };
 }
 
-// A steer Hermes did not read comes back as `pending_steer`: the unread messages joined by "\n", always
-// the latest ones. Returns how many trailing messages it covers, 0 when it matches none of them.
-export function unreadSteerCount(texts: string[], pending: string): number {
-  const want = pending.trim();
-  for (let n = 1; n <= texts.length; n++) {
-    if (texts.slice(-n).map((t) => t.trim()).join("\n") === want) return n;
-  }
-  return 0;
-}
-
 const STEER_OPEN = "[OUT-OF-BAND USER MESSAGE";
 const STEER_CLOSE = "[/OUT-OF-BAND USER MESSAGE]";
 
