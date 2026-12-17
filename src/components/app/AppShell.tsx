@@ -18,6 +18,7 @@ import { TopBar } from "@/components/app/TopBar";
 import { DeployStatusProvider, UpdateStrip } from "@/components/app/DeployStatus";
 import { NightStrip } from "@/components/app/NightReview";
 import { ApprovalStrip } from "@/components/approvals/ApprovalStrip";
+import { ATraiterProvider } from "@/components/a-traiter/ATraiterProvider";
 import { ComputerProvider } from "@/components/experts/ComputerProvider";
 import { ExpertsProvider } from "@/components/experts/ExpertsProvider";
 import type { InitialExperts } from "@/components/experts/useExperts";
@@ -107,6 +108,7 @@ export function AppShell({
     <ExpertsProvider initial={initialExperts}>
       <DeployStatusProvider>
       <ActivityProvider>
+      <ATraiterProvider>
         {/* The call lives above the pages: it goes on, folded or not, while the member navigates. */}
         <CallProvider>
         <CompanyColors />
@@ -155,6 +157,7 @@ export function AppShell({
           </main>
         </div>
         </CallProvider>
+      </ATraiterProvider>
       </ActivityProvider>
       </DeployStatusProvider>
     </ExpertsProvider>

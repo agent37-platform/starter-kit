@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Blocks,
   ChevronDown,
+  Inbox,
   Lock,
   MessagesSquare,
   PanelLeftClose,
@@ -39,6 +40,8 @@ import type { Expert } from "@/lib/types";
 import { cycleKind, expertRank, isDjeneba } from "@/lib/expert-cycle";
 import { cn } from "@/lib/utils";
 import { expertPath } from "@/lib/expert-tabs";
+import { useATraiter } from "@/components/a-traiter/ATraiterProvider";
+import { badgeText } from "@/lib/a-traiter";
 
 // Le haut du menu : « Nouvelle conversation » (l'accueil et sa barre de chat), en couleur, puis
 // Rechercher (Ctrl K) et Intégrations. Recruter n'est plus au menu (Leslie, 23/10) ; sa page reste à
@@ -68,6 +71,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
   // Djénéba heads « Mes Experts », always in sight; the others follow the catalogue, cycle by cycle.
   const experts = [...installed].sort((a, b) => expertRank(a) - expertRank(b));
   const ownAgentId = useOwnAgentId();
+  const toHandle = badgeText(useATraiter().inbox.count);
   // The first Experts as the menu shows them are read ahead: page, conversations and models.
   // Un coffret de Noël : les Experts en une seule liste, sans titres de cycles (Leslie, 14/12).
   const groups = coffret ? [{ cycle: null, experts }] : groupByCycle(experts);
@@ -170,6 +174,32 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
           </>
         )}
       </button>
+      {!coffret && (
+        <Link
+          href="/a-traiter"
+          onClick={onNavigate}
+          title={toHandle ? `À traiter (${toHandle})` : "À traiter"}
+          className={cn(
+            "relative flex min-h-10 items-center gap-2.5 rounded-[11px] px-2.5 text-sm font-semibold transition-colors",
+            here.startsWith("/a-traiter") ? "bg-soft-2 text-ink" : "text-ink-2 hover:bg-soft",
+            collapsed && RAIL_SQUARE
+          )}
+        >
+          <Inbox className="size-5 shrink-0" strokeWidth={1.9} />
+          {!collapsed && "À traiter"}
+          {toHandle && (
+            <span
+              aria-label={`${toHandle} à traiter`}
+              className={cn(
+                "grid h-5 min-w-5 place-items-center rounded-full bg-orange-600 px-1.5 text-[11.5px] font-bold text-white",
+                collapsed ? "absolute -right-0.5 -top-0.5" : "ml-auto"
+              )}
+            >
+              {toHandle}
+            </span>
+          )}
+        </Link>
+      )}
       {(!coffret || current?.role === "admin") && <Link
         href="/integrations"
         onClick={onNavigate}

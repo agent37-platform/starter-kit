@@ -29,6 +29,7 @@ import { busyResponseId, joinMode } from "@/lib/turn-busy";
 import { CONVERSATION_CLOSED, EXPERT_STARTING, isConversationClosed, isExpertStarting, retryAfterSeconds } from "@/lib/coffret";
 import { refreshCoffretCards } from "@/components/noel/useCoffret";
 import { turnModelFields } from "./rememberedSettings";
+import { closeSentReplies } from "@/components/a-traiter/reply";
 
 export interface SendSettings extends Partial<ChatSettings> {
   files?: string[];
@@ -374,6 +375,8 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                 }
                 turns.bind(run);
                 keepTurn(run);
+                // An answer written from « À traiter » closes its item now that it has left.
+                void closeSentReplies({ agentId, profile, sessionId: run.sessionId, text: run.sent?.content ?? "" });
                 // Messages added while the turn was not yet named go into it now.
                 for (const item of run.waiting?.splice(0) ?? []) {
                   run.steered = run.steered.filter((q) => q !== item);
