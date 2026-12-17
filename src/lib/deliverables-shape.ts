@@ -13,6 +13,8 @@ export interface Deliverable {
   updatedAt: string;
   url: string | null;
   folder: string;
+  /** The file in the drive (« ~/Livrables/Kouassi/devis.pdf »): what the phone deletes or opens « Modifier avec ». */
+  path: string;
 }
 
 type Entry = DriveTree["entries"][number];
@@ -92,7 +94,7 @@ function collect(dir: Dir, entries: Entry[], profiles: readonly string[], link: 
     if (e.type !== "file" || !dir.expert || WORKING_FILE.test(e.name)) continue;
     items.push({
       id: createHash("sha256").update(path).digest("hex").slice(0, 16), expertId: dir.expert, title: e.name, kind: kindOf(e.name),
-      updatedAt: isoOf(e.modified), url: link(path), folder: dir.path.slice(dir.base.length + 1),
+      updatedAt: isoOf(e.modified), url: link(path), folder: dir.path.slice(dir.base.length + 1), path: `~/${path}`,
     });
   }
 }
