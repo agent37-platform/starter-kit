@@ -3,6 +3,7 @@
 // project's keys first, then goes down the cookie's own path (same access checks). Pure, so it is tested.
 // Contract: docs/plans/mobile-par-la-passerelle.md.
 import type { VerifiedClaims } from "./jwt.ts";
+import type { FileEntry } from "./types.ts";
 
 const AGENT = "^\\/api\\/agents\\/[A-Za-z0-9_-]{1,64}\\/";
 const ID = "[A-Za-z0-9_.:-]{1,128}";
@@ -57,8 +58,18 @@ export const bearerRoute = (method: string, pathname: string): boolean =>
   ((method === "GET" || method === "HEAD") && (SEND_PERMISSIONS.test(pathname) || FILE_ORIGIN.test(pathname))) ||
   (method === "DELETE" && (SEND_PERMISSION.test(pathname) || FILES.test(pathname)));
 
-/** A delete the phone's token asks for: one file inside an Expert's folder of Livrables, never a folder nor the root. */
-export const phoneMayDelete = (path: string): boolean => /^~\/Livrables\/[^/]+\/(?:[^/]+\/)*[^/]+\.[A-Za-z0-9]{1,8}$/.test(path) && !path.split("/").some((x) => x === "." || x === ".." || x.startsWith("."));
+/** A delete the phone's token asks for: one file inside an Expert's folder of Livrables, never the root; on a team
+ * instance (`seat`), only inside the member's own folder. Whether the path is a folder is checked by `phoneDeletesFile`. */
+export const phoneMayDelete = (path: string, seat?: string | null): boolean =>
+  /^~\/Livrables\/[^/]+\/(?:[^/]+\/)*[^/]+\.[A-Za-z0-9]{1,8}$/.test(path) &&
+  !path.split("/").some((x) => x === "." || x === ".." || x.startsWith(".")) &&
+  (!seat || path.startsWith(`~/Livrables/${seat}/`));
+
+/** True when `path` is listed in its parent folder (`entries`) as a file or a link, never a folder (`Salon.2026`). */
+export const phoneDeletesFile = (entries: readonly Pick<FileEntry, "name" | "type">[], path: string): boolean => {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  return entries.some((e) => e.name === name && (e.type === "file" || e.type === "symlink"));
+};
 
 export interface BearerRequest {
   method: string;

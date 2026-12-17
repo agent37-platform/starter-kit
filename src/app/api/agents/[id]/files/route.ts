@@ -1,8 +1,9 @@
 import { agent37 } from "@/lib/agent37";
 import { requireAgentAccess } from "@/lib/auth";
-import { BEARER_HEADER, phoneMayDelete } from "@/lib/bearer-access";
+import { BEARER_HEADER, phoneDeletesFile, phoneMayDelete } from "@/lib/bearer-access";
 import { assertInDrive, isDriveRoot } from "@/lib/drive";
 import { ApiError, handleError, json, readJson } from "@/lib/http";
+import { currentInstance } from "@/lib/session";
 import { requireTrimmed } from "../_helpers";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -17,12 +18,22 @@ export async function DELETE(request: Request, { params }: Ctx) {
 
     const path = assertInDrive(requireTrimmed(new URL(request.url).searchParams.get("path"), "Demande incomplète."));
     if (isDriveRoot(path)) throw new ApiError(400, "invalid_path", "Le dossier racine ne peut pas être supprimé");
-    // From the phone: one deliverable, never a folder nor a file outside an Expert's Livrables.
-    if (request.headers.has(BEARER_HEADER) && !phoneMayDelete(path)) throw new ApiError(403, "forbidden_path", "Ce fichier ne peut pas être supprimé depuis le téléphone.");
+    if (request.headers.has(BEARER_HEADER)) await assertPhoneMayDelete(id, path);
     return json(await agent37.deleteFile(id, path));
   } catch (e) {
     return handleError(e);
   }
+}
+
+// From the phone: one deliverable, never a folder; on a team instance, only in the member's own folder. The delete
+// is recursive, so the parent's listing must show the target as a file.
+async function assertPhoneMayDelete(id: string, path: string): Promise<void> {
+  const instance = await currentInstance();
+  if (!instance) throw new ApiError(503, "files_unavailable", "Les livrables sont momentanément indisponibles.");
+  const forbidden = new ApiError(403, "forbidden_path", "Ce fichier ne peut pas être supprimé depuis le téléphone.");
+  if (!phoneMayDelete(path, instance.seat)) throw forbidden;
+  const parent = await agent37.listFiles(id, path.slice(0, path.lastIndexOf("/")));
+  if (!phoneDeletesFile(parent.entries ?? [], path)) throw forbidden;
 }
 
 // Rename/move a path (fs.rename on the instance; the OS decides overwrite/dir rules). Returns the

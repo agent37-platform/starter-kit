@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { describe, it } from "node:test";
 
-import { BEARER_HEADER, bearerDecision, bearerRoute, phoneMayDelete, routinePatchAllowed, type BearerRequest } from "./bearer-access.ts";
+import { BEARER_HEADER, bearerDecision, bearerRoute, phoneDeletesFile, phoneMayDelete, routinePatchAllowed, type BearerRequest } from "./bearer-access.ts";
 import { verifyEs256, type Jwk } from "./jwt.ts";
 
 const ISS = "https://ref.supabase.co/auth/v1";
@@ -78,6 +78,28 @@ describe("🔒 jeton de l'app mobile sur les routes d'instance", () => {
       ["POST", "chat/sessions"],
       ["GET", "chat/sessions/../../x"],
     ] as const) assert.equal(bearerRoute(m, `/api/agents/inst00001/${p}`), false, `${m} ${p}`);
+  });
+
+  it("🔒 une instance d'équipe : le téléphone ne supprime que dans le dossier de son membre", () => {
+    assert.ok(phoneMayDelete("~/Livrables/u-aaaaaa/rapport.pdf", "u-aaaaaa"));
+    assert.ok(phoneMayDelete("~/Livrables/u-aaaaaa/Salon/plan.pptx", "u-aaaaaa"));
+    for (const p of ["~/Livrables/u-bbbbbb/rapport.pdf", "~/Livrables/u-aaaaaa2/rapport.pdf", "~/Livrables/Kouassi/devis.pdf"])
+      assert.ok(!phoneMayDelete(p, "u-aaaaaa"), p);
+    // Sans seat (instance individuelle), tout dossier d'Expert reste permis.
+    for (const seat of [undefined, null, ""]) assert.ok(phoneMayDelete("~/Livrables/u-bbbbbb/rapport.pdf", seat));
+  });
+
+  it("🔒 le téléphone ne supprime jamais un dossier, même nommé comme un fichier", () => {
+    const entries = [
+      { name: "Salon.2026", type: "directory" as const },
+      { name: "devis.pdf", type: "file" as const },
+      { name: "lien.pdf", type: "symlink" as const },
+    ];
+    assert.ok(phoneMayDelete("~/Livrables/Kouassi/Salon.2026"));
+    assert.ok(!phoneDeletesFile(entries, "~/Livrables/Kouassi/Salon.2026"));
+    assert.ok(phoneDeletesFile(entries, "~/Livrables/Kouassi/devis.pdf"));
+    assert.ok(phoneDeletesFile(entries, "~/Livrables/Kouassi/lien.pdf"));
+    assert.ok(!phoneDeletesFile(entries, "~/Livrables/Kouassi/absent.pdf"));
   });
 
   it("🔒 une routine : le jeton du téléphone l'allume ou l'éteint, jamais ne la réécrit", () => {
