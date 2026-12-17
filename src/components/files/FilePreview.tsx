@@ -1,6 +1,6 @@
 "use client";
 
-import { PlayableVideo } from "@/components/files/PlayableVideo";
+import { MISSING, PlayableVideo, reachable } from "@/components/files/PlayableVideo";
 import { errorText } from "@/lib/api";
 import { cappedText } from "@/lib/bounded-body";
 import { useEffect, useRef, useState, type TouchEvent } from "react";
@@ -16,7 +16,7 @@ import { FileSend } from "./FileSend";
 import { Button } from "@/components/ui/button";
 import { CharteAdopt, isCharteDoc, Preview as DocPreview } from "@/components/chat/DocumentCards";
 import { docKind, normDrivePath } from "@/lib/drive-links";
-import { DOC_TONE, usePreviewSiblings } from "./preview-siblings";
+import { DOC_TONE, usePreviewSession, usePreviewSiblings } from "./preview-siblings";
 import { cn } from "@/lib/utils";
 import { animatedImage, contentUrl, formatBytes, previewKind, thumbUrl, type FileEntry } from "./types";
 import { Markdown } from "@/components/chat/Markdown";
@@ -104,6 +104,16 @@ export function FilePreview({
   const editor = entry ? editorOf(experts, agentId, entry.path) : null;
   const where = entry ? folderLabel(entry.path) : "";
   const [opening, setOpening] = useState(false);
+  // « Modifier avec … » (Leslie, 17/12: too slow). Opened from a conversation of that same Expert, the file goes back
+  // to it at once. Otherwise the search for the conversation that wrote it starts as the preview opens, not at the click.
+  const chat = usePreviewSession();
+  const known = editor && chat?.sessionId && chat.profile === editor.profileId ? chat.sessionId : null;
+  const origin = useRef<{ key: string; session: Promise<string | null> } | null>(null);
+  const originKey = entry && editor && !known ? `${agentId}\n${editor.profileId ?? ""}\n${entry.path}` : null;
+  useEffect(() => {
+    if (!originKey || !entry || !editor || origin.current?.key === originKey) return;
+    origin.current = { key: originKey, session: originOf(agentId, entry, editor.profileId) };
+  }, [originKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sending, setSending] = useState(false);
   // The instruction of a send started from this window, followed here (FileSend); reset with the file.
   const [sent, setSent] = useState<{ path: string; text: string } | null>(null);
@@ -198,7 +208,8 @@ export function FilePreview({
                   disabled={opening}
                   onClick={async () => {
                     setOpening(true);
-                    const session = await originOf(agentId, entry, editor.profileId);
+                    const session =
+                      known ?? (await (origin.current?.key === originKey && origin.current ? origin.current.session : originOf(agentId, entry, editor.profileId)));
                     setOpening(false);
                     onClose();
                     const thread = session ? `session=${encodeURIComponent(session)}&` : "";
@@ -294,12 +305,21 @@ function folderLabel(path: string): string {
 function PreviewBody({ agentId, entry }: { agentId: string; entry: FileEntry }) {
   const kind = previewKind(entry.name);
   const inline = contentUrl(agentId, entry.path, "inline");
+  // A picture that did not come: a sentence instead of a broken image, and why when the drive says it.
+  const [broken, setBroken] = useState<"missing" | "format" | null>(null);
   const frame = "h-[calc(100dvh-13rem)] min-h-[50vh] w-full rounded-md border bg-background";
 
   if (kind === "image") {
+    if (broken) {
+      return (
+        <div className="flex min-h-[30vh] items-center justify-center rounded-md border bg-secondary/30 p-6 text-center">
+          <p className="max-w-md text-sm leading-relaxed text-ink-2">{broken === "missing" ? MISSING : "L’image n’a pas pu s’afficher ici. Téléchargez-la pour l’ouvrir."}</p>
+        </div>
+      );
+    }
     return (
       <a href={inline} target="_blank" rel="noopener" title="Ouvrir en taille réelle" className="flex max-h-[70vh] justify-center overflow-auto rounded-md border bg-secondary/30 p-4">
-        <ReducedImage thumb={animatedImage(entry.name) ? inline : thumbUrl(agentId, entry.path, 1600, entry.modified)} original={inline} alt={entry.name} className="max-h-[66vh] max-w-full object-contain" />
+        <ReducedImage thumb={animatedImage(entry.name) ? inline : thumbUrl(agentId, entry.path, 1600, entry.modified)} original={inline} alt={entry.name} className="max-h-[66vh] max-w-full object-contain" onFail={() => void reachable(inline).then((ok) => setBroken(ok ? "format" : "missing"))} />
       </a>
     );
   }
