@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { describe, it } from "node:test";
 
-import { BEARER_HEADER, bearerDecision, bearerRoute, routinePatchAllowed, type BearerRequest } from "./bearer-access.ts";
+import { BEARER_HEADER, bearerDecision, bearerRoute, phoneMayDelete, routinePatchAllowed, type BearerRequest } from "./bearer-access.ts";
 import { verifyEs256, type Jwk } from "./jwt.ts";
 
 const ISS = "https://ref.supabase.co/auth/v1";
@@ -54,6 +54,18 @@ describe("🔒 jeton de l'app mobile sur les routes d'instance", () => {
     assert.ok(!bearerRoute("POST", "/api/agents/inst00001/routines"));
     assert.ok(!bearerRoute("DELETE", "/api/agents/inst00001/routines/abc123"));
     assert.ok(!bearerRoute("POST", "/api/agents/inst00001/routines/abc123/run"));
+    // What a routine may send alone: read, withdraw; never sign a new one from the phone.
+    assert.ok(bearerRoute("GET", "/api/agents/inst00001/routines/send-permissions"));
+    assert.ok(bearerRoute("DELETE", "/api/agents/inst00001/routines/abc123/send-permission"));
+    assert.ok(!bearerRoute("POST", "/api/agents/inst00001/routines/abc123/send-permission"));
+    // A deliverable: delete one (the route narrows it, `phoneMayDelete`), find the conversation that wrote it.
+    assert.ok(bearerRoute("DELETE", "/api/agents/inst00001/files"));
+    assert.ok(bearerRoute("GET", "/api/agents/inst00001/files/origin"));
+    for (const m of ["PATCH", "PUT", "POST"]) assert.ok(!bearerRoute(m, "/api/agents/inst00001/files"), m);
+    assert.ok(phoneMayDelete("~/Livrables/Kouassi/devis.pdf"));
+    assert.ok(phoneMayDelete("~/Livrables/Kouassi/Salon Agro/plan v2.pptx"));
+    for (const p of ["~/Livrables", "~/Livrables/Kouassi", "~/Livrables/Kouassi/", "~/Livrables/Kouassi/../x.pdf", "~/Livrables/devis.pdf", "~/.hermes/config.yaml", "/home/node/Livrables/Kouassi/devis.pdf", "~/Livrables/Kouassi/.secret.txt", "~/Livrables/Kouassi/Dossier"])
+      assert.ok(!phoneMayDelete(p), p);
     for (const p of ["/api/uploads", "/api/uploads/up_abc123/parts/0", "/api/uploads/up_abc123/parts/8", "/api/uploads/up_abc123/complete"]) assert.ok(bearerRoute("POST", p), p);
     for (const p of ["/api/uploads/up_abc123", "/api/uploads/up_abc123/parts/100", "/api/uploads/up_abc123/file"]) assert.ok(!bearerRoute("POST", p), p);
     for (const [m, p] of [
@@ -118,7 +130,7 @@ describe("🔒 jeton de l'app mobile sur les routes d'instance", () => {
   it("jamais ailleurs : écriture, autre route, autre forme d'en-tête ⇒ la porte habituelle (401 sans cookie)", async () => {
     for (const over of [
       { method: "PUT", pathname: "/api/agents/inst00001/files/content" },
-      { method: "DELETE", pathname: "/api/agents/inst00001/files" },
+      { method: "DELETE", pathname: "/api/agents/inst00001/files/content" },
       { pathname: "/api/agents/inst00001/chat" },
       { pathname: "/api/agents/inst00001/files" },
       { pathname: "/api/agents/inst00001/files/tree/x" },

@@ -28,6 +28,8 @@ describe("livrables du mobile, depuis l'arbre", () => {
     assert.deepEqual(items.map((i) => [i.expertId, i.title, i.kind, i.folder]), [["kouassi", "ventes.xlsx", "xlsx", "Tableau-de-bord"], ["kouassi", "Relance.docx", "docx", ""]]);
     // The back office's id: same "Nouveau" and "déjà ouvert" on the phone whichever answered.
     assert.equal(items[0].id, createHash("sha256").update("Livrables/Kouassi/Tableau-de-bord/ventes.xlsx").digest("hex").slice(0, 16));
+    // The drive path the phone deletes or traces back to its conversation, as the web's files routes take it.
+    assert.deepEqual(items.map((i) => i.path), ["~/Livrables/Kouassi/Tableau-de-bord/ventes.xlsx", "~/Livrables/Kouassi/Relance.docx"]);
     assert.equal(items[0].updatedAt, new Date(1_761_200_000_000).toISOString());
     assert.equal(items[0].url, link("Livrables/Kouassi/Tableau-de-bord/ventes.xlsx"));
   });

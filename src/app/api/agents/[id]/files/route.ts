@@ -1,5 +1,6 @@
 import { agent37 } from "@/lib/agent37";
 import { requireAgentAccess } from "@/lib/auth";
+import { BEARER_HEADER, phoneMayDelete } from "@/lib/bearer-access";
 import { assertInDrive, isDriveRoot } from "@/lib/drive";
 import { ApiError, handleError, json, readJson } from "@/lib/http";
 import { requireTrimmed } from "../_helpers";
@@ -16,6 +17,8 @@ export async function DELETE(request: Request, { params }: Ctx) {
 
     const path = assertInDrive(requireTrimmed(new URL(request.url).searchParams.get("path"), "Demande incomplète."));
     if (isDriveRoot(path)) throw new ApiError(400, "invalid_path", "Le dossier racine ne peut pas être supprimé");
+    // From the phone: one deliverable, never a folder nor a file outside an Expert's Livrables.
+    if (request.headers.has(BEARER_HEADER) && !phoneMayDelete(path)) throw new ApiError(403, "forbidden_path", "Ce fichier ne peut pas être supprimé depuis le téléphone.");
     return json(await agent37.deleteFile(id, path));
   } catch (e) {
     return handleError(e);
