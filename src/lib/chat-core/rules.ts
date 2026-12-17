@@ -1,5 +1,5 @@
 // Chat rules that do not depend on how a message is shaped: the mobile app keeps a byte copy
-// (src/chat/core/rules.ts, checked by its `npm run check:chat-core-copy`). Pure, no imports.
+// (src/chat/core/rules.ts, checked by its `node scripts/check-chat-core-copy.mjs`). Pure, no imports.
 
 /** A read started before the kept one landed late: it never replaces the newer copy. */
 export const isStaleRead = (keptReadAt: number | undefined, startedAt: number): boolean => (keptReadAt ?? 0) > startedAt;
