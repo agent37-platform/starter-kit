@@ -368,6 +368,13 @@ export const agent37 = {
   dropRoutineSend: (id: string, job: string, profileQuery = "", envelope: Envelope | null = null) =>
     instanceFetch(id, routineSendsPath(job, profileQuery), withTimeout(dropInit(envelope), JSON_TIMEOUT_MS)),
 
+  // « À traiter » (yelema-hermes AT1): what needs the member, read and closed on the instance. Raw responses: an image
+  // without the route answers 404, and the gateway's error body names why.
+  inbox: (id: string, profileQuery = "") =>
+    instanceFetch(id, `/v1/a-traiter${profileQuery}`, withTimeout({ headers: { Accept: "application/json" } }, JSON_TIMEOUT_MS)),
+  closeInboxItem: (id: string, itemId: string, body: { etat: "traite" | "ignore"; decision?: "accepte" | "renvoye"; note?: string; profile?: string }) =>
+    instanceFetch(id, `/v1/a-traiter/${encodeURIComponent(itemId)}`, withTimeout({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, JSON_TIMEOUT_MS)),
+
   // ---- Per-instance file browser (Agents API /v1/files) — JSON surfaces only. The byte surfaces
   // (GET/PUT /v1/files/content, GET /v1/files/archive) stream and so go through instanceFetch. ----
   // List one directory level. Omit `path` for the agent's default workspace dir. Upstream typed
