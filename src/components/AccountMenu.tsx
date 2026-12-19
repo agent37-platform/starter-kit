@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Bell, MoreHorizontal, LogOut, Settings2, UserRound } from "lucide-react";
+import { Bell, Camera, MoreHorizontal, LogOut, Settings2, UserRound } from "lucide-react";
 import { askNotificationPermission, notificationSupport, type NotificationSupport } from "@/components/activity/system-notify";
 import { signOutEverywhere, useSupabase } from "@/lib/supabase/client";
 import { useWorkspace } from "@/components/WorkspaceProvider";
@@ -17,13 +17,34 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { apiFetch } from "@/lib/api";
+import { MAX_UPLOAD_BYTES, TOO_LARGE } from "@/lib/upload-limit";
+
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 // Le bloc de compte, en pied de menu (maquettes : .acw / .me / .acm). Il nomme l'organisation
 // mais n'offre ni bascule ni création d'espace : un déploiement sert un client, dont l'unique
 // espace appartient au back-office.
 export function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
   const supabase = useSupabase();
-  const { current, userEmail, userName, userFirstName, userAvatarUrl } = useWorkspace();
+  const { current, userEmail, userName, userFirstName, userAvatarUrl, setUserAvatarUrl } = useWorkspace();
+  // Coffret (Leslie, 19/12) : pas de Paramètres, mais sa photo de profil se change d'ici, comme dans Mon profil.
+  const photoInput = useRef<HTMLInputElement>(null);
+  async function pickPhoto(file: File | undefined) {
+    if (photoInput.current) photoInput.current.value = "";
+    if (!file) return;
+    if (!IMAGE_TYPES.includes(file.type)) return void toast.error("Choisis une image PNG, JPEG ou WebP.");
+    if (file.size > MAX_UPLOAD_BYTES) return void toast.error(TOO_LARGE);
+    const form = new FormData();
+    form.set("file", file);
+    try {
+      const next = await apiFetch<{ avatarUrl: string | null }>("/api/account/avatar", { method: "PUT", body: form }, "La photo n’a pas pu être enregistrée");
+      setUserAvatarUrl(next.avatarUrl);
+      toast.success("Photo enregistrée.");
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  }
   // Un coffret : le compte partagé « Accès E001 » ne se montre pas ; l'inscrit, et rien à régler.
   const coffret = useCoffretMode();
   // The profile is the back office's: only there can the user change their own name.
@@ -49,6 +70,8 @@ export function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
   }
 
   return (
+    <>
+    {coffret && <input ref={photoInput} type="file" accept={IMAGE_TYPES.join(",")} className="hidden" onChange={(e) => void pickPhoto(e.target.files?.[0])} />}
     <DropdownMenu>
       <DropdownMenuTrigger
         data-tour="nav-account"
@@ -98,8 +121,14 @@ export function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
           </DropdownMenuItem>
         )}
 
+        {coffret && (
+          <DropdownMenuItem onSelect={() => photoInput.current?.click()} className="mt-1.5 gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
+            <Camera className="size-4" />
+            {userAvatarUrl ? "Changer ma photo" : "Ajouter ma photo"}
+          </DropdownMenuItem>
+        )}
         {notif === "default" && (
-          <DropdownMenuItem onSelect={enableNotifications} className={cn("gap-2.5 rounded-[10px] px-2.5 py-2 text-sm", coffret && "mt-1.5")}>
+          <DropdownMenuItem onSelect={enableNotifications} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
             <Bell className="size-4" />
             Activer les notifications
           </DropdownMenuItem>
@@ -116,6 +145,7 @@ export function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    </>
   );
 }
 
