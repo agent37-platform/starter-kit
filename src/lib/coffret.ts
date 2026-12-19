@@ -27,6 +27,12 @@ export const COFFRET_CARDS: readonly CoffretCard[] = [
   { slug: "santa", key: "pere-noel", name: "Père Noël", role: "Pour toute la famille", gift: "Racontez un conte de Noël à vos enfants", intro: "J’invente avec toi des contes de Noël pour tes enfants, avec leurs prénoms, à lire ou à écouter le soir." },
 ];
 export const coffretCard = (slug: string): CoffretCard | null => COFFRET_CARDS.find((c) => c.slug === slug) ?? null;
+/** La page de présentation d'une carte (`public/noel/carte/`, maquette statique), nommée par sa clé (`?carte=`). */
+export const COFFRET_LANDING = `${NOEL_PATH}/carte`;
+export const landingOf = (card: CoffretCard): string => `${COFFRET_LANDING}/${card.slug === "santa" ? "pere-noel" : card.slug}`;
+const LANDING_KEYS = new Set(COFFRET_CARDS.map((c) => landingOf(c).slice(COFFRET_LANDING.length + 1)));
+/** `/noel/carte/<clé>` : servie par le fichier statique de la maquette, l'adresse restant celle de la carte. */
+export const isLandingPath = (pathname: string): boolean => LANDING_KEYS.has(/^\/noel\/carte\/([a-z-]{2,20})\/?$/.exec(pathname)?.[1] ?? "");
 
 // ---- Les Experts du coffret dans l'app ----------------------------------------------------------------------
 
@@ -84,8 +90,8 @@ export const COFFRET_SUBDOMAIN = "christmas-with-yelema";
 export function coffretRedirect(host: string | null, pathname: string, signedIn = false, subdomain = COFFRET_SUBDOMAIN): string | null {
   if (!host?.startsWith(`${subdomain}.`)) return null;
   if (pathname === "/") return signedIn ? null : NOEL_PATH;
-  const short = /^\/([a-z]{2,20})\/?$/.exec(pathname)?.[1];
-  if (short && coffretCard(short)) return `${NOEL_PATH}/${short}`;
+  const card = coffretCard(/^\/([a-z]{2,20})\/?$/.exec(pathname)?.[1] ?? "");
+  if (card) return signedIn ? "/" : landingOf(card);
   const m = /^\/(c|confirmer)\/([A-Za-z0-9_-]{1,64})\/?$/.exec(pathname);
   return m ? `${NOEL_PATH}/${m[1]}/${m[2]}` : null;
 }
