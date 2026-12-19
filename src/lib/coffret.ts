@@ -32,6 +32,8 @@ export const COFFRET_LANDING = `${NOEL_PATH}/carte`;
 export const landingOf = (card: CoffretCard): string => `${COFFRET_LANDING}/${card.slug === "santa" ? "pere-noel" : card.slug}`;
 const LANDING_KEYS = new Set(COFFRET_CARDS.map((c) => landingOf(c).slice(COFFRET_LANDING.length + 1)));
 /** `/noel/carte/<clé>` : servie par le fichier statique de la maquette, l'adresse restant celle de la carte. */
+/** `/noel` : le formulaire de la maquette (inscription et connexion), servi par son fichier statique. */
+export const isFormPath = (pathname: string): boolean => /^\/noel\/?$/.test(pathname);
 export const isLandingPath = (pathname: string): boolean => LANDING_KEYS.has(/^\/noel\/carte\/([a-z-]{2,20})\/?$/.exec(pathname)?.[1] ?? "");
 
 // ---- Les Experts du coffret dans l'app ----------------------------------------------------------------------
@@ -168,10 +170,15 @@ export function checkRegistration(raw: unknown): Check<Registration> {
   return { ok: true, value: { firstName, lastName, email, company, ...(jobTitle ? { jobTitle } : {}), ...(phone ? { phone } : {}), consent: true } };
 }
 
-export interface Returning { lastName: string; company: string }
+export type Returning = { lastName: string; company: string } | { email: string };
 
+/** « Se connecter » : l'e-mail de l'inscription, ou le nom et l'entreprise. */
 export function checkReturning(raw: unknown): Check<Returning> {
   const r = (raw && typeof raw === "object" ? raw : {}) as Raw;
+  if (r.email !== undefined) {
+    const email = clean(r.email).toLowerCase();
+    return email.length <= 254 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(email) ? { ok: true, value: { email } } : fail("email", "Vérifie ton adresse e-mail.");
+  }
   const lastName = clean(r.lastName);
   const company = clean(r.company);
   if (!nameOk(lastName)) return fail("lastName", "Écris ton nom (60 caractères au plus).");
