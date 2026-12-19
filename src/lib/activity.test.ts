@@ -236,3 +236,10 @@ test("expertActivity: a run with nothing to report is not what the badge opens",
   assert.equal(unread, 1);
   assert.equal(waiting?.sessionId, "vraie");
 });
+
+test("a run with nothing to report is no line in the bell (Leslie, 19/12)", () => {
+  const silent = convKey("a", "alma", "veille");
+  const real = convKey("a", "alma", "vrai");
+  const s = { ...EMPTY_ACTIVITY, notes: { [silent]: { at: 50, kind: "routine" as const, text: "", routine: "Veille", silent: true }, [real]: { at: 10, kind: "routine" as const, text: "Deux mails urgents", routine: "Veille" } } };
+  assert.deepEqual(notifications(s).map((i) => i.key), [real]);
+});

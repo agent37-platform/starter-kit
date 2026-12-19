@@ -196,9 +196,10 @@ function allNotifications(s: ActivityState): NotificationItem[] {
   return out.sort((a, b) => b.at - a.at);
 }
 
-/** What the bell lists: the newest ones only. */
+/** What the bell lists: the newest ones only. A run with nothing to report is no longer one (Leslie, 19/12:
+ *  « éviter une notif chaque fois qu'il y a rien à dire ») ; it stays in the routine's history. */
 export function notifications(s: ActivityState): NotificationItem[] {
-  return allNotifications(s).slice(0, MAX_NOTES);
+  return allNotifications(s).filter((i) => !i.silent).slice(0, MAX_NOTES);
 }
 
 export type ConversationStatus = "running" | "unread" | "failed" | null;

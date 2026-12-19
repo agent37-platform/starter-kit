@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { aboutRoutine } from "@/lib/routine-about";
+import { routineLine, routineTitle } from "@/lib/routine-display";
 import { frequencyLabel, frTime, isUpkeep, type Routine } from "@/lib/routines";
 import { dayPart, isFrequent, occurrences, weekLabel, weekRows, weekStart, type WeekRow } from "@/lib/routine-week";
 import { renamed } from "@/lib/expert-renames";
@@ -40,6 +40,9 @@ export function Face({ expert, size = 32 }: { expert: Pick<WeekExpert, "name" | 
 const DAY_MS = 86_400_000;
 const DAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
 const COLS = "grid grid-cols-[4.5rem_repeat(7,minmax(0,1fr))]";
+// « Lignes » (Leslie, 19/12): the routine's name and sentence on the whole left of its row, its days as bars.
+const LINES = "grid grid-cols-[5.5rem_minmax(0,1fr)_repeat(7,3.5rem)] items-center";
+export const WEEK_LAYOUT: "lignes" | "agenda" = "lignes";
 const hhmm = (minute: number) => frTime(`${Math.floor(minute / 60)}:${minute % 60}`);
 const longDay = (at: number) => {
   const s = new Date(at).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -67,11 +70,11 @@ function Block({ run, narrow, style, onOpen }: { run: Run; narrow?: boolean; sty
     >
       <Face expert={expert} size={narrow ? 26 : 32} />
       <span className="min-w-0 max-w-full">
-        <span className={cn("block break-words text-[13.5px] font-semibold", routine.enabled ? "text-ink" : "text-ink-2")}>
-          {renamed(routine.name)}
+        <span className={cn("block text-[13.5px] font-semibold [overflow-wrap:normal]", narrow ? "line-clamp-3 hyphens-none" : "break-words", routine.enabled ? "text-ink" : "text-ink-2")}>
+          {renamed(routineTitle(routine.name))}
           {!routine.enabled && <span className="ml-1.5 inline-block whitespace-nowrap rounded-full border border-line px-2 text-[11.5px] font-normal">En pause</span>}
         </span>
-        <span className={cn("mt-0.5 break-words text-[12.5px] leading-snug text-ink-2", narrow ? "line-clamp-3 hyphens-auto" : "block")}>{renamed(aboutRoutine(routine))}</span>
+        {!narrow && <span className="mt-0.5 block break-words text-[12.5px] leading-snug text-ink-2">{renamed(routineLine(routine))}</span>}
         <span className="sr-only">{expert.name}</span>
       </span>
     </button>
@@ -105,6 +108,18 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
 
   const shown = new Set([...rows.map((r) => r.item.expert.key), ...frequent.map((f) => f.expert.key)]);
   const dayRows = rows.filter((r) => r.spans.some(([a, z]) => day >= a && day <= z));
+  // « Lignes »: a routine that runs twice on the same days (6 h 30 and 6 h 40) is one line, its hours joined.
+  const lines = useMemo(() => {
+    const out: { row: WeekRow<Run>; hours: number[] }[] = [];
+    for (const r of rows) {
+      const twin = out.find((o) => o.row.item.routine.id === r.item.routine.id && o.row.item.expert.key === r.item.expert.key
+        && JSON.stringify(o.row.spans) === JSON.stringify(r.spans) && dayPart(o.row.minute) === dayPart(r.minute));
+      if (twin) twin.hours.push(r.minute);
+      else out.push({ row: r, hours: [r.minute] });
+    }
+    return out;
+  }, [rows]);
+  const hoursOf = new Map(lines.map((l) => [l.row, l.hours]));
 
   function toToday() {
     const at = Date.now();
@@ -172,8 +187,8 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
               >
                 <Face expert={run.expert} />
                 <span className="min-w-0">
-                  <span className="block break-words text-[13.5px] font-semibold text-ink">{renamed(run.routine.name)}</span>
-                  <span className="mt-0.5 block text-[12.5px] text-ink-2">{renamed(aboutRoutine(run.routine))}</span>
+                  <span className="block break-words text-[13.5px] font-semibold text-ink">{renamed(routineTitle(run.routine.name))}</span>
+                  <span className="mt-0.5 line-clamp-2 text-[12.5px] text-ink-2">{renamed(routineLine(run.routine))}</span>
                   <span className="mt-0.5 block text-[12.5px] font-medium text-ink-2">
                     {run.routine.enabled ? frequencyLabel(run.routine.schedule) : "En pause"}
                   </span>
@@ -184,8 +199,55 @@ export function RoutinesWeek({ experts, onOpen }: { experts: WeekExpert[]; onOpe
         </div>
       )}
 
-      {/* The whole week */}
-      <div className="mt-4 hidden lg:block">
+      {/* The whole week, one routine per line: its name on the left, its days as bars */}
+      {WEEK_LAYOUT === "lignes" && (
+        <div className="mt-4 hidden lg:block">
+          <div className={cn(LINES, "pb-2")}>
+            <span />
+            <span />
+            {DAYS.map((d, i) => (
+              <div key={d} className="flex flex-col items-center gap-0.5">
+                <span className={cn("text-[12px] font-medium", i === today ? "text-brand-ink" : "text-ink-3")}>{d}</span>
+                <span className={cn("grid size-8 place-items-center rounded-full text-[15px] font-semibold", i === today ? "bg-brand text-white" : "text-ink")}>
+                  {new Date(monday + i * DAY_MS).getUTCDate()}
+                </span>
+              </div>
+            ))}
+          </div>
+          {sections(lines.map((l) => l.row), (r) => (
+            <div key={rowKey(r)} className={cn(LINES, "min-h-14")}>
+              <span className="text-[13px] text-ink-2">{(hoursOf.get(r) ?? [r.minute]).map(hhmm).join(" et ")}</span>
+              <button type="button" onClick={open(r.item)} className={cn("flex min-w-0 items-center gap-3 rounded-xl px-2 py-2 text-left leading-snug hover:bg-soft", !r.item.routine.enabled && "opacity-70")}>
+                <Face expert={r.item.expert} />
+                <span className="min-w-0">
+                  <span className="line-clamp-2 text-[13.5px] font-semibold text-ink">
+                    {renamed(routineTitle(r.item.routine.name))}
+                    {!r.item.routine.enabled && <span className="ml-1.5 inline-block whitespace-nowrap rounded-full border border-line px-2 text-[11.5px] font-normal text-ink-2">En pause</span>}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[12.5px] text-ink-2">{renamed(routineLine(r.item.routine))}</span>
+                </span>
+              </button>
+              {r.spans.map(([a, z]) => (
+                <button
+                  key={a}
+                  type="button"
+                  onClick={open(r.item)}
+                  aria-label={`${routineTitle(r.item.routine.name)}, ${DAYS[a]}${a === z ? "" : ` au ${DAYS[z]}`}`}
+                  className={cn("mx-1 h-7 rounded-full transition hover:brightness-[0.95]", !r.item.routine.enabled && "border border-dashed")}
+                  style={{
+                    gridRow: 1,
+                    gridColumn: `${a + 3} / ${z + 4}`,
+                    ...(r.item.routine.enabled ? { background: `color-mix(in srgb, ${r.item.expert.color} 35%, var(--card))` } : { borderColor: r.item.expert.color }),
+                  }}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* The whole week as a calendar */}
+      <div className={cn("mt-4 hidden", WEEK_LAYOUT === "agenda" && "lg:block")}>
         <div className={cn(COLS, "pb-2")}>
           <span />
           {DAYS.map((d, i) => (

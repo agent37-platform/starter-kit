@@ -308,7 +308,7 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
       ) : (
         <>
           {active.length + suggested.length > 0 && (
-            <label className="mt-4 flex h-11 w-full items-center gap-2 rounded-xl border border-line bg-surface px-3 sm:max-w-sm">
+            <label className="mt-4 flex h-11 w-full items-center gap-2 rounded-xl border border-line bg-surface px-3">
               <Search className="size-4 shrink-0 text-ink-3" aria-hidden />
               <input
                 type="search"
