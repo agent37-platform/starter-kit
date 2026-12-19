@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
+import { isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
@@ -15,9 +15,9 @@ test("the coffret's short addresses lead to its pages, on its host only", () => 
   const host = "christmas-with-yelema.app.yelema.ai";
   assert.equal(coffretRedirect(host, "/"), "/noel");
   assert.equal(coffretRedirect(host, "/", true), null, "signed in: the app's home, not a loop through /noel");
-  assert.equal(coffretRedirect(host, "/fatima", true), "/noel/fatima");
-  assert.equal(coffretRedirect(host, "/fatima"), "/noel/fatima");
-  assert.equal(coffretRedirect(host, "/santa/"), "/noel/santa");
+  assert.equal(coffretRedirect(host, "/fatima", true), "/", "signed in: straight to the Experts");
+  assert.equal(coffretRedirect(host, "/fatima"), "/noel/carte/fatima");
+  assert.equal(coffretRedirect(host, "/santa/"), "/noel/carte/pere-noel");
   assert.equal(coffretRedirect(host, "/c/7KQ2M9XD"), "/noel/c/7KQ2M9XD");
   assert.equal(coffretRedirect(host, "/confirmer/" + "a".repeat(43)), "/noel/confirmer/" + "a".repeat(43));
   assert.equal(coffretRedirect(host, "/conversations"), null);
@@ -249,4 +249,9 @@ test("a coffret Expert is called by its card's key, with the voice of the same E
   assert.deepEqual(coffretVoiceOf("djeneba-noel"), { base: "djeneba" });
   assert.deepEqual(coffretVoiceOf("pere-noel"), { voice: "nicolas", pronoun: "il" });
   assert.equal(coffretVoiceOf("koffi"), null);
+});
+
+test("a card's page is the static landing, named by its key; nothing else under /noel/carte is", () => {
+  for (const p of ["/noel/carte/fatima", "/noel/carte/pere-noel/", "/noel/carte/djeneba"]) assert.equal(isLandingPath(p), true, p);
+  for (const p of ["/noel/carte/santa", "/noel/carte/index.html", "/noel/carte/inscription.html", "/noel/carte/img/box.webp", "/noel/fatima", "/noel/carte/"]) assert.equal(isLandingPath(p), false, p);
 });

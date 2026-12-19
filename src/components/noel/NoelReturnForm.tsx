@@ -36,7 +36,7 @@ export function NoelReturnForm({ onRegister }: { onRegister: () => void }) {
   );
   return (
     <form onSubmit={(e) => void go(e)} noValidate className="flex flex-col gap-4">
-      {input("lastName", "Ton nom", "family-name", LIMITS.name)}
+      {input("lastName", "Ton nom (ou ton prénom et ton nom)", "name", LIMITS.name)}
       {input("company", "Ton entreprise", "organization", LIMITS.company)}
       <button type="submit" disabled={busy} className={GOLD_BUTTON}>{busy ? "Ouverture…" : "Entrer"}</button>
       {error && (
