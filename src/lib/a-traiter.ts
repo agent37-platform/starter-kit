@@ -6,7 +6,7 @@ import { blockReason } from "./nuit.ts";
 import type { PendingApproval } from "./pending-approvals.ts";
 
 export type InboxKind = "prevenir" | "demander" | "valider";
-export type InboxSource = "greffier" | "expert" | "evenement" | "envoi" | "tache";
+export type InboxSource = "greffier" | "expert" | "evenement" | "envoi" | "tache" | "veilleur";
 export type InboxEtat = "traite" | "ignore";
 export type InboxDecision = "accepte" | "renvoye";
 
@@ -29,7 +29,7 @@ export interface InboxItem {
 }
 
 const KINDS: readonly InboxKind[] = ["prevenir", "demander", "valider"];
-const SOURCES: readonly InboxSource[] = ["greffier", "expert", "evenement", "envoi", "tache"];
+const SOURCES: readonly InboxSource[] = ["greffier", "expert", "evenement", "envoi", "tache", "veilleur"];
 const ITEM_ID = /^[A-Za-z0-9_.:-]{1,80}$/;
 const SESSION_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 const SEND_ID = /^[0-9a-f]{16}$/;
@@ -112,7 +112,7 @@ export interface Inbox {
 
 const GROUP_ORDER: readonly InboxKind[] = ["valider", "demander", "prevenir"];
 export const KIND_LABEL: Record<InboxKind, string> = { valider: "À valider", demander: "Questions", prevenir: "Pour information" };
-export const SOURCE_LABEL: Record<InboxSource, string> = { greffier: "Suivi des engagements", expert: "Expert", evenement: "Événement", envoi: "Envoi", tache: "Tâche bloquée" };
+export const SOURCE_LABEL: Record<InboxSource, string> = { greffier: "Suivi des engagements", expert: "Expert", evenement: "Événement", envoi: "Envoi", tache: "Tâche bloquée", veilleur: "Veille" };
 
 const dueFirst = (a: { dueAt: number | null; createdAt: number }, b: { dueAt: number | null; createdAt: number }): number =>
   (a.dueAt ?? Infinity) - (b.dueAt ?? Infinity) || b.createdAt - a.createdAt;

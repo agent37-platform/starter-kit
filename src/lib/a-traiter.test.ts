@@ -36,6 +36,14 @@ test("rows are checked one by one: kind, source, title, date, state, link, sessi
   assert.equal(parseInbox(null, "a", "p").length, 0);
 });
 
+test("a watcher proposal (source veilleur) is a « À valider » row with accept, correct, open and ignore", () => {
+  const [p] = items(row("veille:0123456789abcdef", { kind: "valider", source: "veilleur", session_id: "veille-1" }));
+  assert.equal(p.source, "veilleur");
+  assert.equal(p.sendId, null);
+  assert.deepEqual(actionsOf(p), ["accepter", "corriger", "ouvrir", "ignorer"]);
+  assert.deepEqual(mergeInbox([p], [], NOW).groups.map((g) => g.kind), ["valider"]);
+});
+
 test("the instance's reply: no route is nothing to show, a missing expert is empty, anything else an error", () => {
   assert.deepEqual(inboxReply(404, { error: { code: "not_found" } }, "a", "p"), { items: null });
   assert.deepEqual(inboxReply(501, null, "a", "p"), { items: null });
