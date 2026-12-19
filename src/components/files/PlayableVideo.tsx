@@ -2,22 +2,13 @@
 
 import { Download } from "lucide-react";
 import { useState } from "react";
+import { fileGone } from "@/lib/file-gone";
 import { cn } from "@/lib/utils";
 
 // A video the browser cannot read (a master in ProRes, HEVC or 4:4:4, SACRI 11/12 : « on n'arrive jamais à jouer la
 // vidéo ») showed a black box and a crossed-out play sign. It says so in a sentence, with the download beside it.
-// A file that does not come back from the drive gives the same error as an unreadable format (code 4): the first byte
-// is asked again to tell them apart (Grey Search, 17/12: an MP4 called « format illisible » that would not download).
+// A file the drive no longer has gives the same error as an unreadable format (code 4): `fileGone` tells them apart.
 export const MISSING = "Le fichier n’a pas pu être lu sur votre espace : il a peut-être été déplacé ou renommé. Demandez-le à nouveau à l’Expert.";
-export async function reachable(url: string): Promise<boolean> {
-  try {
-    const res = await fetch(url, { headers: { Range: "bytes=0-0" }, signal: AbortSignal.timeout(10_000) });
-    void res.body?.cancel();
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
 
 const WHY: Record<number, string> = {
   2: "La vidéo n’a pas pu être chargée. Réessayez, ou téléchargez-la.",
@@ -66,7 +57,7 @@ export function PlayableVideo({
       onError={(e) => {
         const code = e.currentTarget.error?.code ?? 4;
         setFailed(code);
-        if (full && code !== 3) void reachable(src).then((ok) => setMissing(!ok));
+        if (full && code !== 3) void fileGone(src).then(setMissing);
       }}
     >
       Votre navigateur ne prend pas en charge la lecture directe de vidéos.

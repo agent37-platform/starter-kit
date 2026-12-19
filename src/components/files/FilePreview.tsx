@@ -1,6 +1,7 @@
 "use client";
 
-import { MISSING, PlayableVideo, reachable } from "@/components/files/PlayableVideo";
+import { MISSING, PlayableVideo } from "@/components/files/PlayableVideo";
+import { fileGone } from "@/lib/file-gone";
 import { errorText } from "@/lib/api";
 import { cappedText } from "@/lib/bounded-body";
 import { useEffect, useRef, useState, type TouchEvent } from "react";
@@ -104,10 +105,12 @@ export function FilePreview({
   const editor = entry ? editorOf(experts, agentId, entry.path) : null;
   const where = entry ? folderLabel(entry.path) : "";
   const [opening, setOpening] = useState(false);
-  // « Modifier avec … » (Leslie, 17/12: too slow). Opened from a conversation of that same Expert, the file goes back
-  // to it at once. Otherwise the search for the conversation that wrote it starts as the preview opens, not at the click.
+  // « Modifier avec … »: a file of the conversation on screen, with that same Expert, goes back to it at once (the
+  // Expert's other deliverables, in its panel beside, were written elsewhere). Otherwise the search for the conversation
+  // that wrote it starts as the preview opens, not at the click.
   const chat = usePreviewSession();
-  const known = editor && chat?.sessionId && chat.profile === editor.profileId ? chat.sessionId : null;
+  const ours = siblings.some((d) => normDrivePath(d.path) === current);
+  const known = editor && ours && chat?.sessionId && chat.profile === editor.profileId ? chat.sessionId : null;
   const origin = useRef<{ key: string; session: Promise<string | null> } | null>(null);
   const originKey = entry && editor && !known ? `${agentId}\n${editor.profileId ?? ""}\n${entry.path}` : null;
   useEffect(() => {
@@ -319,7 +322,7 @@ function PreviewBody({ agentId, entry }: { agentId: string; entry: FileEntry }) 
     }
     return (
       <a href={inline} target="_blank" rel="noopener" title="Ouvrir en taille réelle" className="flex max-h-[70vh] justify-center overflow-auto rounded-md border bg-secondary/30 p-4">
-        <ReducedImage thumb={animatedImage(entry.name) ? inline : thumbUrl(agentId, entry.path, 1600, entry.modified)} original={inline} alt={entry.name} className="max-h-[66vh] max-w-full object-contain" onFail={() => void reachable(inline).then((ok) => setBroken(ok ? "format" : "missing"))} />
+        <ReducedImage thumb={animatedImage(entry.name) ? inline : thumbUrl(agentId, entry.path, 1600, entry.modified)} original={inline} alt={entry.name} className="max-h-[66vh] max-w-full object-contain" onFail={() => void fileGone(inline).then((gone) => setBroken(gone ? "missing" : "format"))} />
       </a>
     );
   }
