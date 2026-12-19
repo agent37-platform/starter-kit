@@ -197,7 +197,7 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
 (function(){
   var $=function(id){return document.getElementById(id)};
   var carte=YN.carte(), E=YN_EXPERTS[carte], pn=carte==="pere-noel";
-  var action=YN.params.get("action"), demo=YN.params.has("demo");
+  var vise=YN.vise(), action=YN.params.get("action")||vise.action, demo=YN.params.has("demo"), onglet=vise.onglet==="connexion"?"connexion":"inscription";
   var compte=demo?null:YN.lire();
   var envoi=null, timer=null;
   if(demo) envoi={email:YN.demo.email,mode:"inscription"};
@@ -218,11 +218,6 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
   if(NOTE)$("envoi-c-err").textContent=NOTE;
   $("suite-3").textContent="Créez avec "+E.nom+" et découvrez les 5 autres experts.";
 
-  var telObligatoire=action==="appeler";
-  if(telObligatoire){
-    $("tel-label").textContent="Numéro de téléphone";
-    $("tel-aide").textContent="Nécessaire pour vos appels avec "+E.nom+".";
-  }
   if(pn){$("pn-note").hidden=false}
   if(compte){$("email-c").value=compte.email||""}
   if(demo){
@@ -236,7 +231,7 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
     email:function(v){return !v?"Saisissez votre e-mail.":!MAIL.test(v)?"Vérifiez l'adresse, par exemple prenom@entreprise.ci.":""},
     "email-c":function(v){return REGLES.email(v)},
     tel:function(v){
-      if(!v) return telObligatoire?"Saisissez votre numéro pour pouvoir appeler.":"";
+      if(!v) return "";
       var n=v.replace(/[\s.\-]/g,"");
       return /^0\d{9}$/.test(n)||/^\+\d{8,15}$/.test(n)?"":"Saisissez 10 chiffres, ou commencez par + pour un autre pays.";
     },
@@ -325,14 +320,13 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
   });
 
   /* vues */
-  /* L'onglet se lit dans l'adresse : /connexion ou /inscription (l'ancienne ancre #connexion reste comprise). */
-  function aller(v){history.pushState(null,"","/"+v+location.search);vue()}
-  window.addEventListener("popstate",vue);
+  /* Une seule adresse (/noel) : l'onglet est un état de la page ; l'ancienne ancre #connexion reste comprise. */
+  function aller(v){onglet=v;if(location.hash)history.replaceState(null,"",location.pathname+location.search);vue()}
   window.addEventListener("hashchange",vue);
   function vue(){
     var h=location.hash.slice(1);
     if(h==="envoye"&&!envoi) h="";
-    if(h!=="inscription"&&h!=="connexion"&&h!=="envoye") h=/^\/connexion\/?$/.test(location.pathname)?"connexion":"inscription";
+    if(h!=="inscription"&&h!=="connexion"&&h!=="envoye") h=onglet;
     $("vue-form").hidden=h==="envoye";
     $("vue-envoye").hidden=h!=="envoye";
     $("etape").textContent=h==="envoye"?"Lien envoyé":h==="connexion"?"Connexion":"Inscription";
