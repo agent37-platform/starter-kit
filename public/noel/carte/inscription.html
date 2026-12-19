@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#36266A">
 <title>Inscription au cadeau Yelema</title>
+<base href="/noel/carte/">
 <link rel="stylesheet" href="commun.css">
 <style>
 .tete{position:relative;color:#fff;padding:calc(26px + env(safe-area-inset-top,0px)) 28px 56px}
@@ -319,15 +320,19 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
   $("renvoyer").addEventListener("click",compteARebours);
   $("modifier").addEventListener("click",function(){
     var m=envoi&&envoi.mode==="connexion"?"connexion":"inscription";
-    location.hash=m;
+    aller(m);
     $(m==="connexion"?"email-c":"email").focus();
   });
 
   /* vues */
+  /* L'onglet se lit dans l'adresse : /connexion ou /inscription (l'ancienne ancre #connexion reste comprise). */
+  function aller(v){history.pushState(null,"","/"+v+location.search);vue()}
+  window.addEventListener("popstate",vue);
+  window.addEventListener("hashchange",vue);
   function vue(){
     var h=location.hash.slice(1);
     if(h==="envoye"&&!envoi) h="";
-    if(h!=="inscription"&&h!=="connexion"&&h!=="envoye") h=compte?"connexion":"inscription";
+    if(h!=="inscription"&&h!=="connexion"&&h!=="envoye") h=/^\/connexion\/?$/.test(location.pathname)?"connexion":"inscription";
     $("vue-form").hidden=h==="envoye";
     $("vue-envoye").hidden=h!=="envoye";
     $("etape").textContent=h==="envoye"?"Lien envoyé":h==="connexion"?"Connexion":"Inscription";
@@ -347,7 +352,7 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
     }
   }
   Array.prototype.forEach.call(document.querySelectorAll("[data-vers]"),function(b){
-    b.addEventListener("click",function(){location.hash=b.getAttribute("data-vers")});
+    b.addEventListener("click",function(){aller(b.getAttribute("data-vers"))});
   });
   $("conf").addEventListener("click",function(e){e.preventDefault();$("d-conf").showModal()});
   window.addEventListener("hashchange",vue);

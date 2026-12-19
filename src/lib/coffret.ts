@@ -32,6 +32,8 @@ export const COFFRET_LANDING = `${NOEL_PATH}/carte`;
 export const landingOf = (card: CoffretCard): string => `${COFFRET_LANDING}/${card.slug === "santa" ? "pere-noel" : card.slug}`;
 const LANDING_KEYS = new Set(COFFRET_CARDS.map((c) => landingOf(c).slice(COFFRET_LANDING.length + 1)));
 /** `/noel/carte/<clé>` : servie par le fichier statique de la maquette, l'adresse restant celle de la carte. */
+/** `/connexion` et `/inscription` : les formulaires de la maquette, servis par son fichier statique. */
+export const isFormPath = (pathname: string): boolean => /^\/(connexion|inscription)\/?$/.test(pathname);
 export const isLandingPath = (pathname: string): boolean => LANDING_KEYS.has(/^\/noel\/carte\/([a-z-]{2,20})\/?$/.exec(pathname)?.[1] ?? "");
 
 // ---- Les Experts du coffret dans l'app ----------------------------------------------------------------------
@@ -206,7 +208,7 @@ export function linkRefusal(status: number): LinkRefusal {
   return status === 429 ? "limited" : "unavailable";
 }
 /** Le formulaire « Se connecter » de la maquette ; un refus de lien connu y est dit (code fixe, jamais un texte reçu). */
-export const connexionUrl = (lien?: string): string => `${COFFRET_LANDING}/inscription.html${lien && linkRefusalMessage(lien) ? `?lien=${lien}` : ""}#connexion`;
+export const connexionUrl = (lien?: string): string => `/connexion${lien && linkRefusalMessage(lien) ? `?lien=${lien}` : ""}`;
 export const linkRefusalMessage = (raw: unknown): string | null => (typeof raw === "string" && Object.prototype.hasOwnProperty.call(LINK_REFUSALS, raw) ? LINK_REFUSALS[raw as LinkRefusal] : null);
 
 // ---- Le prénom de l'accueil ---------------------------------------------------------------------------

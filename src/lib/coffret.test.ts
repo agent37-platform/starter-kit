@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { connexionUrl, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
+import { connexionUrl, isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
@@ -257,9 +257,11 @@ test("a card's page is the static landing, named by its key; nothing else under 
 });
 
 test("/noel leads to the mockup's sign-in form; only a known link refusal travels with it", () => {
-  assert.equal(connexionUrl(), "/noel/carte/inscription.html#connexion");
-  assert.equal(connexionUrl("not_ready"), "/noel/carte/inscription.html?lien=not_ready#connexion");
-  assert.equal(connexionUrl("<b>x</b>"), "/noel/carte/inscription.html#connexion");
+  assert.equal(connexionUrl(), "/connexion");
+  assert.equal(connexionUrl("not_ready"), "/connexion?lien=not_ready");
+  assert.equal(connexionUrl("<b>x</b>"), "/connexion");
+  for (const p of ["/connexion", "/inscription/"]) assert.equal(isFormPath(p), true, p);
+  for (const p of ["/connexion/x", "/noel/inscription", "/login"]) assert.equal(isFormPath(p), false, p);
 });
 
 test("sign-in accepts an e-mail alone (normalised), or a name and a company", () => {
