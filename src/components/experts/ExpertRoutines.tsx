@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, List, Loader2, Plus } from "lucide-react";
+import { CalendarDays, List, Loader2, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, ApiFetchError } from "@/lib/api";
 import { routineBulkMessage, runPool } from "@/lib/bulk";
@@ -23,6 +23,7 @@ import { SendDialog } from "./SendDialog";
 import { useRouter } from "next/navigation";
 import { agentTabPath } from "@/lib/expert-tabs";
 import { routinePath } from "@/lib/api-paths";
+import { searchRoutines } from "@/lib/routine-search";
 
 // One screen, two tabs: what runs at a time, what an event sets off. Objectives are gone (Leslie, 16/11:
 // nothing the back office does not serve yet); an automatic sending is written to the expert in its chat.
@@ -62,6 +63,8 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
   // Liste or Semaine (Leslie, 13/12), and in Semaine, this Expert or all of them.
   const [layout, setLayout] = useState<"liste" | "semaine">("liste");
   const [scope, setScope] = useState<"un" | "tous">("un");
+  // Search over the list and the week (Leslie, 19/12): name, plain sentence, Expert.
+  const [query, setQuery] = useState("");
   const { experts: team } = useExpertsContext();
   const [others, setOthers] = useState<Record<string, Routine[]>>({});
   // Experts whose routines could not be read: named above the week, read again next time the view opens.
@@ -85,9 +88,10 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
     const color = (i: number) => `var(--chart-${(i % 10) + 1})`;
     const at = team.findIndex((e) => e.profileId === expertKey);
     const mine: WeekExpert = { key: expertKey, name: expert.name, photo: team[at]?.photoUrl ?? null, color: color(Math.max(0, at)), routines: routines ?? [] };
-    if (scope === "un") return [mine];
-    return team.map((e, i) => (e.profileId === expertKey ? mine : { key: e.profileId, name: e.displayName, photo: e.photoUrl ?? null, color: color(i), routines: others[e.profileId] ?? [] }));
-  }, [scope, team, others, routines, expertKey, expert.name]);
+    const all = scope === "un" ? [mine]
+      : team.map((e, i) => (e.profileId === expertKey ? mine : { key: e.profileId, name: e.displayName, photo: e.photoUrl ?? null, color: color(i), routines: others[e.profileId] ?? [] }));
+    return all.map((e) => ({ ...e, routines: searchRoutines(e.routines, query, e.name) }));
+  }, [scope, team, others, routines, expertKey, expert.name, query]);
 
   // The routine opened from the week, read again from the lists so its switch follows.
   const [card, setCard] = useState<{ key: string; id: string } | null>(null);
@@ -233,6 +237,8 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
   };
   const active = routines?.filter((r) => !r.suggested) ?? [];
   const suggested = routines?.filter((r) => r.suggested) ?? [];
+  const listed = searchRoutines([...active, ...suggested], query, expert.name);
+  const weekCount = weekExperts.reduce((n, e) => n + e.routines.length, 0);
   const panel = "mt-5 rounded-[22px] border bg-card p-4 sm:p-5";
 
   return (
@@ -301,6 +307,24 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
         </div>
       ) : (
         <>
+          {active.length + suggested.length > 0 && (
+            <label className="mt-4 flex h-11 w-full items-center gap-2 rounded-xl border border-line bg-surface px-3 sm:max-w-sm">
+              <Search className="size-4 shrink-0 text-ink-3" aria-hidden />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Rechercher une routine"
+                aria-label="Rechercher une routine"
+                className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-3 [&::-webkit-search-cancel-button]:hidden"
+              />
+              {query && (
+                <button type="button" onClick={() => setQuery("")} aria-label="Effacer la recherche" className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-soft">
+                  <X className="size-4" />
+                </button>
+              )}
+            </label>
+          )}
           {layout === "semaine" ? (
             <>
               {team.length > 1 && (
@@ -322,6 +346,9 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
               {scope === "tous" && unread.length > 0 && (
                 <p className="mb-2 text-xs text-ink-3">Routines non lues : {unread.join(", ")}.</p>
               )}
+              {query.trim() && weekCount === 0 && (
+                <p className="mt-3 text-sm text-ink-3">Aucune routine ne correspond à « {query.trim()} ».</p>
+              )}
               <RoutinesWeek
                 experts={weekExperts}
                 onOpen={(e, r) => {
@@ -329,8 +356,12 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
                 }}
               />
             </>
-          ) : active.length + suggested.length > 0 ? (
-            <RoutinesList routines={[...active, ...suggested]} expertName={expert.name} {...actions} />
+          ) : listed.length > 0 ? (
+            <RoutinesList routines={listed} expertName={expert.name} {...actions} />
+          ) : query.trim() && active.length + suggested.length > 0 ? (
+            <section className={panel}>
+              <p className="text-sm text-ink-3">Aucune routine ne correspond à « {query.trim()} ».</p>
+            </section>
           ) : (
             <section className={panel}>
               <p className="text-sm text-ink-3">Aucune routine pour l’instant. Créez la première.</p>
