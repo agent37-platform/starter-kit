@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
+import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
@@ -254,4 +254,15 @@ test("a coffret Expert is called by its card's key, with the voice of the same E
 test("a card's page is the static landing, named by its key; nothing else under /noel/carte is", () => {
   for (const p of ["/noel/carte/fatima", "/noel/carte/pere-noel/", "/noel/carte/djeneba"]) assert.equal(isLandingPath(p), true, p);
   for (const p of ["/noel/carte/santa", "/noel/carte/index.html", "/noel/carte/inscription.html", "/noel/carte/img/box.webp", "/noel/fatima", "/noel/carte/"]) assert.equal(isLandingPath(p), false, p);
+});
+
+test("/noel is the mockup's one form page; nothing else is", () => {
+  for (const p of ["/noel", "/noel/"]) assert.equal(isFormPath(p), true, p);
+  for (const p of ["/noel/x", "/noel/inscription", "/connexion", "/login"]) assert.equal(isFormPath(p), false, p);
+});
+
+test("sign-in accepts an e-mail alone (normalised), or a name and a company", () => {
+  assert.deepEqual(checkReturning({ email: "  Awa@Orange.CI " }), { ok: true, value: { email: "awa@orange.ci" } });
+  assert.equal(checkReturning({ email: "pas-une-adresse" }).ok, false);
+  assert.deepEqual(checkReturning({ lastName: "Koné", company: "Orange CI" }), { ok: true, value: { lastName: "Koné", company: "Orange CI" } });
 });

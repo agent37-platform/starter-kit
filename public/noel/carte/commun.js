@@ -13,7 +13,9 @@ window.YN_ORDRE=["djeneba","koffi","fatima","kouassi","adjoua","pere-noel"];
 window.YN={
   params:new URLSearchParams(location.search),
   /* La carte : `?carte=`, sinon l'adresse `/noel/carte/<clé>` sous laquelle le QR a mené. */
-  carte(){const k=this.params.get("carte")||(/\/noel\/carte\/([a-z-]+)\/?$/.exec(location.pathname)||[])[1];return YN_EXPERTS[k]?k:"fatima"},
+  /* Ce que la page de la carte a retenu en menant au formulaire (/noel) : { carte, action, onglet }. */
+  vise(){try{return JSON.parse(sessionStorage.getItem("yelema-noel"))||{}}catch(e){return {}}},
+  carte(){const k=this.params.get("carte")||(/\/noel\/carte\/([a-z-]+)\/?$/.exec(location.pathname)||[])[1]||this.vise().carte;return YN_EXPERTS[k]?k:"fatima"},
   /* Rien n'est gardé dans le navigateur : le compte vit au back-office. */
   lire(){return null},
   ecrire(){},
