@@ -570,7 +570,7 @@ const MessageRow = memo(function MessageRow({
           ) : null}
           {/* A state that comes once the reply has begun (a thought, a sentence): under it, not above. */}
           {live && !waitShown && m.status && <TurnStatusLine text={m.status.message} />}
-          {answerable && <ReplyChoices choices={finished.choices} note={finished.choicesNote} onSend={onReply} />}
+          {answerable && <ReplyChoices choices={finished.choices} note={finished.choicesNote} multi={finished.choicesMulti} onSend={onReply} />}
           {!live && sheet && <TaskCard className="my-3" title={sheet.title} who={sheet.who} state={sheet.state} detail={sheet.detail} />}
           {!live && content && <GoogleDocCards docs={googleDocs(cleanReply(content))} />}
           {docs.length > 0 && <DocumentCards agentId={agentId} docs={docs} />}

@@ -148,7 +148,8 @@ export function AgentWorkspace({
   // for catalogue experts whenever the workspace mail module is enabled (so the member can opt in).
   // Calls are offered where voice is on, for an expert the back office can call (catalogue or coffret).
   const voiceOn = useVoices().length > 0;
-  const takesNotes = profileId !== null && isNotetaker(profileId, expert?.catalogueKey);
+  // Pas de réunions dans le coffret de Noël (19/12) : Djénéba n'y prend pas de notes de réunion.
+  const takesNotes = !coffret && profileId !== null && isNotetaker(profileId, expert?.catalogueKey);
   const callKey = expert ? callKeyOf(expert) : null;
   const tabs = TABS.filter((t) =>
     t.id === "routines" ? profileId !== null

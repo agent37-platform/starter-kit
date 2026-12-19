@@ -1,5 +1,6 @@
 "use client";
 
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import { useEffect, useState } from "react";
 import { Clock, Loader2, RotateCcw } from "lucide-react";
 import { timeLeft } from "@/lib/approval";
@@ -43,12 +44,13 @@ export function PendingSendCard({
   const now = Date.now();
   const { state, clickable, note, recheck } = cardOf(send, local, now);
   const waiting = state === "pending" || state === "sending";
+  const tu = useCoffretMode();
   const left = state === "pending" ? timeLeft(send.expiresAt, now) : null;
   const always = alwaysOffer(send, (r) => "value" in checkRecipient(r));
   const spin = (choice: SendChoice) => (state === "sending" && local?.choice === choice ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null);
 
   return (
-    <ApprovalFrame label="Envoi en attente de votre accord" title={waiting ? "Envoi en attente de votre accord" : "Envoi soumis à votre accord"} message={send.message} agentId={agentId}>
+    <ApprovalFrame label={tu ? "Envoi en attente de ton accord" : "Envoi en attente de votre accord"} title={tu ? (waiting ? "Envoi en attente de ton accord" : "Envoi soumis à ton accord") : waiting ? "Envoi en attente de votre accord" : "Envoi soumis à votre accord"} message={send.message} agentId={agentId}>
       {waiting && always && (
         <div className="mt-3 rounded-xl bg-soft px-3 py-2.5 text-[13px] text-ink-2">
           <p>
@@ -90,7 +92,7 @@ export function PendingSendCard({
       ) : (
         <p role="status" className={cn("mt-3 flex items-center gap-2 text-sm", state === "failed" || state === "interrupted" ? "font-semibold text-ko" : "text-ink-2")}>
           {state === "running" && <Loader2 className="h-4 w-4 shrink-0 animate-spin" />}
-          {state === "done" && local?.choice === "always" ? "Envoyé. La routine écrira désormais seule à ces destinataires." : CLOSED[state]}
+          {state === "done" && local?.choice === "always" ? "Envoyé. La routine écrira désormais seule à ces destinataires." : tu && state === "denied" ? "Tu as refusé : rien n’a été envoyé." : CLOSED[state]}
         </p>
       )}
       {state === "failed" && send.result && <p className="mt-1.5 whitespace-pre-wrap text-[13px] text-ink-2 [overflow-wrap:anywhere]">{send.result}</p>}

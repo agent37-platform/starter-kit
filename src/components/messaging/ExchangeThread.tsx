@@ -224,6 +224,7 @@ export function ExchangeThread(p: ThreadProps) {
                       <ReplyChoices
                         choices={choices.choices}
                         note={choices.choicesNote}
+                        multi={choices.choicesMulti}
                         onSend={(text) => !p.sending && void p.onSend(text, withReplyMention([], from, p.candidates), m)}
                       />
                     )}

@@ -393,7 +393,7 @@ export function ChatView({
     {EXPERT_DASHBOARD && openDashboard && onDashboardOpened && <OpenDashboardOnMount onDone={onDashboardOpened} />}
     <div className="flex h-full min-h-0">
     <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col wide:min-w-[400px]" {...att.dragHandlers}>
-      {att.dragOver && <DropOverlay label="Déposez vos fichiers pour les joindre" />}
+      {att.dragOver && <DropOverlay label={coffretMode ? "Dépose tes fichiers pour les joindre" : "Déposez vos fichiers pour les joindre"} />}
       <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <ChatSessionsPanel />
@@ -507,7 +507,7 @@ export function ChatView({
             <p className="max-w-xl whitespace-pre-line rounded-2xl bg-soft px-5 py-4 text-left text-[16px] leading-relaxed text-ink">{coffret.welcome}</p>
           ) : (
             <h1 className="text-center font-display text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
-              {profile ? `Que voulez-vous confier à ${agentName} ?` : "Que puis-je faire pour vous ?"}
+              {profile ? (coffretMode ? `Que veux-tu confier à ${agentName} ?` : `Que voulez-vous confier à ${agentName} ?`) : "Que puis-je faire pour vous ?"}
             </h1>
           )}
             {!coffret.welcome && expert?.tagline && <p className="mt-2 max-w-md text-center text-[15px] text-ink-2">{expert.tagline}</p>}

@@ -1,7 +1,7 @@
 import "server-only";
 import { catalogueCycle, catalogueJob } from "@/lib/expert-cycle";
 import { backofficeAgentRow, type DB } from "@/lib/auth";
-import { loadCatalogue, matchCatalogue } from "@/lib/catalogue";
+import { catalogueKeyOf, loadCatalogue, matchCatalogue } from "@/lib/catalogue";
 import { expertDisplayName } from "@/lib/experts";
 import { orderExperts } from "@/lib/expert-order";
 import { authViaBackoffice } from "@/lib/runtime-config";
@@ -144,6 +144,10 @@ export async function userExperts(agents: AgentRow[]): Promise<UserExperts> {
   const readable = installing ? agents.filter((a) => Array.isArray(a.profiles) && a.profiles.length > 0) : agents;
   const [{ profiles, unreadable }, catalogue, looks] = await Promise.all([installedProfiles(readable), catalogueRead, memberLooks()]);
 
+  const engineFolder = (profileId: string) => {
+    const k = catalogueKeyOf(profileId);
+    return k.charAt(0).toUpperCase() + k.slice(1);
+  };
   const yele = profiles.find((p) => isCompanionProfile(p.profileId));
   const experts: Expert[] = profiles.filter((p) => !isCompanionProfile(p.profileId)).map((p) => {
     const entry = matchCatalogue(catalogue.experts, p.profileId);
@@ -170,7 +174,9 @@ export async function userExperts(agents: AgentRow[]): Promise<UserExperts> {
       suggestions: entry?.suggestions ?? [],
       photoUrl,
       defaultName: entry?.name ?? null,
-      driveFolder: entry?.driveFolder ?? entry?.name ?? null,
+      // Coffret de Noël (test du 19/12, section Livrables vide) : le moteur range sous Livrables/<profil, initiale en
+      // capitale> (« Koffi-noel », comme `dossier_expert` de yelema-tools), jamais sous le prénom du catalogue.
+      driveFolder: card ? engineFolder(p.profileId) : entry?.driveFolder ?? entry?.name ?? null,
       cycle: catalogueCycle({ catalogueKey: entry?.key ?? null, profileId: p.profileId }, look?.cycle ?? null),
       since: look?.since ?? null,
     };
