@@ -31,7 +31,9 @@
 .aide{font-size:13px;color:var(--grey);margin-top:5px}
 .err{font-size:13px;font-weight:600;color:var(--corail-fonce);margin-top:5px}
 .err:empty{display:none}
-.duo{display:grid;grid-template-columns:1fr;gap:0}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.ou{display:flex;align-items:center;gap:12px;margin:22px 0 14px;color:var(--gris,#6b6680);font-size:14px}.ou::before,.ou::after{content:"";flex:1;height:1px;background:var(--line)}
+.btn-b{background:var(--nuit);color:#fff}
 .pn-note{font-size:13.5px;background:var(--lilas);border-radius:14px;padding:12px 14px;margin-bottom:14px;color:var(--nuit)}
 .accord{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:var(--grey);margin:2px 0 6px;cursor:pointer}
 .accord input{width:22px;height:22px;flex:none;accent-color:var(--nuit);margin-top:1px}
@@ -76,7 +78,7 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
   </header>
 
   <main class="feuille">
-    <p class="etape" id="etape">Étape 1 sur 2</p>
+    <p class="etape" id="etape">Inscription</p>
 
     <div id="vue-form">
       <div class="onglets" role="tablist" aria-label="S'inscrire ou se connecter">
@@ -86,30 +88,39 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
 
       <form id="f-inscription" novalidate>
         <p class="intro" id="intro"></p>
-        <div class="champ">
-          <label for="nom">Prénom et nom</label>
-          <input id="nom" autocomplete="name" maxlength="60" aria-describedby="nom-aide nom-err">
-          <p class="aide" id="nom-aide">Il vous servira à revenir : votre nom et celui de votre entreprise suffisent.</p>
-          <p class="err" id="nom-err"></p>
+        <div class="duo">
+          <div class="champ">
+            <label for="prenom">Prénom</label>
+            <input id="prenom" autocomplete="given-name" maxlength="60" aria-describedby="prenom-err">
+            <p class="err" id="prenom-err"></p>
+          </div>
+          <div class="champ">
+            <label for="nomf">Nom</label>
+            <input id="nomf" autocomplete="family-name" maxlength="60" aria-describedby="nomf-err">
+            <p class="err" id="nomf-err"></p>
+          </div>
         </div>
         <div class="champ">
           <label for="email">E-mail</label>
           <input id="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" aria-describedby="email-aide email-err">
-          <p class="aide" id="email-aide">Le lien de votre plateforme arrive à cette adresse.</p>
+          <p class="aide" id="email-aide">Il vous suffira pour revenir.</p>
           <p class="err" id="email-err"></p>
         </div>
         <div class="champ">
-          <label for="tel" id="tel-label">WhatsApp <span>(facultatif)</span></label>
-          <input id="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="07 00 00 00 00" aria-describedby="tel-aide tel-err">
+          <label for="entreprise">Entreprise</label>
+          <input id="entreprise" autocomplete="organization" maxlength="120" aria-describedby="entreprise-err">
+          <p class="err" id="entreprise-err"></p>
+        </div>
+        <div class="champ">
+          <label for="poste">Poste <span>(facultatif)</span></label>
+          <input id="poste" autocomplete="organization-title" maxlength="80" aria-describedby="poste-err">
+          <p class="err" id="poste-err"></p>
+        </div>
+        <div class="champ">
+          <label for="tel" id="tel-label">Téléphone <span>(facultatif)</span></label>
+          <input id="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="07 00 00 00 00" maxlength="30" aria-describedby="tel-aide tel-err">
           <p class="aide" id="tel-aide"></p>
           <p class="err" id="tel-err"></p>
-        </div>
-        <div class="duo" id="pro">
-          <div class="champ">
-            <label for="entreprise">Entreprise</label>
-            <input id="entreprise" autocomplete="organization" aria-describedby="entreprise-err">
-            <p class="err" id="entreprise-err"></p>
-          </div>
         </div>
         <p class="pn-note" id="pn-note" hidden>Le prénom et l'âge de l'enfant vous seront demandés ensuite, dans votre espace personnel.</p>
         <label class="accord">
@@ -118,7 +129,7 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
         </label>
         <p class="err" id="accord-err"></p>
         <p class="err" id="envoi-err" role="alert"></p>
-        <button class="btn btn-or" type="submit">Recevoir mon lien</button>
+        <button class="btn btn-or" type="submit">Ouvrir mes cadeaux</button>
         <p class="note">Pas de mot de passe à retenir.</p>
       </form>
 
@@ -130,8 +141,22 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
           <p class="err" id="email-c-err"></p>
         </div>
         <p class="err" id="envoi-c-err" role="alert"></p>
-        <button class="btn btn-or" type="submit">Recevoir mon lien de connexion</button>
-        <p class="note"><a class="lien-b" href="/noel">Entrer avec votre nom et votre entreprise</a></p>
+        <button class="btn btn-or" type="submit">Se connecter</button>
+      </form>
+      <p class="ou" id="ou" hidden><span>ou</span></p>
+      <form id="f-nom" novalidate hidden>
+        <div class="champ">
+          <label for="nom-r">Votre nom</label>
+          <input id="nom-r" autocomplete="family-name" maxlength="60" aria-describedby="nom-r-err">
+          <p class="err" id="nom-r-err"></p>
+        </div>
+        <div class="champ">
+          <label for="entreprise-r">Votre entreprise</label>
+          <input id="entreprise-r" autocomplete="organization" maxlength="120" aria-describedby="entreprise-r-err">
+          <p class="err" id="entreprise-r-err"></p>
+        </div>
+        <p class="err" id="envoi-r-err" role="alert"></p>
+        <button class="btn btn-b" type="submit">Entrer avec mon nom</button>
         <p class="note">Pas encore inscrit ? <button type="button" class="lien-b" data-vers="inscription">S'inscrire</button></p>
       </form>
     </div>
@@ -187,7 +212,9 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
   $("intro").textContent=action==="appeler"?"Inscrivez-vous pour appeler "+E.nom+". Une minute suffit."
     :action==="ecrire"?"Inscrivez-vous pour discuter avec "+E.nom+". Une minute suffit."
     :"Inscrivez-vous pour recevoir votre cadeau. Une minute suffit.";
-  $("intro-c").textContent=(compte&&compte.prenom?"Rebonjour, "+compte.prenom+". ":"")+"Saisissez l'e-mail de votre inscription : nous vous envoyons un lien pour ouvrir votre plateforme.";
+  $("intro-c").textContent="Saisissez l'e-mail de votre inscription, ou votre nom et celui de votre entreprise.";
+  var NOTE={unknown:"Lien inconnu : connectez-vous avec votre e-mail, ou votre nom et votre entreprise.",not_open:"Votre coffret n'est pas encore ouvert : revenez à la date indiquée dans votre e-mail.",not_ready:"Vos Experts se préparent encore : réessayez dans quelques minutes.",closed:"Les 10 jours avec vos Experts sont terminés.",limited:"Trop d'essais. Réessayez dans quelques minutes.",unavailable:"Le service est momentanément indisponible : réessayez dans un instant."}[YN.params.get("lien")];
+  if(NOTE)$("envoi-c-err").textContent=NOTE;
   $("suite-3").textContent="Créez avec "+E.nom+" et découvrez les 5 autres experts.";
 
   var telObligatoire=action==="appeler";
@@ -212,8 +239,12 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
       var n=v.replace(/[\s.\-]/g,"");
       return /^0\d{9}$/.test(n)||/^\+\d{8,15}$/.test(n)?"":"Saisissez 10 chiffres, ou commencez par + pour un autre pays.";
     },
-    nom:function(v){return !v?"Saisissez votre prénom et votre nom.":v.length>60||/[<>]/.test(v)?"60 caractères au plus, sans < ni >.":""},
+    prenom:function(v){return !v?"Saisissez votre prénom.":/[<>]/.test(v)?"Sans < ni >.":""},
+    nomf:function(v){return !v?"Saisissez votre nom.":/[<>]/.test(v)?"Sans < ni >.":""},
     entreprise:function(v){return v?"":"Saisissez le nom de votre entreprise."},
+    poste:function(v){return /[<>]/.test(v)?"Sans < ni >.":""},
+    "nom-r":function(v){return !v?"Saisissez votre nom.":/[<>]/.test(v)?"Sans < ni >.":""},
+    "entreprise-r":function(v){return v?"":"Saisissez le nom de votre entreprise."},
     accord:function(){return $("accord").checked?"":"Cochez cette case pour continuer."}
   };
   function verifier(id){
@@ -241,8 +272,8 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
     var b=form.querySelector("button[type=submit]");
     if(oui){b.dataset.t=b.textContent;b.disabled=true;b.textContent="Envoi…"}else{b.disabled=false;b.textContent=b.dataset.t||b.textContent}
   }
-  function refus(errId,d){
-    var e=(d&&d.error)||{}, champ={firstName:"nom",lastName:"nom",email:"email",company:"entreprise",phone:"tel",consent:"accord"}[e.field];
+  function refus(errId,d,champs){
+    var e=(d&&d.error)||{}, champ=(champs||{})[e.field];
     if(champ&&$(champ+"-err")){$(champ+"-err").textContent=e.message||"Vérifiez ce champ.";$(champ).setAttribute("aria-invalid","true");$(champ).focus()}
     else $(errId).textContent=e.message||"L'envoi n'a pas abouti. Réessayez dans un instant.";
   }
@@ -250,29 +281,30 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
   $("f-inscription").addEventListener("submit",function(e){
     e.preventDefault();
     $("envoi-err").textContent="";
-    if(!verifierTout(["nom","email","tel","entreprise","accord"]))return;
-    var form=this, nom=$("nom").value.trim();
+    if(!verifierTout(["prenom","nomf","email","entreprise","poste","tel","accord"]))return;
+    var v=function(id){return $(id).value.trim()};
+    entrer(this,"envoi-err","/noel/inscription",{firstName:v("prenom"),lastName:v("nomf"),email:v("email"),company:v("entreprise"),jobTitle:v("poste"),phone:v("tel"),consent:true},
+      {firstName:"prenom",lastName:"nomf",email:"email",company:"entreprise",jobTitle:"poste",phone:"tel",consent:"accord"});
+  });
+  /* Une réponse positive a ouvert la session : l'app, dont l'ancien compte de l'appareil est effacé à l'ouverture. */
+  function entrer(form,errId,url,corps,champs){
+    $(errId).textContent="";
     occupe(form,true);
-    // Le compte précédent de cet appareil est effacé par l'app à son ouverture.
     try{localStorage.setItem("yelema-cache-wipe","1")}catch(x){}
-    poster("/noel/inscription",{firstName:nom,lastName:nom,email:$("email").value.trim(),company:$("entreprise").value.trim(),phone:$("tel").value.trim(),consent:true})
-      .then(function(r){if(r.ok){location.assign("/");return}occupe(form,false);refus("envoi-err",r.d)})
-      .catch(function(){occupe(form,false);$("envoi-err").textContent=RESEAU});
+    poster(url,corps)
+      .then(function(r){if(r.ok){location.assign("/");return}try{localStorage.removeItem("yelema-cache-wipe")}catch(x){}occupe(form,false);refus(errId,r.d,champs)})
+      .catch(function(){occupe(form,false);$(errId).textContent=RESEAU});
+  }
+  $("f-nom").addEventListener("submit",function(e){
+    e.preventDefault();
+    if(!verifierTout(["nom-r","entreprise-r"]))return;
+    entrer(this,"envoi-r-err","/noel/entrer",{lastName:$("nom-r").value.trim(),company:$("entreprise-r").value.trim()},{lastName:"nom-r",company:"entreprise-r"});
   });
   $("f-connexion").addEventListener("submit",function(e){
     e.preventDefault();
     $("envoi-c-err").textContent="";
     if(!verifierTout(["email-c"]))return;
-    var form=this, email=$("email-c").value.trim();
-    occupe(form,true);
-    poster("/noel/connexion/email",{email:email})
-      .then(function(r){
-        occupe(form,false);
-        if(!r.ok){refus("envoi-c-err",r.d);return}
-        envoi={email:email,mode:"connexion",carte:carte};
-        location.hash="envoye";
-      })
-      .catch(function(){occupe(form,false);$("envoi-c-err").textContent=RESEAU});
+    entrer(this,"envoi-c-err","/noel/entrer",{email:$("email-c").value.trim()},{email:"email-c"});
   });
 
   function compteARebours(){
@@ -298,9 +330,10 @@ dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
     if(h!=="inscription"&&h!=="connexion"&&h!=="envoye") h=compte?"connexion":"inscription";
     $("vue-form").hidden=h==="envoye";
     $("vue-envoye").hidden=h!=="envoye";
-    $("etape").textContent=h==="envoye"?"Étape 2 sur 2":h==="connexion"?"Connexion":"Étape 1 sur 2";
+    $("etape").textContent=h==="envoye"?"Lien envoyé":h==="connexion"?"Connexion":"Inscription";
     $("f-inscription").hidden=h!=="inscription";
     $("f-connexion").hidden=h!=="connexion";
+    $("f-nom").hidden=$("ou").hidden=h!=="connexion";
     $("o-inscription").setAttribute("aria-selected",h==="inscription");
     $("o-connexion").setAttribute("aria-selected",h==="connexion");
     if(h==="envoye"){
