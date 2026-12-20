@@ -350,10 +350,10 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
           chosen
             ? chosen.example
               ? `Ex. : ${chosen.example}`
-              : "Ajoutez une précision, ou envoyez"
+              : coffret ? "Ajoute une précision, ou envoie" : "Ajoutez une précision, ou envoyez"
             : commands.length > 0
-              ? "Écrivez, ou tapez / pour les commandes"
-              : "Écrivez votre message…"
+              ? coffret ? "Écris, ou tape / pour les commandes" : "Écrivez, ou tapez / pour les commandes"
+              : coffret ? "Écris ton message…" : "Écrivez votre message…"
         }
         className={cn(
           "w-full resize-none bg-transparent px-5 pb-2 text-ink placeholder:text-ink-3 focus:outline-none",

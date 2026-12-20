@@ -1,5 +1,6 @@
 "use client";
 
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import { useEffect, useRef, useState } from "react";
 import { Mail, MessageCircle, Send, Users, X } from "lucide-react";
 import { SendDialog } from "@/components/experts/SendDialog";
@@ -95,8 +96,9 @@ function Offer({ agentId, profile, docs, expertName, person, onSend, onClose }: 
   const mail = accounts.find((a) => a.channel === "mail") ?? null;
   const whatsapp = accounts.find((a) => a.channel === "whatsapp") ?? null;
   const many = docs.length > 1;
+  const tu = useCoffretMode(); // le coffret de Noël tutoie (19/12)
   const first = person?.split(" ")[0] ?? null;
-  const question = person ? (many ? `Je les envoie à ${first} ?` : `Je l’envoie à ${first} ?`) : many ? "Je vous les envoie ?" : "Je vous l’envoie ?";
+  const question = person ? (many ? `Je les envoie à ${first} ?` : `Je l’envoie à ${first} ?`) : many ? (tu ? "Je te les envoie ?" : "Je vous les envoie ?") : tu ? "Je te l’envoie ?" : "Je vous l’envoie ?";
   const send = (to: string[]) => (mail ? onSend(sendFilesText(docs, to, mail)) : setOther(true));
   const toMe = recipientList(true, myEmail, "", "mail");
 

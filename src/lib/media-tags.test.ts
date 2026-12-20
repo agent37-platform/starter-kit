@@ -28,3 +28,10 @@ test("a tag still being written never flashes, a path escaping Livrables is drop
   assert.deepEqual(mediaTags("MEDIA:~/Livrables/../.yelema/cle.pdf").paths, []);
   assert.deepEqual(mediaTags("Sans pièce jointe."), { text: "Sans pièce jointe.", paths: [] });
 });
+
+test("a document cited from the Expert's working folder becomes a card, never a hidden or technical file (coffret 19/12)", () => {
+  assert.deepEqual(mediaTags("Voici ton site.\nMEDIA:/home/node/travail/site-v1.html").paths, ["~/travail/site-v1.html"]);
+  assert.deepEqual(mediaTags("MEDIA:~/.hermes/.env").paths, []);
+  assert.deepEqual(mediaTags("MEDIA:/home/node/.hermes/sorties/conte.pdf").paths, []);
+  assert.deepEqual(mediaTags("MEDIA:~/travail/notes.json").paths, []);
+});

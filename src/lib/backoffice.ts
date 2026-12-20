@@ -795,6 +795,8 @@ export const backoffice = {
   companyProfile: (token: string) => call<CompanyProfile>("/app/workspace/profile", { token }),
   uploadLogo: (token: string, form: FormData) => call<CompanyProfile>("/app/workspace/logo", { method: "POST", token, form, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
   removeLogo: (token: string) => call<CompanyProfile>("/app/workspace/logo", { method: "DELETE", token }),
+  /** Coffret : le logo de l'entreprise de CE compte, jamais celui de l'espace (partagé par tout le coffret). 1 Mo au plus. */
+  uploadCoffretLogo: (token: string, form: FormData) => call<{ data: { name: string; logoUrl: string | null; brandColor: string | null } }>("/app/noel/logo", { method: "POST", token, form, timeoutMs: SETTING_WRITE_TIMEOUT_MS }).then((r) => r.data),
   // Several images of the logo, where the back office keeps them (`logos` in the profile): one more
   // image, the main one (shown in the bar, `logoUrl`), one removed. Each answers the profile.
   addLogo: (token: string, form: FormData) => call<CompanyProfile>("/app/workspace/logos", { method: "POST", token, form, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),

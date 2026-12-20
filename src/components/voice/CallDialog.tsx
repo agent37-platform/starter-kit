@@ -1,5 +1,6 @@
 "use client";
 
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import { useEffect, useState } from "react";
 import { AudioLines, Loader2, Mic, MicOff, Minimize2, Phone, PhoneCall, PhoneMissed, PhoneOff, Presentation, RefreshCw, Search, WifiOff } from "lucide-react";
 import { useDeployPhase } from "@/components/app/DeployStatus";
@@ -130,6 +131,7 @@ export function CallView(p: {
 
 /** What is happening, in a pill under the picture, in the colour of the halo. */
 export function Status({ phase, halo, first, reason }: { phase: CallPhase; halo: Halo | null; first: string; reason: string | null }) {
+  const tu = useCoffretMode(); // le coffret de Noël tutoie (19/12)
   if (phase === "unreachable") return <Unreachable first={first} reason={reason} />;
   if (phase === "ended") return <Pill color={GREY} ink="text-ink-2" icon={PhoneOff} text="Appel terminé" />;
   if (!halo) return null;
@@ -145,7 +147,7 @@ export function Status({ phase, halo, first, reason }: { phase: CallPhase; halo:
   if (halo === "ecoute")
     return (
       <>
-        <Pill color={GREEN} ink="text-[#14915A] dark:text-[#5BDDA0]" icon={Mic} text={`À vous, ${first} écoute`} />
+        <Pill color={GREEN} ink="text-[#14915A] dark:text-[#5BDDA0]" icon={Mic} text={tu ? `À toi, ${first} écoute` : `À vous, ${first} écoute`} />
         <span aria-hidden className="flex gap-1.5 pt-1" data-your-turn="">
           {[0, 1, 2].map((k) => (
             <span key={k} className="call-dot size-2 rounded-full bg-[#2EC780]" style={{ animationDelay: `${k * 160}ms` }} />
@@ -168,13 +170,14 @@ export function Status({ phase, halo, first, reason }: { phase: CallPhase; halo:
  */
 function Unreachable({ first, reason }: { first: string; reason: string | null }) {
   const updating = useDeployPhase() === "maintenance";
+  const tu = useCoffretMode();
   const [offline, setOffline] = useState(false);
   useEffect(() => setOffline(typeof navigator !== "undefined" && !navigator.onLine), []);
   const [pill, line] = updating
-    ? [<Pill key="p" color={AMBER} ink="text-amber-800 dark:text-amber-300" icon={RefreshCw} text="Mise à jour en cours" />, `${first} revient dans quelques minutes. Rappelez après la mise à jour.`]
+    ? [<Pill key="p" color={AMBER} ink="text-amber-800 dark:text-amber-300" icon={RefreshCw} text="Mise à jour en cours" />, `${first} revient dans quelques minutes. ${tu ? "Rappelle" : "Rappelez"} après la mise à jour.`]
     : offline
-      ? [<Pill key="p" color={GREY} ink="text-ink-2" icon={WifiOff} text="Pas de connexion Internet" />, "Vérifiez votre connexion, puis rappelez."]
-      : [<Pill key="p" color={GREY} ink="text-ink-2" icon={PhoneMissed} text={`${first} ne répond pas`} />, reason ?? "Rappelez dans un instant."];
+      ? [<Pill key="p" color={GREY} ink="text-ink-2" icon={WifiOff} text="Pas de connexion Internet" />, tu ? "Vérifie ta connexion, puis rappelle." : "Vérifiez votre connexion, puis rappelez."]
+      : [<Pill key="p" color={GREY} ink="text-ink-2" icon={PhoneMissed} text={`${first} ne répond pas`} />, reason ?? (tu ? "Rappelle dans un instant." : "Rappelez dans un instant.")];
   return (
     <>
       {pill}

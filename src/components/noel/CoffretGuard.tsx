@@ -10,7 +10,8 @@ import { useCoffretMode } from "./useCoffret";
 export function CoffretGuard({ children }: { children: React.ReactNode }) {
   const coffret = useCoffretMode();
   const { current } = useWorkspace();
-  const hidden = coffret && coffretHidden(usePathname() ?? "", current?.role === "admin");
+  const pathname = usePathname() ?? ""; // toujours appelé : un hook jamais sous condition (robot, 20/12)
+  const hidden = coffret && coffretHidden(pathname, current?.role === "admin");
   const router = useRouter();
   useEffect(() => {
     if (hidden) router.replace("/");

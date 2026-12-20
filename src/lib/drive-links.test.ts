@@ -131,3 +131,8 @@ test("un dossier cité se lit sous le dossier de l'Expert, jamais avec son prén
   assert.equal(folderLabel("~/Livrables/Djeneba"), "Livrables");
   assert.equal(folderLabel("~/Livrables"), "Livrables");
 });
+
+test("an image joined by MEDIA beside a PDF keeps its card (robot du coffret, 20/12)", () => {
+  const docs = turnDocs("Voici le site et le logo.", [], ["~/Livrables/Koffi-noel/Schneider/site.pdf"], ["~/Livrables/Koffi-noel/Schneider/logo.png"]);
+  assert.deepEqual(docs.map((d) => d.name).sort(), ["logo.png", "site.pdf"]);
+});

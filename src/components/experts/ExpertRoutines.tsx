@@ -244,7 +244,7 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
             Ce que {expert.name} fait sans qu’on le demande. Le résultat arrive dans tous ses canaux.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start">
+        <div className="flex flex-wrap items-center gap-2 self-start">
           <div className="flex rounded-xl bg-soft p-1" role="tablist" aria-label="Affichage des routines">
             {([["liste", "Liste", List], ["semaine", "Semaine", CalendarDays]] as const).map(([id, label, Icon]) => (
               <button

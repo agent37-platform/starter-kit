@@ -428,7 +428,7 @@ function YeleReply({ content, agentId, answerable, onSend }: { content: string; 
   return (
     <>
       <Markdown content={parts.body} agentId={agentId} />
-      <ReplyChoices choices={parts.choices} note={parts.choicesNote} onSend={onSend} />
+      <ReplyChoices choices={parts.choices} note={parts.choicesNote} multi={parts.choicesMulti} onSend={onSend} />
     </>
   );
 }

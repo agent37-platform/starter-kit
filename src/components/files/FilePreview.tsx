@@ -4,7 +4,7 @@ import { PlayableVideo } from "@/components/files/PlayableVideo";
 import { errorText } from "@/lib/api";
 import { cappedText } from "@/lib/bounded-body";
 import { useEffect, useRef, useState, type TouchEvent } from "react";
-import { ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, Pencil, Send } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, ExternalLink, FileWarning, Loader2, Pencil, RotateCw, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { agentTabPath } from "@/lib/expert-tabs";
@@ -330,14 +330,14 @@ function PreviewBody({ agentId, entry }: { agentId: string; entry: FileEntry }) 
         <a href={inline} target="_blank" rel="noopener" className="mb-3 inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 text-[14px] font-semibold text-ink hover:bg-soft sm:hidden">
           Ouvrir le PDF en plein écran
         </a>
-        <iframe src={inline} title={entry.name} className={frame} />
+        <CheckedFrame url={inline} title={entry.name} className={frame} />
       </>
     );
   }
 
   // html / svg: never render as an active document on our origin — strip every iframe permission.
   if (kind === "sandbox") {
-    return <iframe src={inline} title={entry.name} sandbox="" className={frame} />;
+    return <CheckedFrame url={inline} title={entry.name} sandbox className={frame} />;
   }
 
   if (shortcutKind(entry.name)) {
@@ -454,4 +454,48 @@ function TextPreview({ url, markdown = false }: { url: string; markdown?: boolea
       {text}
     </pre>
   );
+}
+
+/** The file read first, shown only if it came (test du coffret, 19/12 : une iframe affichait le JSON d'erreur du
+ *  serveur, `{"error":{"code":"download_error"…}}`). A failure says so in words, with « Réessayer ». */
+function CheckedFrame({ url, title, sandbox, className }: { url: string; title: string; sandbox?: boolean; className: string }) {
+  const [state, setState] = useState<{ src: string } | "loading" | "failed">("loading");
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    let off = false;
+    let made: string | null = null;
+    setState("loading");
+    fetch(url, { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok || /application\/json/i.test(res.headers.get("content-type") ?? "")) throw new Error(String(res.status));
+        const blob = await res.blob();
+        if (off) return;
+        made = URL.createObjectURL(blob);
+        setState({ src: made });
+      })
+      .catch(() => !off && setState("failed"));
+    return () => {
+      off = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [url, round]);
+  if (state === "loading")
+    return (
+      <div className={cn(className, "grid place-items-center")}>
+        <Loader2 className="size-6 animate-spin text-ink-3" aria-label="Chargement" />
+      </div>
+    );
+  if (state === "failed")
+    return (
+      <div className={cn(className, "flex flex-col items-center justify-center gap-3 p-6 text-center")} role="alert">
+        <FileWarning className="size-8 text-ink-3" aria-hidden />
+        <p className="text-[15px] font-semibold text-ink">Ce document n’a pas pu s’ouvrir.</p>
+        <p className="max-w-sm text-[13.5px] text-ink-3">Il est peut-être encore en cours d’écriture, ou rangé hors des Livrables.</p>
+        <Button variant="outline" onClick={() => setRound((n) => n + 1)}>
+          <RotateCw className="h-4 w-4" />
+          Réessayer
+        </Button>
+      </div>
+    );
+  return sandbox ? <iframe src={state.src} title={title} sandbox="" className={className} /> : <iframe src={state.src} title={title} className={className} />;
 }

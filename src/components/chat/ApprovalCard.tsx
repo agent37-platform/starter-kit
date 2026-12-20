@@ -1,5 +1,6 @@
 "use client";
 
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, Ban, Check, ChevronDown, ChevronUp, Clock, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
 import { alwaysLabel, approvalKind, isOpen, standingLabel, timeLeft, type ApprovalChoice, type ApprovalKind, type ApprovalRequest } from "@/lib/approval";
@@ -151,6 +152,7 @@ export function ApprovalCard({
 }) {
   const [, tick] = useState(0);
   const [unfolded, setUnfolded] = useState(false);
+  const tu = useCoffretMode();
   useEffect(() => {
     if (approval.state !== "pending") return;
     // Every 15 s for the minutes left, and once more right at the deadline.
@@ -195,7 +197,7 @@ export function ApprovalCard({
   }
 
   return (
-    <ApprovalFrame label="Accord demandé" title="Votre accord avant d’agir" message={approval.message} agentId={agentId}>
+    <ApprovalFrame label="Accord demandé" title={tu ? "Ton accord avant d’agir" : "Votre accord avant d’agir"} message={approval.message} agentId={agentId}>
       {approval.auto && approval.state !== "pending" ? (
         <p className="mt-3 flex items-center gap-2 text-sm text-ink-2">
           {approval.state === "sending" && <Loader2 className="h-4 w-4 animate-spin" />}

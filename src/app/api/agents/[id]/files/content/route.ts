@@ -1,6 +1,6 @@
 import { instanceFetch } from "@/lib/agent37";
 import { requireAgentAccess } from "@/lib/auth";
-import { assertInDrive } from "@/lib/drive";
+import { assertInDrive, assertReadable } from "@/lib/drive";
 import { ApiError, handleError, json } from "@/lib/http";
 import { assertUpstreamOk, requireTrimmed } from "../../_helpers";
 
@@ -31,7 +31,7 @@ export async function GET(request: Request, { params }: Ctx) {
 
     const { searchParams } = new URL(request.url);
     const qs = new URLSearchParams();
-    const path = assertInDrive(requireTrimmed(searchParams.get("path"), "Chemin manquant"));
+    const path = assertReadable(requireTrimmed(searchParams.get("path"), "Chemin manquant")); // lecture seule
     const disposition = searchParams.get("disposition");
     // `v` (the file's mtime) names the version: that answer cannot change, the browser keeps it.
     const versioned = /^\d{1,15}$/.test(searchParams.get("v") ?? "");

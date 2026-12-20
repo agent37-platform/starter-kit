@@ -87,7 +87,7 @@ function FileRow({ agentId, doc }: { agentId: string; doc: TurnDoc }) {
       </span>
       <Button asChild className="h-10 shrink-0 rounded-xl px-3 sm:px-4">
         <a href={contentUrl(agentId, doc.path, "attachment")} download={fileLabel(doc)} aria-label={`Télécharger ${fileLabel(doc)}`}>
-          <Download /> <span className="hidden min-[400px]:inline">Télécharger</span>
+          <Download /> Télécharger
         </a>
       </Button>
     </div>
