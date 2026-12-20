@@ -28,7 +28,7 @@ export async function GET(request: Request, { params }: Ctx) {
     if (all === null) return json({ taches: null });
     const taches = all
       .filter((t) => ids.has(t.id))
-      .map((t) => ({ id: t.id, statut: t.statut, resume: t.resume, blocage: t.blocage, conversation: t.conversation }));
+      .map((t) => ({ id: t.id, statut: t.statut, resume: t.resume, blocage: t.blocage, conversation: t.conversation, creee: t.creee, debut: t.debut, fin: t.fin }));
     return json({ taches });
   } catch (e) {
     return handleError(e);
