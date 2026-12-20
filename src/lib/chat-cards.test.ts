@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answeredPicks, choiceAnswer, replySegments } from "./chat-cards.ts";
+import { answeredPicks, choiceAnswer, hasCards, replySegments } from "./chat-cards.ts";
 
 const CHOIX = '```yelema-choix\n{"questions":[{"question":"Comment je travaille ?","options":["Par lots","Un test à la fois","Tout d’un coup"],"conseil":0},{"question":"Où j’écris ?","options":["Dans votre tableau","Dans une copie"]}],"valider":"Valider et lancer"}\n```';
 
@@ -45,4 +45,44 @@ test("the advised option, written as the packs write it (its words) or as an ind
   assert.equal(advised('"Tout d’un coup"'), 1);
   assert.equal(advised("1"), 1);
   assert.equal(advised('"Autre chose"'), 0);
+});
+
+test("the engine's text form of a choice card reads back as the card (coffret, 20/12)", () => {
+  const text = [
+    "🔎 Ce que j'ai repéré",
+    "",
+    "Pour commencer, qui es-tu ?",
+    "1. Rabie Hamze, directeur général",
+    "2. Quelqu’un d’autre",
+    "",
+    "Que souhaites-tu recevoir ?",
+    "1. Livre-moi tout (conseillé)",
+    "2. Je choisis",
+    "",
+    "Répondez avec vos choix.",
+    "",
+    "💡 Pour commencer sans attendre, choisis « Livre-moi tout ».",
+  ].join("\n");
+  assert.equal(hasCards(text), true);
+  const s = replySegments(text);
+  assert.equal(s.length, 3);
+  assert.deepEqual(s[0], { kind: "text", text: "🔎 Ce que j'ai repéré\n" });
+  assert.deepEqual(s[1], {
+    kind: "card",
+    card: {
+      kind: "choice",
+      submit: "Valider",
+      questions: [
+        { question: "Pour commencer, qui es-tu ?", options: ["Rabie Hamze, directeur général", "Quelqu’un d’autre"], advised: 0 },
+        { question: "Que souhaites-tu recevoir ?", options: ["Livre-moi tout", "Je choisis"], advised: 0 },
+      ],
+    },
+  });
+  assert.equal(s[2].kind, "text");
+  // Two cards in one reply, each closed by its own line.
+  const two = "A ?\n1. x\n2. y\n\nRépondez avec vos choix.\n\nTexte.\n\nB ?\n1. z\n2. w (conseillé)\n\nRépondez avec vos choix.";
+  const cards = replySegments(two).filter((x) => x.kind === "card");
+  assert.equal(cards.length, 2);
+  // A plain numbered list without the closing line stays text.
+  assert.equal(hasCards("Étapes :\n1. a\n2. b"), false);
 });

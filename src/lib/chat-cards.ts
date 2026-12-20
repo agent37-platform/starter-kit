@@ -77,8 +77,46 @@ function advisedIndex(conseil: unknown, options: string[]): number {
   return i >= 0 ? i : 0;
 }
 
+// The engine writes a choice card as text when it believes the reply leaves the web chat (yelema-hermes,
+// sortie.py _carte_en_texte : « question », « 1. option », « 2. option (conseillé) », a blank line, and
+// « Répondez avec vos choix. » at the end). Seen in the web chat of the Christmas box (Leslie, 20/12 : « pas de
+// choix multiple en lettre ou boutons à cliquer ») : read back as the card it was.
+const FALLBACK_END = /^\s*Répondez avec vos choix\.\s*$/;
+const FALLBACK_OPTION = /^\s*(\d)\.\s+(\S.*?)\s*$/;
+const ADVISED = /\s*\(conseillé\)\s*$/;
+
+function revivedChoices(content: string): string {
+  if (!content.includes("Répondez avec vos choix.")) return content;
+  const lines = content.split("\n");
+  for (let end = lines.length - 1; end >= 0; end--) {
+    if (!FALLBACK_END.test(lines[end])) continue;
+    // Up from the closing line: blocks of « question » then its numbered options, separated by blank lines.
+    const questions: { question: string; options: string[]; conseil: string }[] = [];
+    let i = end - 1;
+    while (i >= 0) {
+      while (i >= 0 && !lines[i].trim()) i--;
+      const options: string[] = [];
+      while (i >= 0 && FALLBACK_OPTION.test(lines[i])) options.unshift(lines[i--]);
+      if (options.length < 2 || i < 0 || !lines[i].trim() || FALLBACK_OPTION.test(lines[i])) break;
+      const numbers = options.map((o) => Number(o.match(FALLBACK_OPTION)![1]));
+      if (numbers.some((n, k) => n !== k + 1)) break;
+      const texts = options.map((o) => o.match(FALLBACK_OPTION)![2]);
+      const advised = texts.find((t) => ADVISED.test(t));
+      questions.unshift({ question: lines[i].trim(), options: texts.map((t) => t.replace(ADVISED, "")), conseil: advised ? advised.replace(ADVISED, "") : texts[0] });
+      i--;
+    }
+    if (!questions.length) continue;
+    const start = i + 1;
+    const block = ["```yelema-choix", JSON.stringify({ questions }), "```"];
+    lines.splice(start, end - start + 1, ...block);
+    end = start;
+  }
+  return lines.join("\n");
+}
+
 /** The reply in order: its text, and each card where the Expert placed it. */
-export function replySegments(content: string): ReplySegment[] {
+export function replySegments(written: string): ReplySegment[] {
+  const content = revivedChoices(written);
   const out: ReplySegment[] = [];
   let at = 0;
   const push = (text: string) => {
@@ -94,7 +132,7 @@ export function replySegments(content: string): ReplySegment[] {
   return out;
 }
 
-export const hasCards = (content: string): boolean => content.includes("```yelema-");
+export const hasCards = (content: string): boolean => content.includes("```yelema-") || /^\s*Répondez avec vos choix\.\s*$/m.test(content);
 
 /** What the member's choices send back to the Expert, in one message. */
 export function choiceAnswer(questions: ChoiceQuestion[], picks: number[]): string {
