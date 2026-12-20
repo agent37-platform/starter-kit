@@ -345,7 +345,9 @@ export function ChatView({
   // « Bien démarrer » on every Expert's empty conversation, always (Leslie, 04/12: it went after some deliverables or
   // once done on one instance, and new instances of the same space never had it: « il faut que le bandeau
   // apparaisse tout le temps »). Nothing to read first, so it no longer appears and then goes.
-  const showIntro = Boolean(profile) && !coffret.card;
+  // Jamais dans le coffret de Noël, même avant que sa carte soit lue (Leslie, 20/12 : « on n'a pas besoin du Bien démarrer »).
+  const coffretMode = useCoffretMode();
+  const showIntro = Boolean(profile) && !coffret.card && !coffretMode;
   const instance = useMemo(() => agents.find((x) => x.agent37_id === agentId) ?? null, [agents, agentId]);
   // The expert's name when the chat targets one; the company chat otherwise (never the instance's
   // name, which the back office writes as the list of its Experts).
@@ -357,7 +359,6 @@ export function ChatView({
   const full = useChatFull();
   const sidePanel = useChatSidePanel();
   const hasComputer = Boolean(profile) && hasScreen(instance);
-  const coffretMode = useCoffretMode();
 
   // The documents this discussion produced: the « Livrables » button of the chat's bar lists them.
   const [docs, setDocs] = useState<TurnDoc[]>([]);
