@@ -170,13 +170,14 @@ export function Status({ phase, halo, first, reason }: { phase: CallPhase; halo:
  */
 function Unreachable({ first, reason }: { first: string; reason: string | null }) {
   const updating = useDeployPhase() === "maintenance";
+  const tu = useCoffretMode();
   const [offline, setOffline] = useState(false);
   useEffect(() => setOffline(typeof navigator !== "undefined" && !navigator.onLine), []);
   const [pill, line] = updating
-    ? [<Pill key="p" color={AMBER} ink="text-amber-800 dark:text-amber-300" icon={RefreshCw} text="Mise à jour en cours" />, `${first} revient dans quelques minutes. Rappelez après la mise à jour.`]
+    ? [<Pill key="p" color={AMBER} ink="text-amber-800 dark:text-amber-300" icon={RefreshCw} text="Mise à jour en cours" />, `${first} revient dans quelques minutes. ${tu ? "Rappelle" : "Rappelez"} après la mise à jour.`]
     : offline
-      ? [<Pill key="p" color={GREY} ink="text-ink-2" icon={WifiOff} text="Pas de connexion Internet" />, "Vérifiez votre connexion, puis rappelez."]
-      : [<Pill key="p" color={GREY} ink="text-ink-2" icon={PhoneMissed} text={`${first} ne répond pas`} />, reason ?? "Rappelez dans un instant."];
+      ? [<Pill key="p" color={GREY} ink="text-ink-2" icon={WifiOff} text="Pas de connexion Internet" />, tu ? "Vérifie ta connexion, puis rappelle." : "Vérifiez votre connexion, puis rappelez."]
+      : [<Pill key="p" color={GREY} ink="text-ink-2" icon={PhoneMissed} text={`${first} ne répond pas`} />, reason ?? (tu ? "Rappelle dans un instant." : "Rappelez dans un instant.")];
   return (
     <>
       {pill}

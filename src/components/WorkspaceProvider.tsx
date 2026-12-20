@@ -103,6 +103,11 @@ export function WorkspaceProvider({
   );
 }
 
+/** Like useWorkspace, but null outside the provider (screens before sign-in). */
+export function useOptionalWorkspace() {
+  return useContext(WorkspaceContext);
+}
+
 export function useWorkspace() {
   const ctx = useContext(WorkspaceContext);
   if (!ctx) throw new Error("useWorkspace must be used within a WorkspaceProvider");

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { cached, cachedFetch, forget, subscribe } from "@/lib/client-cache";
-import { coffretMode, type MemberCard } from "@/lib/coffret";
+import { coffretMode, isCompanyAccess, type MemberCard } from "@/lib/coffret";
+import { useOptionalWorkspace } from "@/components/WorkspaceProvider";
 import { usePublicConfig } from "@/components/PublicConfigProvider";
 
 // Les cartes de coffret du membre : une lecture par onglet (5 min). Sur cet appareil, on garde aussi le fait
@@ -69,5 +70,8 @@ export function useRememberedCoffret(): boolean {
 export function useCoffretMode(): boolean {
   const cards = useCoffretCards();
   const flag = useRememberedCoffret();
-  return cards ? coffretMode(cards) : flag;
+  // Test du coffret (robot, 20/12) : au premier chargement, l'app se montrait 4 à 7 s comme hors coffret. Le compte
+  // d'une entreprise du coffret (« Accès E001 ») le dit dès le serveur, avant toute lecture des cartes.
+  const account = isCompanyAccess(useOptionalWorkspace()?.userEmail);
+  return cards ? coffretMode(cards) : flag || account;
 }

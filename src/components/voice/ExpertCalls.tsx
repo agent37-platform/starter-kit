@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BackButton } from "@/components/ui/back-button";
 import { CallButton } from "./CallButton";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 
 // The "Appels" tab of an expert: the member's calls with it, newest first, as a list across the page;
 // a call opens its own page (as in Fireflies): a compact header (« ‹ Appels », title, Rappeler), then
@@ -39,6 +40,7 @@ const metaOf = (c: CallRecord) =>
   [when(c.startedAt), c.durationSeconds != null ? callDuration(c.durationSeconds) : "", c.language === "en" ? "en anglais" : ""].filter(Boolean).join(" · ");
 
 export function ExpertCalls({ expert }: { expert: Expert }) {
+  const tu = useCoffretMode(); // le coffret tutoie (robot, 20/12)
   const [calls, setCalls] = useState<CallRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The call whose page is open rides the URL (?appel=<id>), so the browser's Back returns to the
@@ -100,7 +102,7 @@ export function ExpertCalls({ expert }: { expert: Expert }) {
       {/* No call yet: the call itself, in the middle, not only at the top of the page (Leslie, 27/10). */}
       {listed?.length === 0 && (
         <div className="flex flex-col items-center gap-1 rounded-2xl border border-line bg-surface px-6 py-9 text-center">
-          <p className="text-[15px] font-semibold text-ink">Parlez à {expert.name} de vive voix</p>
+          <p className="text-[15px] font-semibold text-ink">{tu ? "Parle" : "Parlez"} à {expert.name} de vive voix</p>
           <p className="mb-4 text-sm text-ink-3">Le résumé de l’appel arrive ici.</p>
           <CallButton expert={expert} label={`Appeler ${expert.name}`} primary />
         </div>

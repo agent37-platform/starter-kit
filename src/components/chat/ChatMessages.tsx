@@ -227,7 +227,7 @@ export function ChatMessages({
     const seen = new Map<string, TurnDoc>();
     settled.forEach((m) => {
       if (m.role !== "assistant" || !m.content) return;
-      for (const d of turnDocs(cleanReply(m.content), listing, [...(m.files ?? []), ...mediaTags(m.content).paths])) seen.set(d.path, d);
+      for (const d of turnDocs(cleanReply(m.content), listing, m.files ?? [], mediaTags(m.content).paths)) seen.set(d.path, d);
     });
     return [...seen.values()];
   }, [settled, listing]);
@@ -527,7 +527,7 @@ const MessageRow = memo(function MessageRow({
     // Only the conversation's last reply can still be answered in a click; an older question reads as written.
     const finished = !live && content ? replyParts(withoutGoogleActions(cleanReply(content))) : null;
     const answerable = finished && onReply && !isStreaming && !routineThread && last && finished.choices.length > 0;
-    const docs = !live && content ? turnDocs(cleanReply(content), listing, [...(m.files ?? []), ...mediaTags(content).paths]) : [];
+    const docs = !live && content ? turnDocs(cleanReply(content), listing, m.files ?? [], mediaTags(content).paths) : [];
     // The last reply that delivered a document, not already ending on a question, nor answering a sending.
     const offerSend = !!onReply && last && !isStreaming && !routineThread && !answerable && docs.length > 0 && !isSendRequest(request ?? "");
 
@@ -570,10 +570,12 @@ const MessageRow = memo(function MessageRow({
           ) : null}
           {/* A state that comes once the reply has begun (a thought, a sentence): under it, not above. */}
           {live && !waitShown && m.status && <TurnStatusLine text={m.status.message} />}
-          {answerable && <ReplyChoices choices={finished.choices} note={finished.choicesNote} multi={finished.choicesMulti} onSend={onReply} />}
+          {answerable && docs.length === 0 && <ReplyChoices choices={finished.choices} note={finished.choicesNote} multi={finished.choicesMulti} onSend={onReply} />}
           {!live && sheet && <TaskCard className="my-3" title={sheet.title} who={sheet.who} state={sheet.state} detail={sheet.detail} />}
           {!live && content && <GoogleDocCards docs={googleDocs(cleanReply(content))} />}
           {docs.length > 0 && <DocumentCards agentId={agentId} docs={docs} />}
+          {/* La question finit la réponse : sous les documents, là où la conversation s'ouvre (robot du coffret, 20/12). */}
+          {answerable && docs.length > 0 && <ReplyChoices choices={finished.choices} note={finished.choicesNote} multi={finished.choicesMulti} onSend={onReply} />}
           {!!onReply && !live && !routineThread && docs.length > 0 && (
             <NextAction
               offer={offerSend}

@@ -31,7 +31,7 @@ export function CoffretHome() {
           <Tree />
           <span>{hello ? `Joyeuses fêtes, ${hello}` : "Joyeuses fêtes"}</span>
         </h1>
-        <p className="mt-2 text-center text-[15px] text-ink-2">Vos Experts ont chacun un cadeau pour vous.</p>
+        <p className="mt-2 text-center text-[15px] text-ink-2">Tes Experts ont chacun un cadeau pour toi.</p>
 
         {loading && team.length === 0 ? (
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
@@ -72,7 +72,7 @@ function GiftCard({ expert }: { expert: Expert }) {
         <p className="mt-3 flex items-start gap-2 rounded-2xl bg-[#FBF3DA] px-3 py-2.5 text-[14.5px] font-semibold text-[#5A4310] dark:bg-[#E8C766]/15 dark:text-[#F3E3AE]">
           <Gift className="mt-0.5 size-4 shrink-0 text-[#B8892A] dark:text-[#E8C766]" aria-hidden />
           <span>
-            <span className="block text-[11.5px] font-bold uppercase tracking-wide text-[#B8892A] dark:text-[#E8C766]">Votre cadeau</span>
+            <span className="block text-[11.5px] font-bold uppercase tracking-wide text-[#B8892A] dark:text-[#E8C766]">Ton cadeau</span>
             {card.gift}
           </span>
         </p>

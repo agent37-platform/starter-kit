@@ -167,7 +167,7 @@ export function noteFolder(path: string): string | null {
   return citedFolder(parentOf(p));
 }
 
-export function turnDocs(text: string, listing: readonly DriveFile[], written: readonly string[] = []): TurnDoc[] {
+export function turnDocs(text: string, listing: readonly DriveFile[], written: readonly string[] = [], cited: readonly string[] = []): TurnDoc[] {
   const byPath = new Map(listing.map((f) => [normDrivePath(f.path), f]));
   const listed = new Set([...byPath.keys()].map(parentOf));
   const out: TurnDoc[] = [];
@@ -179,6 +179,11 @@ export function turnDocs(text: string, listing: readonly DriveFile[], written: r
     out.push({ name, path, size: f?.size ?? null, modified: f?.modified ?? null, kind: docKind(name) });
   };
   for (const p of drivePathsIn(text)) if (byPath.has(p) || !listed.has(parentOf(p))) add(p, byPath.get(p));
+  // Joined by `MEDIA:` (robot du coffret, 20/12 : un logo joint disparaissait à côté d'un PDF) : named too.
+  for (const c of cited) {
+    const p = normDrivePath(c);
+    add(p, byPath.get(p));
+  }
   const named = out.length;
   for (const w of written) {
     const p = normDrivePath(w.startsWith("Livrables/") ? `~/${w}` : w);
