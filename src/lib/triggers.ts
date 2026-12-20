@@ -31,6 +31,8 @@ export interface Trigger {
   webhookUrl: string | null;
   /** unipile : webhook créé par l'instance, rien à copier ni de clé rendue. */
   webhookSubscribed: boolean;
+  /** Réglages du back-office ; `routine` : la routine Hermes lancée à la place d'une consigne. */
+  options?: { routine?: string | null };
 }
 
 /** `key`: rendue une seule fois, à la création et après `rotateKey`. */
@@ -115,12 +117,17 @@ export interface TriggerDraft {
   maxPerHour: number;
   /** source `composio` : le type choisi. */
   composioSlug?: string;
+  /** La routine lancée à la place de la consigne ; vide : la consigne. */
+  routine: string;
 }
 
+// Identifiant d'une routine Hermes (`cron/jobs.json`), le seul que le back-office accepte.
+export const ROUTINE_RE = /^[0-9a-f]{12}$/;
+
 export function draftOf(t: Trigger | null, source: TriggerSource = "agentmail"): TriggerDraft {
-  if (!t) return { name: "", source, instruction: "", senders: "", domains: "", keywords: "", leadMinutes: 15, maxPerHour: 6 };
+  if (!t) return { name: "", source, instruction: "", senders: "", domains: "", keywords: "", leadMinutes: 15, maxPerHour: 6, routine: "" };
   const f = t.filter;
-  return { name: t.name, source: t.source, instruction: t.instruction, senders: f.senders.join(", "), domains: f.domains.join(", "), keywords: f.keywords.join(", "), leadMinutes: f.leadMinutes ?? 15, maxPerHour: t.maxPerHour };
+  return { name: t.name, source: t.source, instruction: t.instruction, senders: f.senders.join(", "), domains: f.domains.join(", "), keywords: f.keywords.join(", "), leadMinutes: f.leadMinutes ?? 15, maxPerHour: t.maxPerHour, routine: t.options?.routine ?? "" };
 }
 
 /** Le filtre que la source accepte : adresses et domaines pour un mail, délai pour un rendez-vous. */
@@ -131,9 +138,11 @@ export function filterOf(d: TriggerDraft): Partial<TriggerFilter> {
   return { keywords };
 }
 
-/** Le corps envoyé, ou la phrase qui dit quoi corriger ; `defaultName` : nom du type choisi, à défaut du libellé de la source. */
-export function triggerPayload(d: TriggerDraft, defaultName: string | null = null): { body: Record<string, unknown> } | { error: string } {
-  const instruction = d.instruction.trim();
+/** Le corps envoyé, ou la phrase qui dit quoi corriger ; `defaultName` : nom du type choisi, à défaut du libellé de la source.
+ *  Une routine choisie remplace la consigne : le back-office en exige une, elle la nomme (`routineName`). */
+export function triggerPayload(d: TriggerDraft, defaultName: string | null = null, routineName: string | null = null): { body: Record<string, unknown> } | { error: string } {
+  if (d.routine && !ROUTINE_RE.test(d.routine)) return { error: "Choisissez la routine à lancer." };
+  const instruction = d.routine ? `Lancer la routine « ${(routineName ?? d.routine).slice(0, 200)} ».` : d.instruction.trim();
   if (!instruction) return { error: "Dites ce que l’expert doit faire quand l’événement arrive." };
   if (instruction.length > MAX_INSTRUCTION) return { error: `La consigne est trop longue : ${MAX_INSTRUCTION} caractères au plus.` };
   if (!Number.isInteger(d.maxPerHour) || d.maxPerHour < 1 || d.maxPerHour > 30) return { error: "Le plafond va de 1 à 30 fois par heure." };
@@ -143,7 +152,7 @@ export function triggerPayload(d: TriggerDraft, defaultName: string | null = nul
   if (splitList(d.keywords).some((k) => k.length < 2 || k.length > 80)) return { error: "Un mot-clé fait de 2 à 80 caractères." };
   if (d.source === "composio" && !d.composioSlug) return { error: "Choisissez l’événement de l’application." };
   const name = d.name.trim().slice(0, MAX_NAME) || (defaultName ?? SOURCE_LABELS[d.source]).slice(0, MAX_NAME);
-  return { body: { name, instruction, filter: filterOf(d), maxPerHour: d.maxPerHour } };
+  return { body: { name, instruction, filter: filterOf(d), maxPerHour: d.maxPerHour, ...(d.routine ? { options: { routine: d.routine } } : {}) } };
 }
 
 const ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
@@ -162,6 +171,13 @@ function pickFilter(v: unknown): Record<string, unknown> | undefined {
   return out;
 }
 
+/** Seul réglage transmis : la routine (identifiant Hermes, ou `null` pour revenir à la consigne). */
+function pickOptions(v: unknown): { options: { routine: string | null } } | Record<string, never> {
+  if (!v || typeof v !== "object" || !Object.hasOwn(v, "routine")) return {};
+  const r = (v as Record<string, unknown>).routine;
+  return r === null || (typeof r === "string" && ROUTINE_RE.test(r)) ? { options: { routine: r } } : {};
+}
+
 /** Les seuls champs transmis au back-office, qui valide le reste ; null sans expert, source ni consigne. */
 export function pickCreate(body: unknown): Record<string, unknown> | null {
   if (!body || typeof body !== "object") return null;
@@ -178,6 +194,7 @@ export function pickCreate(body: unknown): Record<string, unknown> | null {
     ...(typeof o.enabled === "boolean" ? { enabled: o.enabled } : {}),
     ...(typeof o.accountId === "string" && ACCOUNT_RE.test(o.accountId) ? { accountId: o.accountId } : {}),
     ...(o.source === "composio" && isTypeSlug(o.composioSlug) ? { composioSlug: o.composioSlug, ...(config ? { triggerConfig: config } : {}) } : {}),
+    ...pickOptions(o.options),
   };
 }
 
@@ -192,6 +209,7 @@ export function pickPatch(body: unknown): Record<string, unknown> | null {
   if (typeof o.maxPerHour === "number") out.maxPerHour = o.maxPerHour;
   if (typeof o.enabled === "boolean") out.enabled = o.enabled;
   if (o.rotateKey === true) out.rotateKey = true;
+  Object.assign(out, pickOptions(o.options));
   return Object.keys(out).length ? out : null;
 }
 

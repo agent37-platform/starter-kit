@@ -78,3 +78,16 @@ test("clé : montrée une fois, jamais quand l'instance s'est abonnée chez Unip
   assert.equal(revealsKey({ ...t, webhookSubscribed: true, key: "ytk_1" }), false);
   assert.equal(revealsKey({ ...t, webhookSubscribed: false }), false);
 });
+
+test("routine : lancée à la place de la consigne, identifiant Hermes seul transmis", () => {
+  const d = { ...draftOf(null), source: "gmail" as const, routine: "1c6048c226b0" };
+  assert.deepEqual(triggerPayload(d, null, "Tri de la boîte"), {
+    body: { name: "Nouveau mail Gmail", instruction: "Lancer la routine « Tri de la boîte ».", filter: { senders: [], domains: [], keywords: [] }, maxPerHour: 6, options: { routine: "1c6048c226b0" } },
+  });
+  assert.ok("error" in triggerPayload({ ...d, routine: "pas-un-id" }));
+  const saved = { ...draftOf(null), id: "t1", expert: "e", enabled: true, filter: { senders: [], domains: [], keywords: [], leadMinutes: null }, lastFiredAt: null, accountId: null, webhookUrl: null, webhookSubscribed: false };
+  assert.equal(draftOf({ ...saved, options: { routine: "1c6048c226b0" } }).routine, "1c6048c226b0");
+  assert.deepEqual(pickCreate({ expert: "awa", name: "n", source: "gmail", instruction: "i", options: { routine: "1c6048c226b0", deliverOnly: true } })?.options, { routine: "1c6048c226b0" });
+  assert.equal(pickCreate({ expert: "awa", name: "n", source: "gmail", instruction: "i", options: { routine: "; rm -rf /" } })?.options, undefined);
+  assert.deepEqual(pickPatch({ options: { routine: null } }), { options: { routine: null } });
+});

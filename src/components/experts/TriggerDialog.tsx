@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
-import { MAX_INSTRUCTION, MAX_NAME, SOURCE_LABELS, accountChoice, draftOf, hasKey, isMailSource, toolkitOf, triggerAccounts, triggerPayload, type Trigger, type TriggerDraft, type TriggerSource, type TriggerWithKey } from "@/lib/triggers";
+import { MAX_INSTRUCTION, MAX_NAME, ROUTINE_RE, SOURCE_LABELS, accountChoice, draftOf, hasKey, isMailSource, toolkitOf, triggerAccounts, triggerPayload, type Trigger, type TriggerDraft, type TriggerSource, type TriggerWithKey } from "@/lib/triggers";
 import { MODE_LABELS, MODE_NOTES, configOf, slugOfValue, typeGroups, typeValue, type ConfigValues, type TriggerType } from "@/lib/trigger-types";
 import type { IntegrationConnection, IntegrationConnectionsResult } from "@/lib/types";
+import type { Routine } from "@/lib/routines";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +45,18 @@ export function TriggerDialog({
   const [types, setTypes] = useState<TriggerType[]>([]);
   const [values, setValues] = useState<ConfigValues>({});
   const offersApps = !trigger && sources.includes("composio");
+  // Les routines Hermes de l'expert, lançables à la place d'une consigne ; illisibles : la consigne seule.
+  const [routines, setRoutines] = useState<Routine[]>([]);
+  useEffect(() => {
+    let live = true;
+    apiFetch<{ routines: Routine[] }>(`/api/agents/${agentId}/routines?expert=${encodeURIComponent(expert.profileId)}`)
+      .then((r) => live && setRoutines(r.routines.filter((x) => ROUTINE_RE.test(x.id) && !x.suggested)))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [agentId, expert.profileId]);
+  const routineName = routines.find((r) => r.id === draft.routine)?.name ?? null;
   useEffect(() => {
     if (trigger) return;
     let live = true;
@@ -79,7 +92,7 @@ export function TriggerDialog({
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const out = triggerPayload(draft, chosen?.name ?? null);
+    const out = triggerPayload(draft, chosen?.name ?? null, routineName);
     const cfg = chosen ? configOf(chosen, values) : null;
     if ("error" in out || (cfg && "error" in cfg)) {
       toast.error("error" in out ? out.error : (cfg as { error: string }).error);
@@ -94,7 +107,7 @@ export function TriggerDialog({
     setBusy(true);
     try {
       const saved = trigger
-        ? await apiFetch<TriggerWithKey>(`/api/triggers/${trigger.id}`, { method: "PATCH", body: JSON.stringify(out.body) })
+        ? await apiFetch<TriggerWithKey>(`/api/triggers/${trigger.id}`, { method: "PATCH", body: JSON.stringify(trigger.options?.routine && !draft.routine ? { ...out.body, options: { routine: null } } : out.body) })
         : await apiFetch<TriggerWithKey>("/api/triggers", { method: "POST", body: JSON.stringify({ ...out.body, ...account, ...app, expert: expert.profileId, source: draft.source }) });
       onSaved(saved);
       onClose();
@@ -173,6 +186,23 @@ export function TriggerDialog({
 
           <div>
             <p className={label}>Alors</p>
+            {(routines.length > 0 || draft.routine) && (
+              <Picker
+                label="Ce que fait l’expert"
+                placeholder="Choisissez"
+                value={draft.routine || "consigne"}
+                onChange={(v) => set({ routine: v === "consigne" ? "" : v })}
+                groups={[
+                  { options: [{ value: "consigne", label: "Suivre une consigne" }] },
+                  { label: "Lancer une de ses routines", options: (routines.some((r) => r.id === draft.routine) || !draft.routine ? routines : [...routines, { id: draft.routine, name: "Routine introuvable" } as Routine]).map((r) => ({ value: r.id, label: r.name })) },
+                ]}
+                className="mt-1.5 w-full sm:h-11 sm:text-[15px]"
+              />
+            )}
+            {draft.routine ? (
+              <p className="mt-1.5 text-[12.5px] text-ink-3">La routine part telle qu’elle est réglée (consigne, envois, modèle) ; son horaire continue de tourner, mettez-la en pause dans Routines si l’événement suffit.</p>
+            ) : (
+            <>
             <textarea
               placeholder="Ce que l’expert doit faire. Exemple : range la facture dans le dossier Comptabilité et préviens-moi."
               aria-label="Consigne"
@@ -185,6 +215,8 @@ export function TriggerDialog({
             <p className="mt-0.5 text-right text-[12px] text-ink-3">
               {draft.instruction.length} / {MAX_INSTRUCTION}
             </p>
+            </>
+            )}
           </div>
 
           <Input placeholder="Nom (facultatif)" aria-label="Nom du déclencheur" maxLength={MAX_NAME} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
