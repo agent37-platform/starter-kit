@@ -21,17 +21,25 @@ export function CoffretHome() {
   const hello = helloName(userFirstName, userEmail);
 
   return (
-    <div className="relative min-h-full shrink-0 overflow-hidden">
+    <div className="relative min-h-full shrink-0 overflow-hidden dark:[background:linear-gradient(180deg,color-mix(in_srgb,var(--brand)_35%,#0b0b12),color-mix(in_srgb,var(--brand)_55%,#101018))]">
       <style>{FESTIVE_CSS}</style>
       <Snow tint="#C9A23F" scope="absolute" />
-      <PineGarland className="relative z-0 block h-[96px] w-full sm:hidden" fit="slice" />
-      <PineGarland className="relative z-0 hidden h-auto w-full sm:block" fit="meet" />
+      <div className="relative z-0 dark:hidden">
+        <FirGarland className="block h-[96px] w-full sm:hidden" fit="slice" />
+        <FirGarland className="hidden h-auto w-full sm:block" fit="meet" />
+      </div>
+      <div className="relative z-0 hidden dark:block">
+        <LightsGarland className="block h-[96px] w-full sm:hidden" fit="slice" />
+        <LightsGarland className="hidden h-auto w-full sm:block" fit="meet" />
+      </div>
       <div className="relative z-10 mx-auto w-full max-w-[960px] px-4 pb-16 pt-2 sm:px-8 sm:pt-0">
         <h1 className="flex flex-col items-center justify-center gap-1 text-center font-display text-[30px] font-bold leading-tight tracking-tight text-ink sm:flex-row sm:gap-3 sm:text-[42px]">
           <Tree />
-          <span>{hello ? `Joyeuses fêtes, ${hello}` : "Joyeuses fêtes"}</span>
+          <span className="dark:bg-[linear-gradient(180deg,#FFE08A_0%,#FFD25A_30%,#E9A21F_70%,#C77D16_100%)] dark:bg-clip-text dark:text-transparent">
+            {hello ? `Joyeuses fêtes, ${hello}` : "Joyeuses fêtes"}
+          </span>
         </h1>
-        <p className="mt-2 text-center text-[15px] text-ink-2">Tes Experts ont chacun un cadeau pour toi.</p>
+        <p className="mt-2 text-center text-[15px] text-ink-2 dark:text-white/80">Tes Experts ont chacun un cadeau pour toi.</p>
 
         {loading && team.length === 0 ? (
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
@@ -57,10 +65,10 @@ function GiftCard({ expert }: { expert: Expert }) {
   const callee = key ? { key, name: expert.displayName, photoUrl: expert.photoUrl ?? null } : null;
   const subtitle = expert.title ?? expert.role ?? "";
   return (
-    <section className="relative flex flex-col overflow-hidden rounded-[22px] border border-[#E8C766]/50 bg-surface p-4 shadow-[0_14px_34px_-22px_rgb(48_22_103_/_0.45)]">
+    <section className="relative flex flex-col overflow-hidden rounded-[22px] border border-brand/20 bg-surface p-4 shadow-[0_14px_34px_-22px_rgb(0_0_0_/_0.35)] dark:border-white/15 dark:bg-white/[0.07] dark:shadow-none">
       <Ribbon />
       <div className="flex items-center gap-3 pr-8">
-        <span className="shrink-0 rounded-full ring-2 ring-[#E8C766] ring-offset-2 ring-offset-surface">
+        <span className="shrink-0 rounded-full ring-[3px] ring-[#FFD25A] ring-offset-2 ring-offset-surface dark:ring-offset-transparent">
           <ExpertAvatar expert={expert} size="lg" />
         </span>
         <div className="min-w-0">
@@ -69,19 +77,19 @@ function GiftCard({ expert }: { expert: Expert }) {
         </div>
       </div>
       {card && (
-        <p className="mt-3 flex items-start gap-2 rounded-2xl bg-[#FBF3DA] px-3 py-2.5 text-[14.5px] font-semibold text-[#5A4310] dark:bg-[#E8C766]/15 dark:text-[#F3E3AE]">
-          <Gift className="mt-0.5 size-4 shrink-0 text-[#B8892A] dark:text-[#E8C766]" aria-hidden />
+        <p className="mt-3 flex items-start gap-2 rounded-2xl bg-tint px-3 py-2.5 text-[14.5px] font-semibold text-ink dark:bg-[#FFD25A]/15 dark:text-[#FFF3CF]">
+          <Gift className="mt-0.5 size-4 shrink-0 text-brand-ink dark:text-[#FFD25A]" aria-hidden />
           <span>
-            <span className="block text-[11.5px] font-bold uppercase tracking-wide text-[#B8892A] dark:text-[#E8C766]">Ton cadeau</span>
+            <span className="block text-[11.5px] font-bold uppercase tracking-wide text-brand-ink dark:text-[#FFD25A]">Ton cadeau</span>
             {card.gift}
           </span>
         </p>
       )}
       <div className="mt-auto flex gap-2 pt-4">
-        {callee && <CallButton expert={callee} className="h-11 flex-1 rounded-full bg-brand text-[14.5px] text-on-brand hover:bg-brand/90" />}
+        {callee && <CallButton expert={callee} className="h-11 flex-1 rounded-full bg-brand text-[14.5px] text-on-brand hover:bg-brand/90 dark:bg-[linear-gradient(180deg,#FFD25A,#E9A21F)] dark:text-[#1d1830] dark:hover:brightness-105" />}
         <Link
           href={agentTabPath(expert.agentId, "chat", expert.profileId)}
-          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full border border-line bg-surface text-[14.5px] font-semibold text-ink hover:bg-soft"
+          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full border border-line bg-surface text-[14.5px] font-semibold text-ink hover:bg-soft dark:border-white/40 dark:bg-transparent dark:text-white dark:hover:bg-white/10"
         >
           <MessageCircle className="size-4" aria-hidden />
           Écrire
@@ -117,61 +125,115 @@ function Ribbon() {
   );
 }
 
-// La guirlande de sapin en haut de l'accueil (Leslie, 15/12 : « plus festif ») : branches vertes en festons,
-// nœuds rouges, petites lumières qui scintillent et boules suspendues, d'un bord à l'autre.
-const SWAGS = 4;
-const W = 1200;
-const LIGHTS = ["#F3C94B", "#E5484D", "#FFFFFF", "#7BC47F"];
-const BALLS: { x: number; len: number; r: number; c: string }[] = [
-  { x: 150, len: 34, r: 13, c: "#C8323C" },
-  { x: 225, len: 18, r: 9, c: "#E8C766" },
-  { x: 450, len: 40, r: 14, c: "#E8C766" },
-  { x: 525, len: 22, r: 10, c: "#2F8F5B" },
-  { x: 750, len: 30, r: 13, c: "#C8323C" },
-  { x: 825, len: 16, r: 9, c: "#E8C766" },
-  { x: 1050, len: 38, r: 14, c: "#2F8F5B" },
-  { x: 975, len: 20, r: 10, c: "#C8323C" },
-];
+// Pas de dégradé SVG : la guirlande du téléphone est cachée sur ordinateur, et un dégradé posé dans un
+// SVG caché ne se dessine plus ailleurs.
+// Les guirlandes du haut de l'accueil (Leslie, 20/12 : « une plus jolie guirlande ») : en clair, un sapin
+// touffu, lumières chaudes, nœuds dorés et boules à la couleur de l'entreprise ; en sombre, un fil de
+// lumières et d'étoiles dorées sur la nuit de l'entreprise. Tout est calculé une fois, à l'identique
+// côté serveur et navigateur.
+const SWAGS = 5;
+const W = 1240;
+const SW = W / SWAGS;
+const r1 = (n: number) => Math.round(n * 10) / 10;
 
-function swagY(x: number): number {
-  const w = W / SWAGS;
-  const t = (x % w) / w;
-  return 18 + 44 * 4 * t * (1 - t);
+function swagY(x: number, depth: number): number {
+  const t = (x % SW) / SW;
+  return 18 + depth * 4 * t * (1 - t);
 }
 
-function PineGarland({ className, fit }: { className: string; fit: "slice" | "meet" }) {
-  const w = W / SWAGS;
-  const path = Array.from({ length: SWAGS }, (_, i) => `M${i * w} 18 Q${i * w + w / 2} 106 ${(i + 1) * w} 18`).join(" ");
-  const lights = Array.from({ length: 29 }, (_, i) => {
-    const x = 20 + i * 40 + (i % 2 ? 6 : -6);
-    return { x, y: swagY(x) + (i % 2 ? 9 : -9), c: LIGHTS[i % LIGHTS.length], d: (i % 5) * 0.45 };
-  });
+// Un tirage pseudo-aléatoire à graine fixe : les aiguilles tombent toujours au même endroit.
+function seeded(seed: number) {
+  let s = seed;
+  return () => (s = (s * 9301 + 49297) % 233280) / 233280;
+}
+
+const NEEDLE_GREENS = ["#1B5E3B", "#24774A", "#2F8F5B", "#3FA36B", "#174F33"];
+// Une aiguille = un trait ; les traits d'une même teinte vont dans un seul chemin (5 en tout, léger à
+// dessiner sur un téléphone d'entrée de gamme).
+const NEEDLES = (() => {
+  const rnd = seeded(7);
+  const paths = NEEDLE_GREENS.map(() => [] as string[]);
+  for (let i = 0; i < 1100; i++) {
+    const x = rnd() * W;
+    const y = swagY(x, 88) + (rnd() - 0.5) * 22;
+    const a = rnd() * Math.PI * 2;
+    const l = 7 + rnd() * 9;
+    paths[i % 5].push(`M${r1(x)} ${r1(y)}L${r1(x + Math.cos(a) * l)} ${r1(y + Math.sin(a) * l)}`);
+  }
+  return paths.map((d, i) => ({ d: d.join(""), c: NEEDLE_GREENS[i] }));
+})();
+
+// Les boules : une sur trois prend la couleur de l'entreprise, les autres restent or et rouge.
+const FIR_BALLS = [100, 310, 520, 720, 930, 1130].map((x, k) => ({ x, len: [30, 22, 36, 26, 32, 24][k], r: k % 2 ? 11 : 13, c: ["var(--brand)", "#E9A21F", "#C8323C"][k % 3] }));
+const FIR_LIGHTS = Array.from({ length: 31 }, (_, i) => ({ x: 12 + i * 40, d: (i % 5) * 0.4 }));
+
+function FirGarland({ className, fit }: { className: string; fit: "slice" | "meet" }) {
   return (
     <svg aria-hidden viewBox={`0 0 ${W} 150`} preserveAspectRatio={`xMidYMin ${fit}`} className={`pointer-events-none ${className}`}>
-      {BALLS.map((b) => {
-        const top = swagY(b.x) + 6;
+      {FIR_BALLS.map((b) => {
+        const top = swagY(b.x, 88) + 4;
         return (
           <g key={b.x}>
-            <line x1={b.x} y1={top} x2={b.x} y2={top + b.len} stroke="#B8892A" strokeWidth="1.4" />
-            <rect x={b.x - 3.5} y={top + b.len - 3} width="7" height="5" rx="1" fill="#C9A23F" />
-            <circle cx={b.x} cy={top + b.len + b.r} r={b.r} fill={b.c} />
-            <circle cx={b.x - b.r / 3} cy={top + b.len + b.r * 0.62} r={b.r / 3.2} fill="#fff" opacity=".45" />
+            <line x1={b.x} y1={top} x2={b.x} y2={top + b.len} stroke="#C9A23F" strokeWidth="1.4" />
+            <rect x={b.x - 4} y={top + b.len - 3} width="8" height="6" rx="1.5" fill="#E9C46A" />
+            <circle cx={b.x} cy={top + b.len + b.r} r={b.r} style={{ fill: b.c }} />
+            <circle cx={b.x - b.r / 3} cy={top + b.len + b.r * 0.6} r={b.r / 3.2} fill="#fff" opacity=".5" />
           </g>
         );
       })}
-      <path d={path} fill="none" stroke="#1E5E3D" strokeWidth="22" strokeLinecap="round" />
-      <path d={path} fill="none" stroke="#2F8F5B" strokeWidth="14" strokeLinecap="round" strokeDasharray="3 5" />
-      <path d={path} fill="none" stroke="#5DB57E" strokeWidth="6" strokeLinecap="round" strokeDasharray="2 9" />
-      {lights.map((l, i) => (
-        <circle key={i} className="noel-twinkle" style={{ animationDelay: `${l.d}s` }} cx={l.x} cy={l.y} r="4.2" fill={l.c} />
+      {NEEDLES.map((n) => (
+        <path key={n.c} d={n.d} stroke={n.c} strokeWidth="2.2" strokeLinecap="round" />
       ))}
+      {FIR_LIGHTS.map((l, i) => {
+        const y = swagY(l.x, 88) + 6 + (i % 2 ? 5 : -3);
+        return (
+          <g key={i}>
+            <circle className="noel-twinkle" style={{ animationDelay: `${l.d}s` }} cx={l.x} cy={y} r="9" fill="#FFD25A" opacity=".28" />
+            <circle cx={l.x} cy={y} r="3.6" fill="#FFE08A" />
+          </g>
+        );
+      })}
       {Array.from({ length: SWAGS + 1 }, (_, i) => (
-        <g key={i} transform={`translate(${i * w} 16)`}>
-          <path d="M0 0c-6-10-20-12-20-4s14 7 20 4Zm0 0c6-10 20-12 20-4s-14 7-20 4Z" fill="#C8323C" />
-          <path d="M-2 2l-9 20 6-3 3 6 3-23zm4 0l9 20-6-3-3 6-3-23z" fill="#A6262F" />
-          <circle r="4" fill="#8E1F27" />
+        <g key={i} transform={`translate(${i * SW} 16)`}>
+          <path d="M0 0c-7-11-22-12-22-4s15 7 22 4Zm0 0c7-11 22-12 22-4s-15 7-22 4Z" fill="#E9A21F" />
+          <path d="M-2 2l-9 22 6-3 3 6 3-25zm4 0l9 22-6-3-3 6-3-25z" fill="#C77D16" />
+          <circle r="4.5" fill="#FFD25A" />
         </g>
       ))}
+    </svg>
+  );
+}
+
+const STRING_PATH = Array.from({ length: W / 10 + 1 }, (_, i) => `${i ? "L" : "M"}${i * 10} ${r1(swagY(i * 10, 60) + 4)}`).join("");
+const STARS = [100, 310, 520, 720, 930, 1130].map((x, k) => ({ x, len: [40, 30, 46, 34, 42, 30][k], r: k % 2 ? 10 : 13 }));
+
+function LightsGarland({ className, fit }: { className: string; fit: "slice" | "meet" }) {
+  return (
+    <svg aria-hidden viewBox={`0 0 ${W} 150`} preserveAspectRatio={`xMidYMin ${fit}`} className={`pointer-events-none ${className}`}>
+      <path d={STRING_PATH} fill="none" stroke="#F3D27A" strokeWidth="1.3" opacity=".7" />
+      {STARS.map((s) => {
+        const top = swagY(s.x, 60) + 4;
+        return (
+          <g key={s.x}>
+            <line x1={s.x} y1={top} x2={s.x} y2={top + s.len} stroke="#F3D27A" strokeWidth="1.2" />
+            <path
+              className="noel-twinkle"
+              transform={`translate(${s.x} ${top + s.len + s.r}) scale(${r1(s.r / 12)})`}
+              d="M0-12 3.5-4 12-3.7 5.3 1.8 7.6 10 0 5.3-7.6 10-5.3 1.8-12-3.7-3.5-4Z"
+              fill="#FFD25A" stroke="#E9A21F" strokeWidth="1.2"
+            />
+          </g>
+        );
+      })}
+      {FIR_LIGHTS.map((l, i) => {
+        const y = r1(swagY(l.x, 60) + 4 + (i % 2 ? 5 : -3));
+        return (
+          <g key={i}>
+            <circle className="noel-twinkle" style={{ animationDelay: `${l.d}s` }} cx={l.x} cy={y} r="9" fill="#FFE7A3" opacity=".3" />
+            <circle cx={l.x} cy={y} r="3.6" fill="#FFF4CC" />
+          </g>
+        );
+      })}
     </svg>
   );
 }
