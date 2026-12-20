@@ -14,7 +14,7 @@ import { paragraphCache } from "@/lib/paragraph-cache";
 import { replyLines } from "@/lib/reply-lines";
 import { agentTabPath } from "@/lib/expert-tabs";
 import type { FileEntry } from "@/components/files/types";
-import { knownLinkLabel } from "@/lib/mail-format";
+import { bareUrlLink } from "@/lib/bare-url-link";
 import { stepLine } from "@/lib/step-line";
 import { StepProgress } from "./StepProgress";
 
@@ -97,9 +97,7 @@ const FILE_ONLY_LINE = /^[ \t>*_-]*(?:[\p{L} ]{1,24}\s*:\s*)?[*_]*\s*\[?([^\s\](
 const LONG_BARE_URL = /(^|[ \t])(https?:\/\/([^\s/)<>\]]+)[^\s)<>\]]{30,}?)(?=[.,;!?]?(?:\s|$))/gm;
 function shortBareUrls(content: string): string {
   // A deliverable's own address keeps its handling below (its file name, its preview).
-  return content.replace(LONG_BARE_URL, (m, lead: string, url: string, host: string) =>
-    openTarget(url) ? m : `${lead}[${knownLinkLabel(url) ?? host.replace(/^www\./, "")}](${url})`,
-  );
+  return content.replace(LONG_BARE_URL, (m, lead: string, url: string, host: string) => (openTarget(url) ? m : `${lead}${bareUrlLink(url, host)}`));
 }
 
 function withoutFileOnlyLines(content: string): string {
