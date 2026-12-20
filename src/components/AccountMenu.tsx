@@ -22,6 +22,8 @@ import { MAX_UPLOAD_BYTES, TOO_LARGE } from "@/lib/upload-limit";
 import { applyAppearance, readAppearance, type Appearance } from "@/lib/theme";
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+/** Plafond du back-office pour le logo d'une entreprise du coffret (`/app/noel/logo`). */
+const COFFRET_LOGO_MAX_BYTES = 1024 * 1024;
 
 // Le bloc de compte, en pied de menu (maquettes : .acw / .me / .acm). Il nomme l'organisation
 // mais n'offre ni bascule ni création d'espace : un déploiement sert un client, dont l'unique
@@ -52,11 +54,11 @@ export function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
     if (logoInput.current) logoInput.current.value = "";
     if (!file) return;
     if (!IMAGE_TYPES.includes(file.type)) return void toast.error("Choisis une image PNG, JPEG ou WebP.");
-    if (file.size > MAX_UPLOAD_BYTES) return void toast.error(TOO_LARGE);
+    if (file.size > COFFRET_LOGO_MAX_BYTES) return void toast.error("Ce logo dépasse 1 Mo : choisis une image plus légère.");
     const form = new FormData();
     form.set("file", file);
     try {
-      const next = await apiFetch<{ logoUrl: string | null }>("/api/workspace/logo", { method: "POST", body: form }, "Le logo n’a pas pu être enregistré");
+      const next = await apiFetch<{ logoUrl: string | null }>("/api/noel/logo", { method: "POST", body: form }, "Le logo n’a pas pu être enregistré");
       setCurrentLogoUrl(next.logoUrl);
       toast.success("Logo enregistré.");
     } catch (err) {
