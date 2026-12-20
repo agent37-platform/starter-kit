@@ -6,7 +6,7 @@ const wake = (status: string) =>
   `[kanban] Task t_dd342ee5 ${status}.\nTitle: Rédiger un modèle de contrat\nAssignee: @ibrahim\nBoard: default\n\nCheck the result or decide the next step.\nResult: Modèle rédigé.`;
 
 test("a wake turn reads as a status line: who, what, which task", () => {
-  assert.deepEqual(kanbanNotice(wake("completed")), { taskId: "t_dd342ee5", title: "Rédiger un modèle de contrat", who: "Ibrahim", verb: "a terminé", state: "done", result: "Modèle rédigé." });
+  assert.deepEqual(kanbanNotice(wake("completed")), { taskId: "t_dd342ee5", title: "Rédiger un modèle de contrat", who: "Ibrahim", verb: "a terminé", state: "done", result: "Modèle rédigé.", assignee: "ibrahim" });
   assert.equal(kanbanNotice(wake("blocked; needs attention"))?.state, "blocked");
   assert.equal(kanbanNotice(wake("blocked; needs attention"))?.verb, "est bloqué sur");
   assert.equal(kanbanNotice(wake("gave up (retries exhausted)"))?.verb, "n’a pas pu terminer");
@@ -48,6 +48,7 @@ test("a pasted task sheet becomes a task: who, what, where it stands", async () 
     who: "Alma",
     state: "running",
     detail: "Envoyer le contrat SACRI en signature à la DG avant vendredi.",
+    assignee: "sacri__alma",
   });
   assert.equal(kanbanTask("On parle du tableau kanban ?"), null);
 });
@@ -107,4 +108,21 @@ test("a brief in several paragraphs, then « Recent work by », is all sheet", a
   assert.equal(withoutTaskSheet(`${sheet}\n\nJe m'y mets.\n\n${other}`).includes("Je m'y mets."), true);
   const short = ["# Kanban task t_c0000002: Devis", "", "## Body", "Le devis Hyper Lagune.", ""].join("\n");
   assert.equal(withoutTaskSheet(`${short}\nJe m'y mets, voici mon plan.\n\n## Body\nRésumé du plan.`), "Je m'y mets, voici mon plan.\n\n## Body\nRésumé du plan.");
+});
+
+test("the board's state names give the card's state; an unknown one gives none", async () => {
+  const { taskStateOf } = await import("./kanban-notice.ts");
+  assert.equal(taskStateOf("done"), "done");
+  assert.equal(taskStateOf("archived"), "done");
+  assert.equal(taskStateOf("Blocked"), "blocked");
+  assert.equal(taskStateOf("ready"), "todo");
+  assert.equal(taskStateOf("running"), "running");
+  assert.equal(taskStateOf("perdu"), null);
+  assert.equal(taskStateOf(null), null);
+});
+
+test("a task names its assignee's profile, to read its live state", async () => {
+  const { kanbanTask, kanbanNotice } = await import("./kanban-notice.ts");
+  assert.equal(kanbanTask("# Kanban task t_1: X\nAssignee: (unassigned)\nStatus: todo")?.assignee, null);
+  assert.equal(kanbanNotice("[kanban] Task t_2 completed.\nTitle: Y\nAssignee: @sacri__djeneba")?.assignee, "sacri__djeneba");
 });

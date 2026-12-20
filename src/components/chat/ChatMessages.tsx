@@ -10,6 +10,7 @@ import { Check, ChevronDown, ChevronRight, ClipboardCheck, Clock, Copy, CornerDo
 import { turnDocs, type DriveFile, type TurnDoc } from "@/lib/drive-links";
 import { kanbanNotice, kanbanTask, kanbanWork } from "@/lib/kanban-notice";
 import { TaskCard } from "./TaskCard";
+import { TaskStates } from "./TaskStates";
 import { autoRequest } from "@/lib/auto-request";
 import { isRoutineRun, isSilentRun, routinePlainText, SILENT_RUN_LABEL, withoutSilentMarker } from "@/lib/routines";
 import { isCallFollowUp, isCallTranscript } from "@/lib/voice";
@@ -297,6 +298,7 @@ export function ChatMessages({
   );
 
   return (
+    <TaskStates agentId={agentId} messages={settled}>
     <div onClick={handleContainerClick} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-6 sm:px-6">
       {start > 0 && (
         <div className="flex justify-center">
@@ -364,6 +366,7 @@ export function ChatMessages({
         </div>
       )}
     </div>
+    </TaskStates>
   );
 }
 
@@ -455,12 +458,12 @@ const MessageRow = memo(function MessageRow({
     }
     const notice = m.role === "user" ? kanbanNotice(m.content) : null;
     if (notice) {
-      return <TaskCard title={notice.title} who={notice.who} state={notice.state} detail={notice.result} />;
+      return <TaskCard taskId={notice.taskId} title={notice.title} who={notice.who} state={notice.state} detail={notice.result} />;
     }
     // A task sheet pasted as a message (« # Kanban task … Status: running, Workspace: … »): the task card.
     const sheet = kanbanTask(m.content ?? "");
     if (m.role === "user" && sheet) {
-      return <TaskCard title={sheet.title} who={sheet.who} state={sheet.state} detail={sheet.detail} />;
+      return <TaskCard taskId={sheet.taskId} title={sheet.title} who={sheet.who} state={sheet.state} detail={sheet.detail} />;
     }
     if (m.role === "system") {
       return (
@@ -571,7 +574,7 @@ const MessageRow = memo(function MessageRow({
           {/* A state that comes once the reply has begun (a thought, a sentence): under it, not above. */}
           {live && !waitShown && m.status && <TurnStatusLine text={m.status.message} />}
           {answerable && docs.length === 0 && <ReplyChoices choices={finished.choices} note={finished.choicesNote} multi={finished.choicesMulti} onSend={onReply} />}
-          {!live && sheet && <TaskCard className="my-3" title={sheet.title} who={sheet.who} state={sheet.state} detail={sheet.detail} />}
+          {!live && sheet && <TaskCard className="my-3" taskId={sheet.taskId} title={sheet.title} who={sheet.who} state={sheet.state} detail={sheet.detail} />}
           {!live && content && <GoogleDocCards docs={googleDocs(cleanReply(content))} />}
           {docs.length > 0 && <DocumentCards agentId={agentId} docs={docs} />}
           {/* La question finit la réponse : sous les documents, là où la conversation s'ouvre (robot du coffret, 20/12). */}

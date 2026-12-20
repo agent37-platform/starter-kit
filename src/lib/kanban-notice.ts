@@ -32,7 +32,15 @@ export interface KanbanNotice {
   state: TaskState;
   /** The worker's handoff summary (« Result: … »), when the engine passed one. */
   result: string | null;
+  /** The assignee's profile id as the engine wrote it (sacri__djeneba), to read the task's live state. */
+  assignee: string | null;
 }
+
+// The assignee's profile id (« @sacri__djeneba » → « sacri__djeneba »), or null when nobody is assigned.
+const profileOf = (assignee: string): string | null => {
+  const a = assignee.trim().replace(/^@/, "");
+  return /^[a-z0-9][a-z0-9_-]*$/i.test(a) ? a : null;
+};
 
 const displayName = (assignee: string): string | null => {
   // A profile id is « client__expert » (sacri__alma): the expert's part only.
@@ -47,7 +55,7 @@ export function kanbanNotice(content: string): KanbanNotice | null {
   const verb = VERBS.find(([re]) => re.test(status))?.[1] ?? "a fait avancer";
   const state = WAKE_STATES.find(([re]) => re.test(status))?.[1] ?? "running";
   const result = /^Result: (.+)$/m.exec(content)?.[1]?.trim().slice(0, 240) || null;
-  return { taskId, title: title.trim().slice(0, 160), who: displayName(assignee) ?? "L’Expert", verb, state, result };
+  return { taskId, title: title.trim().slice(0, 160), who: displayName(assignee) ?? "L’Expert", verb, state, result, assignee: profileOf(assignee) };
 }
 
 // The task sheet Hermes renders for a worker (hermes_cli/kanban_db.py build_worker_context: « # Kanban task t_…: title »,
@@ -71,6 +79,8 @@ export interface KanbanTask {
   state: TaskState;
   /** First line of the task's brief, when it has one. */
   detail: string | null;
+  /** The assignee's profile id, to read the task's live state. */
+  assignee: string | null;
 }
 
 /** The [start, end) line range of the task sheet in the text, or null. */
@@ -126,7 +136,13 @@ export function kanbanTask(content: string): KanbanTask | null {
     who: displayName(field("Assignee")),
     state: SHEET_STATES[field("Status").toLowerCase()] ?? "todo",
     detail,
+    assignee: profileOf(field("Assignee")),
   };
+}
+
+/** A task's state as the engine's board names it (`statut` of /api/taches), or null when unknown. */
+export function taskStateOf(statut: string | null | undefined): TaskState | null {
+  return SHEET_STATES[(statut ?? "").toLowerCase()] ?? null;
 }
 
 // A worker's conversation opens on the sheet (Hermes's first turn starts with its head): the head must lead the text,
