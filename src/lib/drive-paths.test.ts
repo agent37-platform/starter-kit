@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isWorkDoc, seatFolderOf, withoutAccents } from "./drive-paths.ts";
+import { isWorkDoc, readsWorkDoc, seatFolderOf, withoutAccents } from "./drive-paths.ts";
 
 test("chat d'entreprise : seul un dossier d'agent u-… en tête est reconnu", () => {
   assert.equal(seatFolderOf(["u-abc123", "Notes"]), "u-abc123");
@@ -23,4 +23,10 @@ test("isWorkDoc: a document under home, never under a hidden folder (coffret 19/
   assert.ok(isWorkDoc("~/travail/site-v1.html"));
   assert.ok(isWorkDoc("/home/node/Conte de Noël.pdf"));
   for (const p of ["~/.hermes/.env", "/home/node/.yelema/securite.json", "~/.ssh/id.png", "~/a/../.hermes/x.pdf", "/etc/x.pdf", "~/travail/cle.txt", "~/x/.cache/y.pdf"]) assert.ok(!isWorkDoc(p), p);
+});
+
+test("readsWorkDoc: the working folder on the member's own instance only, never a seat of a shared one", () => {
+  assert.ok(readsWorkDoc("~/travail/devis.pdf", true));
+  assert.ok(!readsWorkDoc("~/travail/devis.pdf", false));
+  assert.ok(!readsWorkDoc("~/.hermes/.env", true));
 });
