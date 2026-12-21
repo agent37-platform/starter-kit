@@ -158,12 +158,12 @@ export function pruneUnread(s: ActivityState, agentId: string, profile: string |
 
 const MAX_NOTES = 30;
 
-/** Keeps what a notice said, for the bell: the newest event of each conversation, 30 at most. */
+/** Keeps what a notice said, for the bell: the newest event of each conversation, 30 at most. Runs with nothing to
+ *  report have their own 30, so a frequent watch never pushes the bell's lines out. */
 export function remember(s: ActivityState, n: Pick<Notice, "key" | "kind">, text: string, routine: string | null, at: number, silent = false): ActivityState {
   const notes = { ...s.notes, [n.key]: { at, kind: n.kind, text: excerpt(text), routine, ...(silent ? { silent } : {}) } };
-  const kept = Object.entries(notes)
-    .sort((a, b) => b[1].at - a[1].at)
-    .slice(0, MAX_NOTES);
+  const newest = Object.entries(notes).sort((a, b) => b[1].at - a[1].at);
+  const kept = [...newest.filter(([, v]) => !v.silent).slice(0, MAX_NOTES), ...newest.filter(([, v]) => v.silent).slice(0, MAX_NOTES)];
   return { ...s, notes: Object.fromEntries(kept) };
 }
 
@@ -196,9 +196,10 @@ function allNotifications(s: ActivityState): NotificationItem[] {
   return out.sort((a, b) => b.at - a.at);
 }
 
-/** What the bell lists: the newest ones only. */
+/** What the bell lists: the newest ones only. A run with nothing to report is no longer one (Leslie, 19/12:
+ *  « éviter une notif chaque fois qu'il y a rien à dire ») ; it stays in the routine's history. */
 export function notifications(s: ActivityState): NotificationItem[] {
-  return allNotifications(s).slice(0, MAX_NOTES);
+  return allNotifications(s).filter((i) => !i.silent).slice(0, MAX_NOTES);
 }
 
 export type ConversationStatus = "running" | "unread" | "failed" | null;

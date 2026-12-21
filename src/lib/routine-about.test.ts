@@ -33,3 +33,11 @@ test("the sheet shows a member's own task whole, a shipped one as its plain sent
   assert.match(routineWhat(r("Après chaque réunion", BRIEF)), /^Dès qu’une réunion est finie/);
   assert.equal(routineWhat(r("Sans consigne", "  ", "Le résumé.")), "Le résumé.");
 });
+
+test("the five shared routines withdrawn on 19/12 are no longer offered, one turned on stays", () => {
+  for (const name of ["Préparer demain (Adjoua)", "Échéances à 7 jours (Rokia)", "Bilan du mois (Awa)", "Veille de la semaine (Ali)", "Trois actions pour vos objectifs (Yao)"]) {
+    assert.ok(isRetiredOffer({ name, suggested: true }), name);
+    assert.ok(!isRetiredOffer({ name, suggested: false }), name);
+  }
+  for (const name of ["Point de fin de journée (Adjoua)", "Point du lundi (Awa)", "Ce qui attend une réponse (Ali)"]) assert.ok(!isRetiredOffer({ name, suggested: true }), name);
+});

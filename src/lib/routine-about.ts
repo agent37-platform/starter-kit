@@ -127,7 +127,15 @@ export const routineWhat = (r: Pick<Routine, "name" | "task" | "summary">): stri
   r.task.trim() && !isExpertBrief(r.task) ? r.task.trim() : aboutRoutine(r);
 
 // Routines withdrawn from the Experts: an instance installed before keeps its paused copy, no longer offered.
-const RETIRED = new Set(["conseil des ministres"]);
+// 19/12 (Leslie) : cinq routines communes retirées des propositions de chaque Expert (doublons).
+const RETIRED = new Set([
+  "conseil des ministres",
+  "préparer demain",
+  "échéances à 7 jours",
+  "bilan du mois",
+  "veille de la semaine",
+  "trois actions pour vos objectifs",
+]);
 
 /** A withdrawn routine never turned on. One the member did turn on stays. */
 export const isRetiredOffer = (r: Pick<Routine, "name" | "suggested">): boolean => r.suggested && RETIRED.has(key(r.name));

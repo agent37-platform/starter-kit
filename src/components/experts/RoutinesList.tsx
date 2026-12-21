@@ -4,7 +4,7 @@ import { namesNote, renamed } from "@/lib/expert-renames";
 import { useState } from "react";
 import { ChevronDown, Loader2, Paperclip, Repeat, Send, Sparkles, Wrench } from "lucide-react";
 import { relativeFr } from "@/lib/fr-dates";
-import { aboutRoutine } from "@/lib/routine-about";
+import { routineLine, routineTitle } from "@/lib/routine-display";
 import { grantLine } from "@/lib/routine-sends";
 import { deliveryLabel, isUpkeep, nextRunChip, runDayLabel, frequencyLabel, shownTask, type Routine } from "@/lib/routines";
 import { cn } from "@/lib/utils";
@@ -161,8 +161,8 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                     <Repeat className="size-[17px]" />
                   </span>
                   <div className="min-w-0 flex-1 leading-tight">
-                    <p className="line-clamp-2 text-[14.5px] font-semibold text-ink sm:truncate">{renamed(r.name)}</p>
-                    <p className="mt-1 text-[13px] leading-snug text-ink-2">{renamed(aboutRoutine(r))}</p>
+                    <p className="line-clamp-2 text-[14.5px] font-semibold text-ink sm:truncate">{renamed(routineTitle(r.name))}</p>
+                    <p className="mt-1 text-[13px] leading-snug text-ink-2">{renamed(routineLine(r))}</p>
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-ink-3">
                       <span className="min-w-0 sm:truncate">{frequencyLabel(r.schedule)}</span>
                       {next(r)}
@@ -208,8 +208,8 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                       <Sparkles className="size-[17px]" />
                     </span>
                     <div className="min-w-0 flex-1 leading-tight">
-                      <p className="line-clamp-2 text-[14.5px] font-semibold text-ink sm:truncate">{renamed(r.name)}</p>
-                      <p className="mt-1 text-[13px] leading-snug text-ink-2">{renamed(aboutRoutine(r))}</p>
+                      <p className="line-clamp-2 text-[14.5px] font-semibold text-ink sm:truncate">{renamed(routineTitle(r.name))}</p>
+                      <p className="mt-1 text-[13px] leading-snug text-ink-2">{renamed(routineLine(r))}</p>
                       <p className="mt-0.5 truncate text-[12.5px] text-ink-3">{frequencyLabel(r.schedule)}</p>
                     </div>
                     <span className="max-sm:hidden">{voir(r)}</span>
@@ -261,7 +261,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                       <Wrench className="size-[17px]" />
                     </span>
                     <div className="min-w-0 flex-1 leading-tight">
-                      <p className="truncate text-[14px] font-medium text-ink-2">{renamed(r.name)}</p>
+                      <p className="truncate text-[14px] font-medium text-ink-2">{renamed(routineTitle(r.name))}</p>
                       <p className="mt-0.5 truncate text-[12.5px] text-ink-3">
                         {frequencyLabel(r.schedule)}
                         {r.suggested ? "" : !r.enabled ? " · en pause" : !Number.isNaN(at) ? ` · faite ${relativeFr(at)}` : ""}
