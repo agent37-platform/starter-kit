@@ -114,3 +114,8 @@ test("webhook : événement, bot et attributs lus", () => {
   assert.equal(parseWebhookEvent('{"bot_event":"bot.done"}'), null);
   assert.equal(parseWebhookEvent("["), null);
 });
+
+test("createBotBody: the catalogue face goes to Meet in PNG, not WebP (Leslie 02/12)", () => {
+  const body = createBotBody({ link: "x", name: "Djénéba", imageUrl: "https://back-office.yelema.ai/api/public/experts/djeneba/avatar-256.webp?v=b4458d9c8019", message: "m", attributes: {} });
+  assert.equal(body.bot_image_url, "https://back-office.yelema.ai/api/public/experts/djeneba/avatar.png");
+});

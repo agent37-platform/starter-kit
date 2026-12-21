@@ -1,5 +1,6 @@
 "use client";
 
+import { AiNotice } from "@/components/chat/AiNotice";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { CalendarDays, Check, ChevronDown, FileText, ListChecks, Loader2, Lock, Mail, Mic, ReceiptText, Send, Sheet, Sparkles, Sun } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -18,12 +19,15 @@ import { ModelMenu } from "@/components/chat/ModelMenu";
 import { EffortMenu } from "@/components/chat/EffortMenu";
 import { useChatModels } from "@/components/chat/useChatModels";
 import { findModel, prettyModelLabel, type ChatSettings } from "@/components/chat/types";
-import { rememberSettings, rememberedSettings } from "@/components/chat/rememberedSettings";
+import { onAdoptedSettings, rememberSettings, rememberedFor } from "@/components/chat/rememberedSettings";
 import { expertCycle, expertRank, isDjeneba } from "@/lib/expert-cycle";
 import { agentTabPath } from "@/lib/expert-tabs";
 import { useChatHandoff } from "@/components/home/useChatHandoff";
 import type { Expert } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { helloName } from "@/lib/coffret";
+import { CoffretHome } from "@/components/noel/CoffretHome";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 
 // Four openers that suit any company, whoever the message goes to. A click writes a whole request
 // in the field, with what is left to fill [between brackets], the first one selected (Leslie, 25/10:
@@ -151,7 +155,10 @@ function shortcutsFor(to: Expert | null): readonly { label: string; icon: typeof
 /** A member with the company chat only gets its own home; everyone else the Experts' home. */
 export function HomeView() {
   const { current } = useWorkspace();
-  return current?.access === "entreprise" ? <EnterpriseHome /> : <ExpertsHome />;
+  // Un compte du coffret de Noël : son accueil à lui, sans chat d'entreprise (Leslie, 14/12).
+  const coffret = useCoffretMode();
+  if (current?.access === "entreprise") return <EnterpriseHome />;
+  return coffret ? <CoffretHome /> : <ExpertsHome />;
 }
 
 function ExpertsHome() {
@@ -172,12 +179,11 @@ function ExpertsHome() {
   // The model and effort of whoever gets the message, as they were last chosen (any screen).
   const { groups, defaultModel, loading: modelsLoading } = useChatModels(to?.agentId ?? ownAgentId ?? "", to?.profileId ?? null);
   const [settings, setSettings] = useState<ChatSettings>({ model: null, provider: null, reasoningEffort: null });
+  const [adopted, setAdopted] = useState(0);
+  useEffect(() => onAdoptedSettings(() => setAdopted((n) => n + 1)), []);
   useEffect(() => {
-    if (modelsLoading) return;
-    const r = rememberedSettings();
-    const known = findModel(groups, r.model, r.provider);
-    setSettings({ model: known ? r.model : null, provider: known ? r.provider : null, reasoningEffort: r.reasoningEffort });
-  }, [modelsLoading, groups]);
+    if (!modelsLoading) setSettings(rememberedFor(groups));
+  }, [modelsLoading, groups, adopted]);
   const choose = (next: ChatSettings) => {
     setSettings(next);
     rememberSettings(next);
@@ -186,7 +192,7 @@ function ExpertsHome() {
     const def = findModel(groups, defaultModel);
     return def ? prettyModelLabel(def.label) : modelsLoading ? "Chargement…" : "Par défaut";
   }, [groups, defaultModel, modelsLoading]);
-  const hello = userFirstName || userEmail.split("@")[0];
+  const hello = helloName(userFirstName, userEmail);
 
   // The microphone of the chat, here too: what is said lands in the field, sent with Envoyer.
   const canDictate = useVoices().length > 0;
@@ -218,12 +224,12 @@ function ExpertsHome() {
         style={{ mask: "url(/fleur.svg) center / contain no-repeat", WebkitMask: "url(/fleur.svg) center / contain no-repeat" }}
       />
     <div className="relative mx-auto w-full max-w-[880px] px-4 pb-24 pt-10 sm:px-8 sm:pt-16">
-      <h1 className="text-center font-display text-[34px] font-bold tracking-tight text-ink sm:text-[44px]">Bonjour {hello}</h1>
+      <h1 className="text-center font-display text-[34px] font-bold tracking-tight text-ink sm:text-[44px]">{hello ? `Bonjour ${hello}` : "Bonjour"}</h1>
       <CompanyProfileCard />
 
       {ownAgentId && (
         <>
-          <section className="mt-7 rounded-[22px] border border-line bg-surface p-4 shadow-[0_8px_30px_rgb(48_22_103_/_0.06)]">
+          <section data-tour="home-composer" className="mt-7 rounded-[22px] border border-line bg-surface p-4 shadow-[0_8px_30px_rgb(48_22_103_/_0.06)]">
             <textarea
               ref={field}
               value={text}
@@ -312,6 +318,7 @@ function ExpertsHome() {
               </div>
             )}
           </section>
+          <AiNotice name={to?.displayName} />
 
           <div className="mt-3 flex flex-wrap justify-center gap-2 [scrollbar-width:none] max-sm:-mx-4 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:px-4 [&::-webkit-scrollbar]:hidden">
             {shortcuts.map(({ label, icon: Icon, prompt }) => (

@@ -10,7 +10,7 @@ import { DOC_TONE } from "@/components/files/preview-siblings";
 import type { FileEntry } from "@/components/files/types";
 import { cn } from "@/lib/utils";
 import { GOOGLE_LABEL, SHORT_LABEL, dayHeading, docName, foldName, isUnnamed, usedTime, type GoogleDoc } from "@/lib/google-docs";
-import { GoogleTile, useDocNames, usePins } from "./GoogleDocs";
+import { GoogleTile, useDocNames, useGoogleTitles, usePins } from "./GoogleDocs";
 
 const TONE = DOC_TONE;
 
@@ -75,6 +75,7 @@ export function ConversationDocs({
   // Any row may be pinned, a file of the drive too (Leslie, 23/11: « on ne peut plus choisir un doc à épingler »).
   const pinnedId = pins?.pinned.find((id) => google.some((g) => g.id === id) || docs.some((d) => fileKey(d) === id)) ?? google[0]?.id ?? null;
   const { names, rename } = useDocNames();
+  useGoogleTitles(google);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");

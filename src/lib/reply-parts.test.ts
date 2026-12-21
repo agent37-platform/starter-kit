@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { choiceMessage, replyParts } from "./reply-parts.ts";
+import { choiceMessage, choicesMessage, replyParts } from "./reply-parts.ts";
 
 const QUESTION = "J’ai le texte. Il me manque un choix pour le visuel :\n\nA) Photo du stand (par défaut)\nB) Bouteille de jus 1 L\nC) Carrousel de 3 images";
 
@@ -73,4 +73,14 @@ test("« ⭐ » marks the recommended choice, like « (recommandé) »", () => {
   assert.equal(p.choices[0].isDefault, true);
   assert.equal(p.choices[0].mark, "recommandé");
   assert.equal(p.choices[1].isDefault, false);
+});
+
+test("several answers that go together are ticked, then sent in one message (coffret 19/12)", () => {
+  const p = replyParts("Pour qui écris-tu ? (plusieurs choix possibles)\nA) Les entreprises\nB) L’État\nC) Les particuliers");
+  assert.equal(p.choices.length, 3);
+  assert.equal(p.choicesMulti, true);
+  assert.equal(choicesMessage([p.choices[0], p.choices[1]]), "A et B : Les entreprises ; L’État");
+  assert.equal(choicesMessage([p.choices[2]]), "C : Les particuliers");
+  assert.equal(replyParts("On part sur quoi ?\nA) Rouge\nB) Bleu").choicesMulti, false);
+  assert.equal(replyParts("Lesquels veux-tu ?\nA) Rouge\nB) Bleu").choicesMulti, true);
 });

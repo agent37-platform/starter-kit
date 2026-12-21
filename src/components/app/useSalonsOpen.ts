@@ -25,15 +25,13 @@ export function rememberSalonsOpen(open: boolean): void {
   } catch {}
 }
 
-export function useSalonsOpen(enabled: boolean): boolean {
+export function useSalonsOpen(): boolean {
   const said = useWorkspace().current?.salons;
   const [kept, setKept] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!enabled) return;
     if (typeof said === "boolean") rememberSalonsOpen(said);
     else setKept(remembered());
-  }, [enabled, said]);
-  if (!enabled) return false;
+  }, [said]);
   if (typeof said === "boolean") return said;
   // Unknown (first visit with an older back office): shown, the page itself says if they are not open.
   return kept !== false;

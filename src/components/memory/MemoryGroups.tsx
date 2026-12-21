@@ -2,8 +2,9 @@
 
 import { safeHref } from "@/lib/markdown-safety";
 import { useState } from "react";
-import { ChevronDown, FileText, Globe, MoreHorizontal, NotebookPen, Plus } from "lucide-react";
+import { ChevronDown, FileText, Globe, MoreHorizontal, NotebookPen, Plus, Search, X } from "lucide-react";
 import { groupByUnit, type MemoryItem, type MemoryList, type MemoryStatus } from "@/lib/memory";
+import { memoryErrorText } from "@/lib/memory-input";
 import { paginate } from "@/lib/paginate";
 import { cn } from "@/lib/utils";
 import { Pager } from "@/components/Pager";
@@ -23,6 +24,12 @@ const STATUS: Record<MemoryStatus, { label: string; variant: "success" | "warnin
 };
 const PER_PAGE = 10;
 
+// Still on its way after a failed try: « En attente », not « Envoi en cours » for hours (Leslie, 02/12); the line
+// under it says why.
+function badgeOf(item: MemoryItem) {
+  return item.status === "pending" && item.error ? { label: "En attente", variant: "muted" as const } : STATUS[item.status];
+}
+
 interface ItemActions {
   onToggle: (item: MemoryItem) => void;
   onRemove: (item: MemoryItem) => void;
@@ -35,27 +42,90 @@ type AddKind = "note" | "documents" | "site";
 // One line per department the member reads, empty ones too, so it is plain where a document may go
 // (Leslie, 06/11, option B): its count, its own « + » (a note, documents, a site, for that department),
 // and its documents folded under it. The first line with documents is open.
+// Finding a document already in the Context: a search (title, file name, address, note) and one type at a time; inside a type, by title.
+type Kind = "all" | MemoryItem["kind"];
+const KINDS: { id: Kind; label: string }[] = [
+  { id: "all", label: "Tout" },
+  { id: "document", label: "Documents" },
+  { id: "website", label: "Sites" },
+  { id: "note", label: "Notes" },
+];
+const plain = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const KIND_ORDER: Record<string, number> = { document: 0, website: 1, note: 2 };
+
 export function MemoryGroups({
   list,
   onAdd,
   ...actions
 }: { list: MemoryList; onAdd?: (unit: string | null, kind: AddKind) => void } & ItemActions) {
-  const groups = groupByUnit(list.items, list.units, true);
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<Kind>("all");
+  const q = plain(query.trim());
+  const matches = (i: MemoryItem) =>
+    (kind === "all" || i.kind === kind) && (!q || [i.title, i.fileName, i.url, i.note].some((v) => plain(v).includes(q)));
+  const sorted = [...list.items].sort((a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9) || plain(a.title).localeCompare(plain(b.title), "fr"));
+  const filtering = !!q || kind !== "all";
+  const shownItems = sorted.filter(matches);
+  // While searching or filtering, only the departments with a result, all open.
+  const groups = groupByUnit(shownItems, list.units, !filtering);
   const firstFull = groups.findIndex((g) => g.items.length > 0);
   const canAdd = (unit: string | null) => (unit === null ? list.canDepositForAll : (list.units.find((u) => u.id === unit)?.canDeposit ?? false));
+  const countOf = (k: Kind) => (k === "all" ? list.items.length : list.items.filter((i) => i.kind === k).length);
   return (
-    <div className="mt-5 divide-y divide-line overflow-hidden rounded-[22px] border border-line bg-surface">
-      {groups.map((g, i) => (
-        <Group
-          key={g.unit ?? ""}
-          name={g.name}
-          items={g.items}
-          defaultOpen={i === firstFull}
-          onAdd={onAdd && canAdd(g.unit) ? (kind) => onAdd(g.unit, kind) : undefined}
-          {...actions}
-        />
-      ))}
-    </div>
+    <>
+      {list.items.length > 0 && (
+        <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-line bg-surface px-4 focus-within:border-brand">
+            <Search className="size-4 shrink-0 text-ink-3" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Chercher un document, un site, une note"
+              aria-label="Chercher dans la mémoire"
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-3"
+            />
+            {query && (
+              <button type="button" aria-label="Effacer la recherche" onClick={() => setQuery("")} className="grid size-7 place-items-center rounded-full text-ink-3 hover:bg-soft">
+                <X className="size-3.5" />
+              </button>
+            )}
+          </label>
+          <div role="radiogroup" aria-label="Type" className="flex shrink-0 gap-1 overflow-x-auto">
+            {KINDS.filter((k) => k.id === "all" || countOf(k.id) > 0).map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                role="radio"
+                aria-checked={kind === k.id}
+                onClick={() => setKind(k.id)}
+                className={cn(
+                  "h-9 shrink-0 rounded-full px-3.5 text-[13px] font-semibold",
+                  kind === k.id ? "bg-ink text-surface" : "border border-line bg-surface text-ink-2 hover:bg-soft"
+                )}
+              >
+                {k.label} <span className={kind === k.id ? "opacity-70" : "text-ink-3"}>{countOf(k.id)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {filtering && shownItems.length === 0 ? (
+        <p className="mt-3 rounded-[22px] border border-line bg-surface p-6 text-center text-sm text-ink-3">Rien ne correspond.</p>
+      ) : (
+        <div className="mt-3 divide-y divide-line overflow-hidden rounded-[22px] border border-line bg-surface">
+          {groups.map((g, i) => (
+            <Group
+              key={`${g.unit ?? ""}:${filtering ? `${kind}:${q}` : ""}`}
+              name={g.name}
+              items={g.items}
+              defaultOpen={filtering ? g.items.length > 0 : i === firstFull}
+              onAdd={onAdd && canAdd(g.unit) ? (k) => onAdd(g.unit, k) : undefined}
+              {...actions}
+            />
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -138,9 +208,10 @@ function Group({
 function Item({ item, onToggle, onRemove, onNewVersion }: { item: MemoryItem } & ItemActions) {
   return (
     <li className="py-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h4 className="font-semibold text-ink">{item.title}</h4>
+      {/* The badge stays on the right of its line, however long the link (Leslie, 02/12). */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h4 className="break-words font-semibold text-ink">{item.title}</h4>
           <p className="text-[13px] text-ink-3">
             {item.kind === "document" ? (
               <a href={`/api/memory/items/${item.id}/file`} download className="font-semibold text-brand-ink underline-offset-2 hover:underline">
@@ -149,22 +220,30 @@ function Item({ item, onToggle, onRemove, onNewVersion }: { item: MemoryItem } &
             ) : item.kind === "note" ? (
               "Note"
             ) : item.url ? (
-              <>
-                <a href={safeHref(item.url)} target="_blank" rel="noreferrer" className="font-semibold text-brand-ink underline-offset-2 hover:underline">
+              <span className="flex min-w-0">
+                {/* A long link on one line, cut at the end; the whole address shows on hover and opens on a click. */}
+                <a
+                  href={safeHref(item.url)}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={item.url}
+                  className="min-w-0 truncate font-semibold text-brand-ink underline-offset-2 hover:underline"
+                >
                   {item.url.replace(/^https?:\/\//, "")}
                 </a>
-                , relu chaque semaine
-              </>
+              </span>
             ) : (
               "Site web"
             )}
             {item.kind === "document" && item.version && item.version > 1 && <span>, version {item.version}</span>}
           </p>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {/* Read by the Experts is the normal case: only what differs is said (Leslie, 06/11). */}
           {(!item.active || item.status !== "synced") && (
-            <Badge variant={item.active ? STATUS[item.status].variant : "muted"}>{item.active ? STATUS[item.status].label : "Désactivé"}</Badge>
+            <Badge variant={item.active ? badgeOf(item).variant : "muted"} className="whitespace-nowrap">
+              {item.active ? badgeOf(item).label : "Désactivé"}
+            </Badge>
           )}
           {/* Its two actions in a « … » menu, as on the other lists: not two buttons on every row. */}
           {item.canEdit && (
@@ -191,7 +270,7 @@ function Item({ item, onToggle, onRemove, onNewVersion }: { item: MemoryItem } &
           )}
         </div>
       </div>
-      {item.error && item.active && <p className="mt-2 text-sm text-ink-3">{item.error}</p>}
+      {item.error && item.active && item.status !== "synced" && <p className="mt-2 text-sm text-ink-3">{memoryErrorText(item.error)}</p>}
       {item.note && <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-ink-2">{item.note}</p>}
     </li>
   );

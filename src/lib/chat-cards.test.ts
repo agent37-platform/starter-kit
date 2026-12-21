@@ -29,6 +29,12 @@ test("malformed or unfinished blocks never show raw", () => {
   assert.deepEqual(replySegments("Rien de spécial."), [{ kind: "text", text: "Rien de spécial." }]);
 });
 
+test("an evolution card holds the request's id", () => {
+  const s = replySegments("Maquette et code prêts.\n\n```yelema-evolution\ncommandes-filtres\n```\n");
+  assert.deepEqual(s[1], { kind: "card", card: { kind: "evolution", id: "commandes-filtres" } });
+  assert.deepEqual(replySegments("```yelema-evolution\n../secret\n```"), []);
+});
+
 test("the advised option, written as the packs write it (its words) or as an index", () => {
   const block = (conseil: string) => `\`\`\`yelema-choix\n{"questions":[{"question":"Comment ?","options":["Par lots","Tout d’un coup"],"conseil":${conseil}}]}\n\`\`\``;
   const advised = (conseil: string) => {

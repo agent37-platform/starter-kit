@@ -5,11 +5,19 @@ import { READ_CONCURRENCY, meetingsRoot, type MeetingScope } from "./drive";
 import { meetingTitle } from "./labels";
 import { logFailure } from "./log";
 import { SCHEDULED_QUIET_MS, type Advance } from "./meeting-lifecycle";
-import { preparePage, readBudget, type PublishBudget } from "./meeting-page";
 import { meetingIds, minutesOf, storedMeeting } from "./meeting-store";
-import { settleDelivery } from "./minutes-delivery";
+import { sendMinutes, settleDelivery, type SendPorts } from "./minutes-delivery";
+import { sendsByItself } from "./auto-send";
+import { automaticRequest, type SendRule } from "./send-rule";
 import { isMeetingId, meetingIdAt } from "./record";
-import { meetingView, type MeetingPage, type MeetingView } from "./view";
+import { meetingView, neverBooked, type MeetingPage, type MeetingView } from "./view";
+
+// The send rule of Réunions, with what it needs to send on its own (Leslie, 02/12).
+export interface AutoSend {
+  rule: SendRule;
+  ports: SendPorts;
+  timeZone: string;
+}
 
 export interface PageRequest {
   before: string | null;
@@ -32,7 +40,7 @@ export function parsePageRequest(params: URLSearchParams): PageRequest | null {
 
 async function peekOf(scope: MeetingScope, root: string, id: string): Promise<MeetingView | null> {
   const found = await storedMeeting(scope, root, id);
-  if (!found) return null;
+  if (!found || neverBooked(found.record)) return null;
   const minutes = found.record.phase === "writing" ? minutesOf(scope, found.folder, found.minutesText) : null;
   return meetingView(found.record, minutes, Date.now());
 }
@@ -47,9 +55,9 @@ async function views(ids: string[], read: (id: string) => Promise<MeetingView | 
 }
 
 export function createListing(advance: Advance) {
-  async function viewOf(scope: MeetingScope, root: string, id: string, defer: Defer, budget: PublishBudget): Promise<MeetingView | null> {
+  async function viewOf(scope: MeetingScope, root: string, id: string, defer: Defer, auto: AutoSend | null): Promise<MeetingView | null> {
     const found = await storedMeeting(scope, root, id);
-    if (!found) return null;
+    if (!found || neverBooked(found.record)) return null;
     const { folder, record: stored, minutesText } = found;
     let record = await advance(scope, root, stored, defer).catch((e) => {
       logFailure(`advance ${scope.agentId}/${id}`, e);
@@ -62,24 +70,24 @@ export function createListing(advance: Advance) {
         logFailure(`settle ${scope.agentId}/${id}`, e);
         return current;
       });
-      const settled = record;
-      record = await preparePage(scope, folder, settled, minutes, defer, budget).catch((e) => {
-        logFailure(`page ${scope.agentId}/${id}`, e);
-        return settled;
-      });
+      const request = auto ? automaticRequest(auto.rule, auto.timeZone) : null;
+      if (auto && request && sendsByItself(record, auto.rule)) {
+        defer(async () => {
+          await sendMinutes(scope, id, request, auto.ports).catch((e) => logFailure(`auto send ${scope.agentId}/${id}`, e));
+        });
+      }
     }
-    return meetingView(record, minutes, Date.now());
+    return neverBooked(record) ? null : meetingView(record, minutes, Date.now());
   }
 
-  async function list(scope: MeetingScope, defer: Defer, page: PageRequest = FIRST_PAGE): Promise<MeetingPage> {
+  async function list(scope: MeetingScope, defer: Defer, page: PageRequest = FIRST_PAGE, auto: AutoSend | null = null): Promise<MeetingPage> {
     const root = await meetingsRoot(scope);
     const before = page.before;
     const horizon = meetingIdAt(new Date(Date.now() + SCHEDULED_QUIET_MS));
     const ids = (await meetingIds(scope, root)).filter((id) => id <= horizon && (before === null || id < before));
     if (!page.query) {
       const slice = ids.slice(0, PAGE_SIZE);
-      const budget = readBudget();
-      return { items: await views(slice, (id) => viewOf(scope, root, id, defer, budget), scope), next: ids.length > slice.length ? slice[slice.length - 1] : null };
+      return { items: await views(slice, (id) => viewOf(scope, root, id, defer, auto), scope), next: ids.length > slice.length ? slice[slice.length - 1] : null };
     }
     const wanted = folded(page.query);
     const items: MeetingView[] = [];

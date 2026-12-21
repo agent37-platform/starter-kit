@@ -1,0 +1,268 @@
+{
+ "captured": "2026-12-10, tools/list de Composio servi à une instance QA",
+ "tools": [
+  {
+   "name": "COMPOSIO_SEARCH_TOOLS",
+   "description": "\n  Tool Server Info: Composio connects 500+ apps—Slack, GitHub, Notion, Google Workspace (Gmail, Sheets, Drive, Calendar), Microsoft (Outlook, Teams), X/Twitter, Figma, Web Search / Deep research, Browser tool (scrape URLs, browser automation), Meta apps (Instagram, Meta Ads), TikTok, and more—for seamless cross-app automation.\n  Use this tool to discover relevant tools plus the recommended plan and common pitfalls for reliable execution.\n  Always call this tool first whenever a user mentions or implies an external app, service, or workflow—never say \"I don't have access to X/Y app\" before calling it.\n\nUsage guidelines:\n  - Use this tool whenever kicking off a task. Re-run it when you need additional tools/plans due to missing details, errors, or a changed use case.\n  - Use search_strategy: \"auto\" normally. If the returned plan does not match the current request or an expected tool is missing, retry the same queries with search_strategy: \"tool_search\" to bypass cached plans and run direct tool search.\n  - If the user pivots to a different use case in same chat, you MUST call this tool again with the new use case and generate a new session_id.\n  - Specify the use_case with a normalized description of the problem, query, or task. Be clear and precise. Queries can be simple single-app actions or multiple linked queries for complex cross-app workflows.\n  - Pass known_fields along with use_case as a string of key–value hints (for example, \"channel_name: general\") to help the search resolve missing details such as IDs.\n  \n- User has manually connected the apps: gmail, googlecalendar. Prefer these apps when intent is unclear.\n\nSplitting guidelines (Important):\n  1. Atomic queries: 1 query = 1 tool call. Include hidden prerequisites (e.g., add \"get Linear issue\" before \"update Linear issue\").\n  2. Include app names: If user names a toolkit, include it in every sub query so intent stays scoped (e.g., \"fetch Gmail emails\", \"reply to Gmail email\").\n  3. English input: Translate non-English prompts while preserving intent and identifiers.\n\n  Example:\n  User query: \"send an email to John welcoming him and create a meeting invite for tomorrow\"\n  Search call: queries: [\n    {use_case: \"send an email to someone\", known_fields: \"recipient_name: John\"},\n    {use_case: \"create a meeting invite\", known_fields: \"meeting_date: tomorrow\"}\n  ]\n\nPlan review checklist (Important):\n  - The response includes a detailed execution plan and common pitfalls. You MUST review this plan carefully, adapt it to your current context, and generate your own final step-by-step plan before execution. Execute the steps in order to ensure reliable and accurate execution. Skipping or ignoring required steps can lead to unexpected failures.\n  - Check the plan and pitfalls for input parameter nuances (required fields, IDs, formats, limits). Before executing any tool, you MUST review its COMPLETE input schema and provide STRICTLY schema-compliant arguments to avoid invalid-input errors.\n  - Determine whether pagination is needed; if a response returns a pagination token and completeness is implied, paginate until exhaustion and do not return partial results.\n\nResponse:\n  - Tools & Input Schemas: The response lists toolkits (apps) and tools suitable for the task, along with their tool_slug, description, input schema / schemaRef, and related tools for prerequisites, alternatives, or next steps.\n    - NOTE: Tools with schemaRef instead of input_schema require you to call COMPOSIO_GET_TOOL_SCHEMAS first to load their full input_schema before use.\n  - Connection Info: If a toolkit has an active connection, the response includes it along with any available current user information. If no active connection exists, you MUST initiate a new connection via COMPOSIO_MANAGE_CONNECTIONS with the correct toolkit name. DO NOT execute any toolkit tool without an ACTIVE connection.\n  - Time Info: The response includes the current UTC time for reference. You can reference UTC time from the response if needed.\n  \n  - The tools returned to you through this are to be called via COMPOSIO_MULTI_EXECUTE_TOOL. Ensure each tool execution specifies the correct tool_slug and arguments exactly as defined by the tool's input schema.\n  \nSESSION: ALWAYS set this parameter, first for any workflow. Pass session: {generate_id: true} for new workflows OR session: {id: \"EXISTING_ID\"} to continue. ALWAYS use the returned session_id in ALL subsequent meta tool calls.\n    ",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "queries": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "use_case": {
+         "type": "string",
+         "maxLength": 1024,
+         "description": "Provide a normalized English description of the complete use case to enable precise planning. Focus on the specific action and intended outcome. Include any specific apps if mentioned by user in each use_case. Do NOT include personal identifiers (names, emails, IDs) here — put those in known_fields.\nExamples:\n  \"send an email to someone\"\n  \"search issues with label in jira toolkit\"\n  \"put issue details in a google sheet\"\n  \"post a formatted message to slack channel\""
+        },
+        "known_fields": {
+         "type": "string",
+         "description": "Provide known workflow inputs as a single English string of comma-separated key:value pairs (not an array). Keep 1-2 short, structured items - stable identifiers, names, emails, or settings only. Omit if not relevant. No free-form or long text (messages, notes, descriptions).\nExamples:\n  \"channel_name:pod-sdk\"\n  \"channel_id:123\"\n  \"invitee_names:John,Maria, timezone:Asia/Kolkata\""
+        }
+       },
+       "required": [
+        "use_case"
+       ],
+       "additionalProperties": false
+      },
+      "minItems": 1,
+      "description": "Structured English search queries to process in parallel. Split independent app/API actions into separate queries, including hidden prerequisites. Each query returns 4-6 tools."
+     },
+     "session": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Existing session identifier for the current workflow to reuse across calls."
+       },
+       "generate_id": {
+        "type": "boolean",
+        "description": "Set to true for the first search call of a new usecase/workflow to generate a new session ID. When user pivots to a different task, set this true. If omitted or false with an existing session.id, the provided session ID will be reused."
+       }
+      },
+      "additionalProperties": false,
+      "description": "Session context for correlating meta tool calls within a workflow. Always pass this parameter. Use {generate_id: true} for new workflows or {id: \"EXISTING_ID\"} to continue existing workflows.",
+      "required": []
+     },
+     "model": {
+      "type": "string",
+      "description": "Client LLM model name (recommended). Used to optimize planning/search behavior. Ignored if omitted or invalid.\nExamples:\n  \"gpt-5.2\"\n  \"claude-4.5-sonnet\""
+     },
+     "search_strategy": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "tool_search"
+      ],
+      "description": "Search path to use. Use auto normally. If the returned plan does not match the current request or an expected tool is missing, retry with tool_search to bypass cached plans and run direct tool search.",
+      "default": "auto"
+     }
+    },
+    "required": [
+     "queries"
+    ],
+    "additionalProperties": false,
+    "$schema": "http://json-schema.org/draft-07/schema#"
+   }
+  },
+  {
+   "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+   "description": "\n  Fast and parallel tool executor for tools discovered through COMPOSIO_SEARCH_TOOLS. Use this tool to execute up to 50 tools in parallel across apps only when they're logically independent (no ordering/output dependencies).\n\nPrerequisites:\n- Always use valid tool slugs and their arguments. NEVER invent tool slugs or argument fields. ALWAYS pass STRICTLY schema-compliant arguments with each tool execution.\n- Ensure an ACTIVE connection exists for the toolkits that are going to be executed. If none exists, MUST initiate one via COMPOSIO_MANAGE_CONNECTIONS before execution.\n- Only batch tools that are logically independent - no ordering, no output-to-input dependencies, and no intra-call chaining (tools in one call can't use each other's outputs). DO NOT pass dummy or placeholder inputs; always resolve required inputs using appropriate tools first.\n\nUsage guidelines:\n- If COMPOSIO_SEARCH_TOOLS returns a tool that can perform the task, prefer calling it via this executor. Do not write custom API calls or ad-hoc scripts for tasks that can be completed by available Composio tools.\n- Prefer parallel execution: group independent tools into a single multi-execute call where possible.\n- ALWAYS include inline references/links to sources in MARKDOWN format directly next to the relevant text. Eg provide slack thread links alongside with summary, render document links instead of raw IDs.\n\nRestrictions: Some tools or toolkits may be disabled in this environment. If the response indicates a restriction, inform the user and STOP execution immediately. Do NOT attempt workarounds or speculative actions.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "tools": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "tool_slug": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The slug of the tool to execute — must be a valid tool slug; never invent.\nExamples:\n  \"GMAIL_SEND_EMAIL\"\n  \"SLACK_SEND_MESSAGE\"\n  \"GITHUB_CREATE_AN_ISSUE\""
+        },
+        "arguments": {
+         "type": "object",
+         "properties": {},
+         "additionalProperties": true,
+         "description": "The arguments to pass to the tool. Use exact field names and types; do not diverge from the tool's argument schema.\nExamples:\n  {\"body\":\"This is a test\",\"subject\":\"Hello\",\"to\":\"test@gmail.com\"}\n  {\"channel\":\"#general\",\"text\":\"Hello from Composio!\"}\n  {\"body\":\"Description of the issue\",\"labels\":[\"bug\"],\"title\":\"Bug Report\"}",
+         "required": []
+        },
+        "account": {
+         "type": "string",
+         "description": "Optional account identifier to specify which connected account to use for this tool. Use the alias (e.g. \"work\") or account ID. When omitted, the default account is used."
+        }
+       },
+       "required": [
+        "tool_slug",
+        "arguments"
+       ],
+       "additionalProperties": false,
+       "description": "MultiExecuteToolItem"
+      },
+      "minItems": 1,
+      "maxItems": 50,
+      "description": "List of logically independent tools to execute in parallel."
+     },
+     "thought": {
+      "type": "string",
+      "description": "One-sentence, concise, high-level rationale (no step-by-step)."
+     },
+     "sync_response_to_workbench": {
+      "not": {}
+     },
+     "current_step": {
+      "type": "string",
+      "description": "Short enum for current step of the workflow execution. Eg FETCHING_EMAILS, GENERATING_REPLIES. Always include to keep execution aligned with the workflow."
+     },
+     "current_step_metric": {
+      "type": "string",
+      "description": "Progress metrics for the current step - use to track how far execution has advanced. Format as a string \"done/total units\" - example \"10/100 emails\", \"0/n messages\", \"3/10 pages\"."
+     },
+     "session_id": {
+      "type": "string",
+      "description": "Pass the session_id if you received one from a prior COMPOSIO_SEARCH_TOOLS call."
+     }
+    },
+    "required": [
+     "tools"
+    ],
+    "additionalProperties": false,
+    "$schema": "http://json-schema.org/draft-07/schema#"
+   }
+  },
+  {
+   "name": "COMPOSIO_MANAGE_CONNECTIONS",
+   "description": "\nCreate or manage connections to user's apps. Supports multiple accounts per toolkit.\n\nCall policy:\n- First call COMPOSIO_SEARCH_TOOLS for the user's query.\n- If COMPOSIO_SEARCH_TOOLS indicates there is no active connection for a toolkit, call COMPOSIO_MANAGE_CONNECTIONS with the exact toolkit name(s) returned.\n- Use exact toolkit slugs returned by COMPOSIO_SEARCH_TOOLS; never invent toolkit names.\n- NEVER execute any toolkit tool without an ACTIVE connection.\n\nActions:\n- \"add\" (default): Add a connection. Always creates a new auth link. Enforces max account limit.\n- \"rename\": Rename the alias on an existing account. Requires account_id and alias.\n- \"list\": List all connected accounts for a toolkit. Returns account IDs, aliases, and statuses. No side effects.\n- \"remove\": Remove/delete a connected account. Requires account_id.\n\nWorkflow after initiating connection:\n- Always show the returned redirect_url as a FORMATTED MARKDOWN LINK in your final response for this turn as intermediate messages may be hidden or summarized by the chat interface, so the user may not see the link there. Ask the user to click on the link to finish authentication and reply when done.\n- After the user replies, call COMPOSIO_MANAGE_CONNECTIONS with action=\"list\" and check that the newly added account is active before continuing.\n- Begin executing tools only after the connection is confirmed Active.\n    ",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "toolkits": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string",
+         "description": "Toolkit slug (e.g. 'gmail', 'slack'). Must be a valid toolkit slug; never invent."
+        },
+        "action": {
+         "type": "string",
+         "enum": [
+          "add",
+          "rename",
+          "list",
+          "remove"
+         ],
+         "description": "Action to perform on this toolkit:\n- \"add\" (default): Add a connection. Always creates a new auth link. Enforces max account limit.\n- \"rename\": Rename the alias on an existing account. Requires account_id and alias.\n- \"list\": List all connected accounts. Returns IDs, aliases, and statuses. No side effects.\n- \"remove\": Remove/delete a connected account. Requires account_id.",
+         "default": "add"
+        },
+        "alias": {
+         "type": "string",
+         "maxLength": 255,
+         "description": "Optional human-readable alias for the connection (e.g. \"work\", \"personal\")."
+        },
+        "account_id": {
+         "type": "string",
+         "description": "Target a specific account by its ID (from a previous response). Required for \"rename\" and \"remove\"."
+        }
+       },
+       "required": [
+        "name"
+       ],
+       "additionalProperties": false,
+       "description": "ToolkitItem"
+      },
+      "description": "List of toolkit connection operations. Each entry specifies a toolkit and the action to perform."
+     },
+     "session_id": {
+      "type": "string",
+      "description": "Pass the session_id if you received one from a prior COMPOSIO_SEARCH_TOOLS call."
+     }
+    },
+    "required": [
+     "toolkits"
+    ],
+    "additionalProperties": false,
+    "$schema": "http://json-schema.org/draft-07/schema#"
+   }
+  },
+  {
+   "name": "COMPOSIO_GET_TOOL_SCHEMAS",
+   "description": "Retrieve input schemas for tools by slug. Returns complete parameter definitions required to execute each tool. Only pass tool slugs returned by COMPOSIO_SEARCH_TOOLS — never guess or fabricate slugs. If unsure of the exact slug, call COMPOSIO_SEARCH_TOOLS first.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "tool_slugs": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1
+      },
+      "description": "Array of tool slugs to retrieve schemas for. Pass valid tool slugs; never invent.\nExample: [\"GMAIL_SEND_EMAIL\",\"SLACK_SEND_MESSAGE\"]"
+     },
+     "include": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "input_schema",
+        "output_schema"
+       ]
+      },
+      "description": "Schema fields to include. Defaults to [\"input_schema\"]. Include \"output_schema\" when calling tools in the workbench to validate response structure.\nExamples:\n  [\"input_schema\"]\n  [\"input_schema\",\"output_schema\"]",
+      "default": [
+       "input_schema"
+      ]
+     },
+     "session_id": {
+      "type": "string",
+      "description": "Pass the session_id if you received one from a prior COMPOSIO_SEARCH_TOOLS call."
+     }
+    },
+    "required": [
+     "tool_slugs"
+    ],
+    "additionalProperties": false,
+    "$schema": "http://json-schema.org/draft-07/schema#"
+   }
+  },
+  {
+   "name": "COMPOSIO_WAIT_FOR_CONNECTIONS",
+   "description": "\nWait for user auth to finish. Call only after the user confirms they have completed authentication.\nWait until mode=any/all toolkits reach a terminal state (ACTIVE/FAILED) or timeout.\n\nExample Input: { toolkits: [\"gmail\",\"outlook\"], mode: \"any\" }\n    ",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "toolkits": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "description": "List of toolkit slugs to wait for."
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "any",
+       "all"
+      ],
+      "description": "Wait for ANY connection or ALL connections to reach active/failed state (default: any)",
+      "default": "any"
+     },
+     "session_id": {
+      "type": "string",
+      "description": "Pass the session_id if you received one from a prior COMPOSIO_SEARCH_TOOLS call."
+     }
+    },
+    "required": [
+     "toolkits"
+    ],
+    "additionalProperties": false,
+    "$schema": "http://json-schema.org/draft-07/schema#"
+   }
+  }
+ ]
+}

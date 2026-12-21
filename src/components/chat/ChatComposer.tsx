@@ -14,9 +14,10 @@ import { useChatContext } from "./ChatProvider";
 import { findModel, prettyModelLabel, type ChatSettings } from "./types";
 import type { SendSettings } from "./useChat";
 import { useDictation } from "./useDictation";
-import { conversationSettings, rememberSettings, rememberedSettings } from "./rememberedSettings";
-import { useCallState } from "@/components/voice/CallProvider";
+import { conversationSettings, onAdoptedSettings, rememberSettings, rememberedFor } from "./rememberedSettings";
+import { useCallState, useTrain } from "@/components/voice/CallProvider";
 import { useVoices } from "@/components/voice/useVoices";
+import { useTrainingScenarios } from "@/components/voice/useTrainingScenarios";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { commandsOf, filterCommands, missingFor, type ExpertCommand } from "@/lib/expert-commands";
 import { ENVOI_EVENT } from "./NextAction";
@@ -27,6 +28,7 @@ import { CommandMenu } from "./CommandMenu";
 import { CreateMenu } from "./CreateMenu";
 import { CREATION_OTHER, creationMessage, creationsOf } from "@/lib/creations";
 import { UpdateSpinner, useDeployPhase } from "@/components/app/DeployStatus";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 
 interface Props {
   agentId: string;
@@ -63,18 +65,25 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
   // Each expert's profile has its own model configuration.
   const { profile } = useChatContext();
   const { groups, defaultModel, loading } = useChatModels(agentId, profile);
+  const [adopted, setAdopted] = useState(0);
+  useEffect(() => onAdoptedSettings(() => setAdopted((n) => n + 1)), []);
   useEffect(() => {
-    if (loading) return;
-    const r = rememberedSettings();
-    const known = findModel(groups, r.model, r.provider);
-    setSettingsState({ model: known ? r.model : null, provider: known ? r.provider : null, reasoningEffort: r.reasoningEffort });
-  }, [loading, groups]);
+    if (!loading) setSettingsState(rememberedFor(groups));
+  }, [loading, groups, adopted]);
   const [chosenHere, setChosenHere] = useState(false);
+  // A menu pick marks the next turn only (`yelemaModelExplicit`); a remembered model never does.
+  const explicitRef = useRef(false);
+  const takeExplicit = (): boolean => {
+    const v = explicitRef.current;
+    explicitRef.current = false;
+    return v;
+  };
   useEffect(() => setChosenHere(false), [sessionId]);
   const turn = conversationSettings(
     settings,
     sessionModel ? { model: sessionModel, provider: findModel(groups, sessionModel)?.provider ?? null } : null,
-    chosenHere
+    chosenHere,
+    loading || !groups.length ? undefined : (m) => !!findModel(groups, m)
   );
 
   useEffect(() => {
@@ -116,7 +125,8 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
   };
 
   // Dictation goes through the speech service: offered only where voice is on (voices are offered).
-  const canDictate = useVoices().length > 0;
+  const voices = useVoices();
+  const canDictate = voices.length > 0;
   const { experts } = useExpertsContext();
   const expert = experts.find((e) => e.agentId === agentId && e.profileId === profile);
   const expertKey = expert?.catalogueKey ?? null;
@@ -130,6 +140,14 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
   }, [expertKey, expert?.driveFolder, expert?.displayName]);
   // « Créer » (Leslie, 19/11): the Expert's Créations; a model picked is asked at once.
   const creations = useMemo(() => creationsOf(expertKey), [expertKey]);
+  // « S'entraîner » (Leslie, 02/12) : dans le même bouton, un second onglet ; seulement où l'on peut appeler.
+  const train = useTrain();
+  const [menuRound, setMenuRound] = useState(0);
+  const scenarios = useTrainingScenarios(canDictate && train && expert?.catalogueKey ? expert : null, menuRound);
+  const training =
+    train && expert?.catalogueKey && scenarios.length
+      ? { scenarios, onPick: (id: string) => train({ key: expert.catalogueKey!, name: expert.displayName, photoUrl: expert.photoUrl ?? null }, voices, scenarios, id) }
+      : undefined;
   const [chosen, setChosen] = useState<ExpertCommand | null>(null);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -137,6 +155,21 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
   const shown = useMemo(() => (menuOpen ? filterCommands(commands, text.slice(1)) : []), [menuOpen, commands, text]);
   useEffect(() => setActive(0), [text]);
   const pick = (c: ExpertCommand) => {
+    // A command that needs no detail starts on the click; the chip only stays when the Expert
+    // really needs something more (Leslie, 04/12: « il faut tjr écrire quelque chose avant de lancer »).
+    if (!c.need && !att.blocksSend && !dictating) {
+      setText("");
+      setChosen(null);
+      setDismissed(false);
+      if (c.cmd === "envoi") {
+        window.dispatchEvent(new Event(ENVOI_EVENT));
+        return;
+      }
+      const attachments = att.takeAttachments();
+      onSend(`/${c.cmd}`, { ...turn, modelExplicit: takeExplicit(), files: attachments.map((a) => a.path), attachments });
+      if (textareaRef.current) textareaRef.current.style.height = "auto";
+      return;
+    }
     setChosen(c);
     setText("");
     requestAnimationFrame(() => textareaRef.current?.focus());
@@ -177,7 +210,7 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
     if (att.blocksSend) return;
     const trimmed = chosen ? `/${chosen.cmd}${typed ? ` ${typed}` : ""}` : typed;
     const attachments = att.takeAttachments();
-    onSend(trimmed, { ...turn, files: attachments.map((a) => a.path), attachments });
+    onSend(trimmed, { ...turn, modelExplicit: takeExplicit(), files: attachments.map((a) => a.path), attachments });
     setText("");
     setChosen(null);
     setDismissed(false);
@@ -186,7 +219,7 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
 
   const askCreation = (message: string) => {
     if (att.blocksSend) return;
-    onSend(message, { ...turn, files: [], attachments: [] });
+    onSend(message, { ...turn, modelExplicit: takeExplicit(), files: [], attachments: [] });
   };
   const describeCreation = () => {
     setChosen(null);
@@ -239,6 +272,7 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
     }
   };
 
+  const coffret = useCoffretMode();
   const modelMenu = groups.length > 0 && (
     <ModelMenu
       groups={groups}
@@ -247,6 +281,7 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
       defaultLabel={defaultLabel}
       onChange={(model, provider) => {
         setChosenHere(true);
+        explicitRef.current = true;
         setSettings((s) => ({ ...s, model, provider }));
       }}
     />
@@ -315,10 +350,10 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
           chosen
             ? chosen.example
               ? `Ex. : ${chosen.example}`
-              : "Ajoutez une précision, ou envoyez"
+              : coffret ? "Ajoute une précision, ou envoie" : "Ajoutez une précision, ou envoyez"
             : commands.length > 0
-              ? "Écrivez, ou tapez / pour les commandes"
-              : "Écrivez votre message…"
+              ? coffret ? "Écris, ou tape / pour les commandes" : "Écrivez, ou tapez / pour les commandes"
+              : coffret ? "Écris ton message…" : "Écrivez votre message…"
         }
         className={cn(
           "w-full resize-none bg-transparent px-5 pb-2 text-ink placeholder:text-ink-3 focus:outline-none",
@@ -339,24 +374,31 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
         <DictationBar dictation={dictation} />
       ) : (
       <div className="flex items-center gap-2 px-3 pb-3">
-        {creations.length > 0 && (
+        {(creations.length > 0 || training) && (
           <CreateMenu
             name={expert?.displayName ?? "l’Expert"}
             models={creations}
             onPick={(m) => askCreation(creationMessage(m))}
             onOther={describeCreation}
+            training={training}
+            onOpen={() => setMenuRound((n) => n + 1)}
           />
         )}
-        <div className="flex min-w-0 shrink items-center gap-1.5 max-sm:hidden">
-          {modelMenu}
-          {effortMenu}
-        </div>
-        <PhoneSettings
-          model={modelMenu}
-          effort={<EffortMenu value={settings.reasoningEffort} emptyLabel="Par défaut" onChange={(reasoningEffort) => setSettings((s) => ({ ...s, reasoningEffort }))} />}
-        />
+        {/* Le coffret de Noël n'a ni modèle ni effort à choisir (Leslie, 14/12). */}
+        {!coffret && (
+          <>
+            <div className="flex min-w-0 shrink items-center gap-1.5 max-sm:hidden">
+              {modelMenu}
+              {effortMenu}
+            </div>
+            <PhoneSettings
+              model={modelMenu}
+              effort={<EffortMenu value={settings.reasoningEffort} emptyLabel="Par défaut" onChange={(reasoningEffort) => setSettings((s) => ({ ...s, reasoningEffort }))} />}
+            />
+          </>
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <AttachButton onFiles={att.addFiles} />
+          <AttachButton onFiles={att.addFiles} tour="chat-attach" />
           {canDictate && (
             <button
               type="button"

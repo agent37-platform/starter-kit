@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "classes": {
+    "libre": "passe toujours",
+    "accord": "carte d'accord ; « toujours » et routine autorisée possibles",
+    "accord_obligatoire": "carte d'accord à chaque fois, sans « toujours »"
+  },
+  "outils": {
+    "GMAIL_FETCH_EMAILS": "libre",
+    "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID": "libre",
+    "GMAIL_CREATE_EMAIL_DRAFT": "libre",
+    "GMAIL_SEND_EMAIL": "accord",
+    "GMAIL_REPLY_TO_THREAD": "accord",
+    "GOOGLECALENDAR_EVENTS_LIST": "libre",
+    "GOOGLECALENDAR_CREATE_EVENT": "libre",
+    "GOOGLEDRIVE_FIND_FILE": "libre",
+    "GOOGLEDRIVE_DOWNLOAD_FILE": "libre",
+    "GOOGLEDRIVE_UPLOAD_FILE": "accord",
+    "GOOGLESHEETS_BATCH_GET": "libre",
+    "GOOGLESHEETS_VALUES_UPDATE": "libre",
+    "OUTLOOK_LIST_MESSAGES": "libre",
+    "OUTLOOK_CREATE_DRAFT": "libre",
+    "OUTLOOK_SEND_EMAIL": "accord",
+    "OUTLOOK_REPLY_EMAIL": "accord",
+    "NOTION_SEARCH_NOTION_PAGE": "libre",
+    "NOTION_QUERY_DATABASE_WITH_FILTER": "libre",
+    "SLACK_LIST_CHANNELS": "libre",
+    "SLACK_CHAT_POST_MESSAGE": "accord",
+    "HUBSPOT_CREATE_CONTACT": "libre"
+  },
+  "accord_si_invites": ["GOOGLECALENDAR_CREATE_EVENT"]
+}

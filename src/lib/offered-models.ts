@@ -13,6 +13,13 @@ const BY_ID = new Map(OFFERED.flatMap(({ label, ids }, rank) => ids.map((id) => 
 /** The label and menu rank of an offered model; null for any other id. */
 export const offeredModel = (id: string | null | undefined): { label: string; rank: number } | null => (id && BY_ID.get(id)) || null;
 
+/** Whether two ids name the same offered model (the Anthropic id and the gateway alias are one). */
+export const sameOfferedModel = (a: string | null | undefined, b: string | null | undefined): boolean => {
+  if (!a || !b) return false;
+  const x = BY_ID.get(a);
+  return a === b || (!!x && x.rank === BY_ID.get(b)?.rank);
+};
+
 /** The offered models of a list, labelled and in menu order; an unknown id is dropped. */
 export function keepOffered<T extends { id: string; label: string }>(models: readonly T[]): T[] {
   return models

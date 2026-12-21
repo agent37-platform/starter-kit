@@ -15,6 +15,21 @@ export function drivePathFault(path: string): "invalid" | "outside" | null {
   return inside(DRIVE_ROOT) || inside(DRIVE_ABS) ? null : "outside";
 }
 
+// Test du coffret (19/12) : un Expert range parfois un document dans son dossier de travail, pas dans Livrables, et
+// le cite par `MEDIA:<chemin>`. Ce document se lit aussi, à trois conditions : sous le dossier personnel (`~/`), sans
+// AUCUN dossier caché sur le chemin (~/.hermes, ~/.yelema, ~/.ssh gardent clés et jetons), et d'un type de document.
+const WORK_DOC = /\.(pdf|docx?|xlsx?|pptx?|csv|html?|png|jpe?g|webp|gif|mp4|mp3|m4a)$/i;
+
+/** A document an Expert cites from its working folder (`~/…` or `/home/node/…`), never a hidden or technical file. */
+export function isWorkDoc(path: string): boolean {
+  const p = path.replace(/^\/home\/node\//, "~/");
+  if (!p.startsWith("~/") || !WORK_DOC.test(p)) return false;
+  return p.slice(2).split("/").every((s) => s !== "" && s !== ".." && !s.startsWith("."));
+}
+
+/** Read outside the drive: a work document, on the member's own instance only (a shared one holds the others' documents). */
+export const readsWorkDoc = (path: string, ownInstance: boolean): boolean => ownInstance && isWorkDoc(path);
+
 export function isDriveRoot(path: string): boolean {
   const trimmed = path.replace(/\/+$/, "");
   return trimmed === DRIVE_ROOT || trimmed === DRIVE_ABS;
@@ -137,3 +152,6 @@ export function deliveryNotices(entries: readonly { name: string; path: string }
     };
   });
 }
+
+/** The same drive path without accents (« Livrables/Djénéba » → « Livrables/Djeneba »): older packs wrote their folder so. */
+export const withoutAccents = (path: string): string => path.normalize("NFD").replace(/[̀-ͯ]/g, "").normalize("NFC");

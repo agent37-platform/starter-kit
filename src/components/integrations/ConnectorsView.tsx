@@ -12,6 +12,7 @@ import {
   accountSummary,
   accountTitle,
   accountsBySlug,
+  brokenByTool,
   needsReconnect,
   splitAccounts,
 } from "@/lib/connection-accounts";
@@ -36,7 +37,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ToolLogo } from "./ToolLogo";
+import { CleanupDialog } from "./CleanupDialog";
 import { StatePill } from "./StatePill";
+import { MailIndexSwitch } from "./MailIndexSwitch";
+import { activeMailboxes } from "@/lib/mail-index";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import type { ExpertTool } from "@/lib/expert-tools";
 import { forWhom, recommendTools } from "@/lib/recommended-tools";
@@ -99,6 +103,7 @@ export function ConnectorsView({ agentId }: { agentId: string }) {
   const pending = watch ? slugKey(watch.toolkit.slug) : null;
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
   const [open, setOpen] = useState<IntegrationToolkit | null>(null);
+  const [cleaning, setCleaning] = useState(false);
   // The catalog's filter by use; « Tous » is null.
   const [group, setGroup] = useState<string | null>(null);
   const searchBox = useRef<HTMLInputElement>(null);
@@ -259,6 +264,21 @@ export function ConnectorsView({ agentId }: { agentId: string }) {
     }
   }
 
+  // « Faire le ménage » : every broken account picked, every tool at once (Leslie, 30/11). Throws to keep the window open.
+  async function removeBroken(ids: string[]) {
+    try {
+      const done = await runPool(ids, 3, (id) => apiFetch(`/api/agents/${agentId}/integrations/connections/${encodeURIComponent(id)}`, { method: "DELETE" }));
+      const failed = done.filter((r) => r.status === "rejected").length;
+      if (failed) {
+        toast.error(`${ids.length - failed} compte${ids.length - failed > 1 ? "s" : ""} retiré${ids.length - failed > 1 ? "s" : ""}, ${failed} n’a pas pu l’être. Réessayez.`);
+        throw new Error("partial");
+      }
+      toast.success(ids.length > 1 ? `${ids.length} comptes retirés` : "Compte retiré");
+    } finally {
+      await fetchConnections().catch(() => undefined);
+    }
+  }
+
   // Label and default are kept by the back office, so they follow the member on every device.
   async function updateAccount(id: string, body: { label?: string | null; isDefault?: boolean }) {
     try {
@@ -274,6 +294,8 @@ export function ConnectorsView({ agentId }: { agentId: string }) {
   // Page (Leslie, 04/11): three lists of the same card: « Vos outils » (state on the logo), the tools the
   // Experts need, the whole catalog; at the bottom each account to sign in again, with its choice.
   const mine = q ? [] : visible.filter((t) => accounts.has(slugKey(t.slug)));
+  const broken = brokenByTool(mine, accounts, slugKey);
+  const brokenCount = broken.reduce((n, g) => n + g.broken.length, 0);
   const inGroup = (t: IntegrationToolkit) => !group || (INTEGRATION_GROUPS.find((g) => g.label === group)?.slugs.includes(slugKey(t.slug)) ?? false);
   const recommended = useMemo(() => {
     if (!packs || connections === null) return [];
@@ -290,6 +312,24 @@ export function ConnectorsView({ agentId }: { agentId: string }) {
       {mine.length > 0 && (
         <section>
           <h2 className="mb-3 text-[17px] font-bold text-ink">Vos outils</h2>
+          <MailIndexSwitch mailboxes={activeMailboxes(connections ?? [])} />
+          {brokenCount > 0 && (
+            // A calm line, as « connexions inachevées » in a tool's panel (Leslie, 30/11, maquette 1A).
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-[14px] bg-soft py-1 pl-4 pr-1 text-[14px]">
+              <span className="text-ink-2">
+                {brokenCount > 1 ? `${brokenCount} comptes à reconnecter` : "1 compte à reconnecter"}
+                {broken.length > 1 && `, dans ${broken.length} outils`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCleaning(true)}
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 font-semibold text-ink transition-colors hover:bg-card"
+              >
+                <Trash2 className="h-4 w-4" />
+                Faire le ménage
+              </button>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {mine.map((t) => {
               const k = slugKey(t.slug);
@@ -337,7 +377,7 @@ export function ConnectorsView({ agentId }: { agentId: string }) {
         <h2 className="text-[17px] font-bold text-ink">
           Tous les outils <span className="ml-1.5 text-[13.5px] font-normal text-ink-3">Plus de 1 000</span>
         </h2>
-        <div className="relative">
+        <div className="relative" data-tour="connector-search">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
           <Input
             ref={searchBox}
@@ -427,6 +467,8 @@ export function ConnectorsView({ agentId }: { agentId: string }) {
           onUpdate={updateAccount}
         />
       )}
+
+      <CleanupDialog groups={broken} open={cleaning} onOpenChange={setCleaning} onRemove={removeBroken} />
 
       {pending && !open && (
         <p className="flex items-center gap-2 text-[13px] text-ink-3">

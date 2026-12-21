@@ -40,6 +40,12 @@ export async function PATCH(request: Request, { params }: Ctx) {
     try {
       return json(await agent37.renameSession(id, sessionId, trimmed.slice(0, 200), query));
     } catch (e) {
+      // The engine keeps names unique: a name already taken is refused (409), said as such (Leslie B, 30/11),
+      // never « Une autre opération est en cours ».
+      // Agent37: a 409 on PATCH /v1/sessions/{id} is `title_conflict`; any other code keeps its own message.
+      if (e instanceof Agent37Error && e.status === 409 && (e.code === "title_conflict" || e.code === "error")) {
+        throw new ApiError(409, "title_taken", "Une conversation porte déjà ce nom. Choisissez-en un autre.");
+      }
       if (e instanceof Agent37Error && (e.status === 404 || e.status === 405)) {
         throw new ApiError(501, "rename_unsupported", "Cet espace doit être mis à jour pour renommer une conversation. Contactez Yelema.");
       }

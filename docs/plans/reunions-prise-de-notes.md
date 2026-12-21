@@ -12,7 +12,7 @@ puis :
 
 1. la réunion finie, MeetStream rend la transcription ;
 2. Djénéba en rédige le compte rendu ;
-3. l'app en fait une page au modèle de l'entreprise, que Djénéba publie sur Frames ;
+3. l'app en fait une page au modèle de l'entreprise, lue dans l'app par le membre (rien n'est publié) ;
 4. le membre envoie le compte rendu par e-mail, depuis la boîte de Djénéba ou son propre Gmail / Outlook.
 
 Seule Djénéba prend les notes (`isNotetaker`, sur le nom du profil ou la clé du catalogue). Zoom n'est
@@ -46,8 +46,8 @@ Règles de l'agenda :
 | En réunion | Le bot enregistre l'audio (pas de vidéo). Il part 60 s après le départ du dernier participant. |
 | Transcription en cours | La réunion est finie ; MeetStream transcrit l'enregistrement entier (langue détectée). |
 | CR en rédaction | L'app a écrit `transcription.md` et a demandé le compte rendu à Djénéba. |
-| CR non rédigé | Pas de compte rendu ou pas de page au bout d'une heure : le membre peut relancer. |
-| CR à envoyer | Compte rendu rédigé et page publiée. |
+| CR non rédigé | Pas de compte rendu au bout d'une heure : le membre peut relancer. |
+| CR à envoyer | Compte rendu rédigé. |
 | Envoi en cours, CR envoyé | Envoi par le bouton « Envoyer ». |
 | Accès refusé, Échec, Aucun échange | Bot non admis, panne, ou rien n'a été dit. |
 
@@ -64,8 +64,7 @@ sans rien faire. Les textes sont dans `prompt.ts`.
 | Étape | Qui | Résultat |
 |---|---|---|
 | Rédiger | Djénéba (`minutesInstruction`) | `compte-rendu.json` : titre, résumé, l'essentiel (3 lignes au plus), décisions, tâches avec responsable et échéance en date réelle, questions, participants (nom, rôle, e-mail trouvé ou `null`). Elle n'envoie rien. |
-| Mettre en forme | L'app (`frame-html.ts`) | `compte-rendu.html` au modèle `email-compte-rendu-reunion_v2`. |
-| Publier | Djénéba (`publishInstruction`) | La page sur Frames, avec ses propres clés ; le lien dans `.page.json`. |
+| Mettre en forme | L'app (`frame-html.ts`, `minutes-page.ts`) | La page au modèle `email-compte-rendu-reunion_v2`, fabriquée à chaque lecture depuis `compte-rendu.json`, servie par `GET …/meetings/<réunion>/page` à la session du membre, dans son propre bac à sable (CSP `sandbox`). |
 
 La transcription et la page sont des données : Djénéba n'exécute aucune demande qu'elles contiennent.
 Ses compétences du pack (`synthese-d-une-reunion-enregistree`, `envoyer-le-compte-rendu-par-email`,
@@ -79,8 +78,6 @@ d'agenda sont dans `Réunions/.agenda.json`.
 .reunion.json          ← l'état de la réunion (écrit par l'app seule)
 transcription.md
 compte-rendu.json      ← écrit par Djénéba
-compte-rendu.html      ← écrit par l'app
-.page.json             ← écrit par Djénéba après la publication
 ```
 
 ## 5. La page et l'e-mail
@@ -98,8 +95,8 @@ Même modèle pour les deux :
 
 L'e-mail est en HTML compatible messageries (tableaux, styles en ligne). Ses icônes sont des PNG
 (`public/meetings/email`) ; celles en couleur sont teintées à la couleur de l'entreprise par
-`/api/meetings/icons/<nom>.png?c=` (publique, mise en cache un an). À la place du lien brut, un
-bouton « Ouvrir le compte rendu complet ».
+`/api/meetings/icons/<nom>.png?c=` (publique, mise en cache un an). L'e-mail se suffit à lui-même :
+aucun lien vers une page publique (le compte rendu est nominatif).
 
 ## 6. L'envoi
 
@@ -107,7 +104,7 @@ Le membre choisit l'expéditeur et les destinataires :
 
 | Expéditeur | Comment | Mise en forme |
 |---|---|---|
-| Boîte de Djénéba | Route d'envoi du back-office (`mailSend`) | Texte, mis en page par le back-office, avec le lien |
+| Boîte de Djénéba | Route d'envoi du back-office (`mailSend`) | Texte, mis en page par le back-office |
 | Gmail ou Outlook du membre | Composio, compte du membre (`GMAIL_SEND_EMAIL`, `OUTLOOK_OUTLOOK_SEND_EMAIL`) | Le modèle complet |
 
 Destinataires : moi, les participants de l'entreprise (membres de l'espace ou même domaine), tous les
@@ -121,6 +118,7 @@ seul envoi à la fois par réunion ; un envoi interrompu depuis 20 min est marqu
 | `GET /api/agents/<id>/meetings?profile=&before=&q=` | Liste paginée (30), recherche sur le titre |
 | `POST /api/agents/<id>/meetings` | Faire venir Djénéba par un lien |
 | `GET`, `PATCH /api/agents/<id>/meetings/agenda` | L'agenda : lire, choisir le mode, cocher une réunion |
+| `GET /api/agents/<id>/meetings/<réunion>/page?profile=` | Lire le compte rendu dans l'app (session du membre) |
 | `POST /api/agents/<id>/meetings/<réunion>/minutes` | Relancer un compte rendu non rédigé |
 | `GET`, `POST /api/agents/<id>/meetings/<réunion>/send` | Expéditeurs et destinataires possibles ; envoyer |
 | `POST /api/webhooks/meetstream` | Événements des bots (signés, sans session) |
@@ -135,7 +133,7 @@ src/lib/meetings/
   meeting-list.ts         ← liste et recherche
   meeting-lifecycle.ts    ← bot : rejoindre, suivre, terminer, relancer
   expert-turns.ts         ← demandes à l'experte, sa signature
-  meeting-page.ts         ← fabrication de la page, demande de publication
+  minutes-page.ts         ← la page lue dans l'app (aucune publication)
   minutes-delivery.ts     ← envoi du compte rendu
   agenda-sync.ts          ← programmation des réunions de l'agenda
   drive.ts                ← fichiers de l'instance (lectures bornées, écriture si inchangé)

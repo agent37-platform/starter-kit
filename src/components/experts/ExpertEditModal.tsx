@@ -11,6 +11,8 @@ import { ExpertImage } from "@/components/experts/ExpertImage";
 import { AvatarConfigModal } from "@/components/experts/AvatarConfigModal";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
+import { useCatalogue } from "@/components/experts/useCatalogue";
+import { useWorkspace } from "@/components/WorkspaceProvider";
 import { apiFetch } from "@/lib/api";
 import type { ExpertAvatarDraft, ExpertLook } from "@/lib/backoffice";
 import { EXPERT_NAME_MAX, EXPERT_NAME_RULE, expertName } from "@/lib/expert-looks";
@@ -162,6 +164,12 @@ export function ExpertEditModal({
   }
 
   const saved = look?.avatarUrl ?? look?.defaultAvatarUrl ?? null;
+  // The original face: the back office's default, else the catalogue's portrait of this Expert. Once the picture is
+  // changed the back office may no longer send its default, and the tile showed an empty violet ring (Leslie, 04/12).
+  const { current } = useWorkspace();
+  const { catalogue } = useCatalogue(current?.id);
+  const entry = catalogue.experts.find((e) => e.key === expertKey);
+  const originalFace = look?.defaultAvatarUrl ?? entry?.avatarUrl ?? entry?.portraitUrl ?? null;
   const portrait = preview ?? saved ?? photoUrl ?? null;
   const customized = Boolean(look && (look.displayName || look.avatarUrl));
 
@@ -283,7 +291,7 @@ export function ExpertEditModal({
                 <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-soft px-3 py-2.5">
                   {/* Fixed color on purpose: behind a portrait, in both themes. */}
                   <span className="relative size-10 shrink-0 overflow-hidden rounded-full bg-[#8E6FB0]">
-                    {look.defaultAvatarUrl && <ExpertImage src={look.defaultAvatarUrl} size={40} className="size-full object-cover object-[50%_15%]" />}
+                    {originalFace && <ExpertImage src={originalFace} className="size-full object-cover object-[50%_15%]" sizes="40px" />}
                   </span>
                   <span className="min-w-0 grow">
                     <span className="block text-sm font-semibold text-ink">{look.defaultName}</span>

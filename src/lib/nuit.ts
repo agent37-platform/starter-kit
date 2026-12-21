@@ -47,6 +47,17 @@ export function nightStart(now: number): number {
 const ms = (s: number | null) => (s ? (s < 1e12 ? s * 1000 : s) : null);
 const parse = (iso: string | null) => (iso && !Number.isNaN(Date.parse(iso)) ? Date.parse(iso) : null);
 const line = (t: string | null) => (t ?? "").replace(/\s+/g, " ").trim().slice(0, 220) || null;
+// What the engine wrote when a task's worker died (« pid 32255 exited with code 1 [managed worker lost…] Session: local-0f3f… »)
+// is no reason a member can read: it becomes one plain sentence. Only the engine's own wording counts; an Expert's reason
+// (a file name, « (timeout) », « le tableau Kanban », « HTTP 404 sur la page ») stays as written.
+const TECHNICAL = /\bpid \d+|exited with code|worker lost|managed[ _]worker|kanban owner refused|traceback \(most recent|\bsession: ?local-|\berrno\b|\bE(NOENT|CONN\w+|PIPE|ACCES)\b|^HTTP \d{3}\b|^status(?: code)? \d{3}\b|[0-9a-f]{24,}/i;
+export const STOPPED_REASON = "La tâche s’est arrêtée en cours de route. Ouvrez sa conversation pour la relancer.";
+export function blockReason(t: string | null): string {
+  const l = line(t);
+  if (!l) return "Raison non donnée.";
+  // On the whole text: a marker past the 220 signs shown still says the engine wrote it.
+  return TECHNICAL.test((t ?? "").trim()) ? STOPPED_REASON : l;
+}
 // A run still « due » this long after its hour did not start (the platform wakes the instance 2 min before).
 const LATE_MS = 15 * 60_000;
 
@@ -69,7 +80,7 @@ export function nightOf(tasks: NightTask[], routines: NightRoutine[], now: numbe
     const state = TASK_STATE[t.statut];
     const at = ms(t.fin) ?? ms(t.debut) ?? ms(t.creee);
     if (!state || !at || Math.max(at, ms(t.creee) ?? 0) < since) continue;
-    items.push({ id: t.id, kind: "tache", title: t.titre, state, detail: state === "bloque" ? line(t.blocage) ?? "Raison non donnée." : state === "fait" ? line(t.resume) : null, at, session: t.conversation });
+    items.push({ id: t.id, kind: "tache", title: t.titre, state, detail: state === "bloque" ? blockReason(t.blocage) : state === "fait" ? line(t.resume) : null, at, session: t.conversation });
   }
   for (const r of routines) {
     if (!r.enabled) continue;

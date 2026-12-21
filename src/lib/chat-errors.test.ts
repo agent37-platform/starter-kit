@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BUDGET_EXCEEDED, CREDIT_EXHAUSTED, INTERRUPTED_REPLY, LOOP_STOPPED_REPLY, OFFLINE, OUT_OF_STEPS_REPLY, UNREACHABLE, attachedFiles, chatFailureMessage, cleanReply, cleanUserMessage, isAccountToTopUp, networkFailure } from "./chat-errors.ts";
+import { BUDGET_EXCEEDED, CREDIT_EXHAUSTED, INTERRUPTED_REPLY, LOOP_STOPPED_REPLY, OFFLINE, OUT_OF_STEPS_REPLY, UNREACHABLE, attachedFiles, chatFailureMessage, cleanReply, cleanUserMessage, isAccountToTopUp, networkFailure, restartingOr, SPACE_RESTARTING } from "./chat-errors.ts";
 
 test("the gateway's budget refusal becomes the budget sentence", () => {
   assert.equal(chatFailureMessage('litellm.BudgetExceededError: {"error":{"type":"budget_exceeded"}}', "x"), BUDGET_EXCEEDED);
@@ -84,4 +84,12 @@ test("a request that never got through reads as a French sentence, an abort stay
   assert.equal(networkFailure(new Error("NetworkError when attempting to fetch resource.")), UNREACHABLE);
   assert.equal(networkFailure(new DOMException("stopped", "AbortError")), null);
   assert.equal(networkFailure(new Error("Cet Expert n’est pas dans votre équipe.")), null);
+});
+
+test("502 : l'espace à mettre à jour garde sa phrase, le reste dit « redémarre »", async () => {
+  const outdated = new Response(JSON.stringify({ error: { code: "profile_unsupported", message: "Cet espace doit être mis à jour pour parler à cet expert. Contactez Yelema." } }), { status: 502 });
+  assert.equal(await restartingOr(outdated), "Cet espace doit être mis à jour pour parler à cet expert. Contactez Yelema.");
+  const upstream = new Response(JSON.stringify({ error: { code: "upstream_error", message: "Bad Gateway" } }), { status: 502 });
+  assert.equal(await restartingOr(upstream), SPACE_RESTARTING);
+  assert.equal(await restartingOr(new Response("<html>502</html>", { status: 502 })), SPACE_RESTARTING);
 });

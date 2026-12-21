@@ -6,6 +6,12 @@ export type FrameMeeting = Pick<MeetingRecord, "platform" | "createdAt" | "joine
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const esc = (value: string) => value.replace(/[&<>"']/g, (c) => ESCAPES[c]);
+
+// The catalogue serves an Expert's face as WebP (« …/experts/djeneba/avatar-256.webp?v=… »), which several mail apps
+// (Outlook, some phones) do not show: the compte rendu had a broken image with « Djéné… » in its place (Leslie, 01/12).
+// The same face in PNG lives next to it (« …/avatar.png »).
+const CATALOGUE_WEBP = /^(https:\/\/[^/]+\/api\/public\/experts\/[a-z0-9_-]+\/avatar)-\d+\.webp(?:\?.*)?$/i;
+export const mailImage = (url: string): string => url.replace(CATALOGUE_WEBP, "$1.png");
 export const plural = (n: number, one: string, many: string) => (n > 1 ? many : one);
 
 const NOTETAKERS = /notetaker|note taker|fireflies|otter|read\.?ai|tl;?dv|fathom|meetstream|\bbot\b/i;

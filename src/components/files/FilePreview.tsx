@@ -1,9 +1,11 @@
 "use client";
 
+import { MISSING, PlayableVideo } from "@/components/files/PlayableVideo";
+import { fileGone } from "@/lib/file-gone";
 import { errorText } from "@/lib/api";
 import { cappedText } from "@/lib/bounded-body";
 import { useEffect, useRef, useState, type TouchEvent } from "react";
-import { Download, ExternalLink, Loader2, Pencil, Send } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, ExternalLink, FileWarning, Loader2, Pencil, RotateCw, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { agentTabPath } from "@/lib/expert-tabs";
@@ -15,9 +17,9 @@ import { FileSend } from "./FileSend";
 import { Button } from "@/components/ui/button";
 import { CharteAdopt, isCharteDoc, Preview as DocPreview } from "@/components/chat/DocumentCards";
 import { docKind, normDrivePath } from "@/lib/drive-links";
-import { DOC_TONE, usePreviewSiblings } from "./preview-siblings";
+import { DOC_TONE, usePreviewSession, usePreviewSiblings } from "./preview-siblings";
 import { cn } from "@/lib/utils";
-import { contentUrl, formatBytes, previewKind, thumbUrl, type FileEntry } from "./types";
+import { animatedImage, contentUrl, formatBytes, previewKind, thumbUrl, type FileEntry } from "./types";
 import { Markdown } from "@/components/chat/Markdown";
 import { GoogleTile } from "@/components/chat/GoogleDocs";
 import { GOOGLE_LABEL, parseShortcut, shortcutKind, type GoogleDoc } from "@/lib/google-docs";
@@ -35,10 +37,13 @@ export function FilePreview({
   agentId,
   entry,
   onClose,
+  siblings: folder,
 }: {
   agentId: string;
   entry: FileEntry | null;
   onClose: () => void;
+  /** The files of the folder on screen, in its order: the arrows go from one to the next (Leslie, 13/12). */
+  siblings?: readonly FileEntry[];
 }) {
   // A pill picked at the top of the preview shows that file instead, until another file is opened.
   const siblings = usePreviewSiblings();
@@ -49,16 +54,21 @@ export function FilePreview({
   const current = entry ? normDrivePath(entry.path) : "";
   const pills = asked && siblings.length > 1 && siblings.some((d) => normDrivePath(d.path) === normDrivePath(asked.path)) ? siblings : [];
   const open = !!entry;
-  // From one deliverable to the next without the pills: arrow keys on a computer, a swipe on a phone.
-  const at = pills.findIndex((d) => normDrivePath(d.path) === current);
+  // The files to step through: the conversation's deliverables, else the folder the file was opened from.
+  const inFolder = !pills.length && asked && folder && folder.length > 1 && folder.some((f) => normDrivePath(f.path) === normDrivePath(asked.path)) ? folder : [];
+  const steps: FileEntry[] = pills.length
+    ? pills.map((d) => ({ name: d.name, path: d.path, type: "file", size: d.size, modified: d.modified ?? 0, hidden: false }))
+    : inFolder.slice();
+  // From one deliverable to the next: the arrows of the header, arrow keys on a computer, a swipe on a phone.
+  const at = steps.findIndex((d) => normDrivePath(d.path) === current);
   const go = (step: number) => {
-    const d = pills[at + step];
+    const d = steps[at + step];
     if (!asked || at < 0 || !d) return;
-    setPick({ from: asked.path, entry: { name: d.name, path: d.path, type: "file", size: d.size, modified: d.modified ?? 0, hidden: false } });
+    setPick({ from: asked.path, entry: d });
   };
   const goRef = useRef(go);
   goRef.current = go;
-  const hasPills = pills.length > 1;
+  const hasPills = steps.length > 1;
   useEffect(() => {
     if (!open || !hasPills) return;
     const onKey = (e: KeyboardEvent) => {
@@ -95,6 +105,18 @@ export function FilePreview({
   const editor = entry ? editorOf(experts, agentId, entry.path) : null;
   const where = entry ? folderLabel(entry.path) : "";
   const [opening, setOpening] = useState(false);
+  // « Modifier avec … »: a file of the conversation on screen, with that same Expert, goes back to it at once (the
+  // Expert's other deliverables, in its panel beside, were written elsewhere). Otherwise the search for the conversation
+  // that wrote it starts as the preview opens, not at the click.
+  const chat = usePreviewSession();
+  const ours = siblings.some((d) => normDrivePath(d.path) === current);
+  const known = editor && ours && chat?.sessionId && chat.profile === editor.profileId ? chat.sessionId : null;
+  const origin = useRef<{ key: string; session: Promise<string | null> } | null>(null);
+  const originKey = entry && editor && !known ? `${agentId}\n${editor.profileId ?? ""}\n${entry.path}` : null;
+  useEffect(() => {
+    if (!originKey || !entry || !editor || origin.current?.key === originKey) return;
+    origin.current = { key: originKey, session: originOf(agentId, entry, editor.profileId) };
+  }, [originKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sending, setSending] = useState(false);
   // The instruction of a send started from this window, followed here (FileSend); reset with the file.
   const [sent, setSent] = useState<{ path: string; text: string } | null>(null);
@@ -119,6 +141,30 @@ export function FilePreview({
                   {[where, ext, google ? null : formatBytes(entry.size)].filter(Boolean).join(" · ")}
                 </DialogDescription>
               </span>
+              {steps.length > 1 && at >= 0 && (
+                <span className="ml-auto flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => go(-1)}
+                    disabled={at === 0}
+                    aria-label="Livrable précédent"
+                    title="Livrable précédent"
+                    className="grid size-11 place-items-center rounded-full border border-line text-ink transition-colors hover:bg-soft disabled:pointer-events-none disabled:opacity-35"
+                  >
+                    <ChevronLeft className="size-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => go(1)}
+                    disabled={at === steps.length - 1}
+                    aria-label="Livrable suivant"
+                    title="Livrable suivant"
+                    className="grid size-11 place-items-center rounded-full border border-line text-ink transition-colors hover:bg-soft disabled:pointer-events-none disabled:opacity-35"
+                  >
+                    <ChevronRight className="size-5" />
+                  </button>
+                </span>
+              )}
             </DialogHeader>
             {pills.length > 0 && (
               <div role="tablist" aria-label="Livrables de cette discussion" className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-line px-5 py-2.5 [mask-image:linear-gradient(to_right,transparent,black_18px,black_calc(100%-18px),transparent)] [scrollbar-width:none]">
@@ -165,7 +211,8 @@ export function FilePreview({
                   disabled={opening}
                   onClick={async () => {
                     setOpening(true);
-                    const session = await originOf(agentId, entry, editor.profileId);
+                    const session =
+                      known ?? (await (origin.current?.key === originKey && origin.current ? origin.current.session : originOf(agentId, entry, editor.profileId)));
                     setOpening(false);
                     onClose();
                     const thread = session ? `session=${encodeURIComponent(session)}&` : "";
@@ -261,12 +308,21 @@ function folderLabel(path: string): string {
 function PreviewBody({ agentId, entry }: { agentId: string; entry: FileEntry }) {
   const kind = previewKind(entry.name);
   const inline = contentUrl(agentId, entry.path, "inline");
+  // A picture that did not come: a sentence instead of a broken image, and why when the drive says it.
+  const [broken, setBroken] = useState<"missing" | "format" | null>(null);
   const frame = "h-[calc(100dvh-13rem)] min-h-[50vh] w-full rounded-md border bg-background";
 
   if (kind === "image") {
+    if (broken) {
+      return (
+        <div className="flex min-h-[30vh] items-center justify-center rounded-md border bg-secondary/30 p-6 text-center">
+          <p className="max-w-md text-sm leading-relaxed text-ink-2">{broken === "missing" ? MISSING : "L’image n’a pas pu s’afficher ici. Téléchargez-la pour l’ouvrir."}</p>
+        </div>
+      );
+    }
     return (
       <a href={inline} target="_blank" rel="noopener" title="Ouvrir en taille réelle" className="flex max-h-[70vh] justify-center overflow-auto rounded-md border bg-secondary/30 p-4">
-        <ReducedImage thumb={thumbUrl(agentId, entry.path, 1600, entry.modified)} original={inline} alt={entry.name} className="max-h-[66vh] max-w-full object-contain" />
+        <ReducedImage thumb={animatedImage(entry.name) ? inline : thumbUrl(agentId, entry.path, 1600, entry.modified)} original={inline} alt={entry.name} className="max-h-[66vh] max-w-full object-contain" onFail={() => void fileGone(inline).then((gone) => setBroken(gone ? "missing" : "format"))} />
       </a>
     );
   }
@@ -274,14 +330,7 @@ function PreviewBody({ agentId, entry }: { agentId: string; entry: FileEntry }) 
   if (kind === "video") {
     return (
       <div className="flex max-h-[70vh] min-h-[40vh] items-center justify-center overflow-hidden rounded-md border bg-black/95 p-2">
-        <video
-          src={inline}
-          controls
-          playsInline
-          className="max-h-[66vh] max-w-full rounded object-contain shadow-sm"
-        >
-          Votre navigateur ne prend pas en charge la lecture directe de vidéos.
-        </video>
+        <PlayableVideo src={inline} download={contentUrl(agentId, entry.path, "attachment")} name={entry.name} className="max-h-[66vh] max-w-full rounded object-contain shadow-sm" />
       </div>
     );
   }
@@ -298,12 +347,20 @@ function PreviewBody({ agentId, entry }: { agentId: string; entry: FileEntry }) 
   }
 
   if (kind === "pdf") {
-    return <iframe src={inline} title={entry.name} className={frame} />;
+    // A phone's browser may show only the first page in a frame (iOS) or none at all (Android): its own reader too.
+    return (
+      <>
+        <a href={inline} target="_blank" rel="noopener" className="mb-3 inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 text-[14px] font-semibold text-ink hover:bg-soft sm:hidden">
+          Ouvrir le PDF en plein écran
+        </a>
+        <CheckedFrame url={inline} title={entry.name} className={frame} />
+      </>
+    );
   }
 
   // html / svg: never render as an active document on our origin — strip every iframe permission.
   if (kind === "sandbox") {
-    return <iframe src={inline} title={entry.name} sandbox="" className={frame} />;
+    return <CheckedFrame url={inline} title={entry.name} sandbox className={frame} />;
   }
 
   if (shortcutKind(entry.name)) {
@@ -420,4 +477,48 @@ function TextPreview({ url, markdown = false }: { url: string; markdown?: boolea
       {text}
     </pre>
   );
+}
+
+/** The file read first, shown only if it came (test du coffret, 19/12 : une iframe affichait le JSON d'erreur du
+ *  serveur, `{"error":{"code":"download_error"…}}`). A failure says so in words, with « Réessayer ». */
+function CheckedFrame({ url, title, sandbox, className }: { url: string; title: string; sandbox?: boolean; className: string }) {
+  const [state, setState] = useState<{ src: string } | "loading" | "failed">("loading");
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    let off = false;
+    let made: string | null = null;
+    setState("loading");
+    fetch(url, { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok || /application\/json/i.test(res.headers.get("content-type") ?? "")) throw new Error(String(res.status));
+        const blob = await res.blob();
+        if (off) return;
+        made = URL.createObjectURL(blob);
+        setState({ src: made });
+      })
+      .catch(() => !off && setState("failed"));
+    return () => {
+      off = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [url, round]);
+  if (state === "loading")
+    return (
+      <div className={cn(className, "grid place-items-center")}>
+        <Loader2 className="size-6 animate-spin text-ink-3" aria-label="Chargement" />
+      </div>
+    );
+  if (state === "failed")
+    return (
+      <div className={cn(className, "flex flex-col items-center justify-center gap-3 p-6 text-center")} role="alert">
+        <FileWarning className="size-8 text-ink-3" aria-hidden />
+        <p className="text-[15px] font-semibold text-ink">Ce document n’a pas pu s’ouvrir.</p>
+        <p className="max-w-sm text-[13.5px] text-ink-3">Il est peut-être encore en cours d’écriture, ou rangé hors des Livrables.</p>
+        <Button variant="outline" onClick={() => setRound((n) => n + 1)}>
+          <RotateCw className="h-4 w-4" />
+          Réessayer
+        </Button>
+      </div>
+    );
+  return sandbox ? <iframe src={state.src} title={title} sandbox="" className={className} /> : <iframe src={state.src} title={title} className={className} />;
 }

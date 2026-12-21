@@ -32,19 +32,41 @@ describe("session rows", () => {
     assert.equal(rail[1].routine, null);
   });
 
-  it("rail: a background task's conversation sits with the routines, named in French, whatever its outcome", () => {
+  it("rail: a task handed over is a conversation of its own, its latest run only (12/12); earlier runs sit with the routines", () => {
     const data = [
       { id: "chat", title: "Bonjour", last_active: 1 },
       { id: "w1", title: null, preview: "work kanban task t_f98bdda9", last_active: 3 },
       { id: "w2", title: "Relance des impayés", preview: "work kanban task t_0a1b2c3d", last_active: 2 },
+      { id: "w0", title: "Relance des impayés", preview: "work kanban task t_0a1b2c3d", last_active: 0 },
     ];
     const rail = railOf(data, new Map());
-    assert.deepEqual(rail.map((s) => [s.session_id, s.routine ?? null, s.background ?? false]), [
-      ["w1", "Tâche de fond", true],
-      ["w2", "Tâche de fond : Relance des impayés", true],
-      ["chat", null, false],
+    assert.deepEqual(rail.map((s) => [s.session_id, s.title, s.routine ?? null, s.background ?? false, s.handed ?? false]), [
+      ["w1", "Tâche confiée", null, false, true],
+      ["w2", "Tâche confiée : Relance des impayés", null, false, true],
+      ["chat", "Bonjour", null, false, false],
+      ["w0", "Relance des impayés", "Tâche de fond : Relance des impayés", true, false],
     ]);
-    assert.equal(runsOf(data, new Map()).length, 0);
+    // It rings like a routine's run: the Expert gets its dot and its notification.
+    assert.deepEqual(runsOf(data, new Map()).map((r) => [r.session_id, r.routine, r.silent]), [
+      ["w1", "Tâche confiée", false],
+      ["w2", "Tâche confiée : Relance des impayés", false],
+    ]);
+  });
+
+  it("rail: a conversation that opens on a task sheet is a background task named by the sheet (07/12)", () => {
+    const sheet = "# Kanban task t_42b5741e: Info à retenir : accès au Drive BYD CI\n\nAssignee: koffi\nStatus:   running";
+    const rail = railOf([{ id: "k", title: null, preview: sheet, last_active: 1 }], new Map());
+    assert.deepEqual(rail.map((s) => [s.title, s.handed ?? false]), [["Tâche confiée : Info à retenir : accès au Drive BYD CI", true]]);
+  });
+
+  it("rail: a conversation that only mentions a task sheet stays a conversation", () => {
+    const quoted = "Peux-tu relire ceci ?\n# Kanban task t_42b5741e: Accès au Drive\nAssignee: koffi";
+    const inline = "La fiche # Kanban task t_42b5741e: Accès au Drive est vide";
+    const rail = railOf([
+      { id: "q", title: null, preview: quoted, last_active: 2 },
+      { id: "i", title: null, preview: inline, last_active: 1 },
+    ], new Map());
+    assert.deepEqual(rail.map((s) => s.background ?? false), [false, false]);
   });
 
   it("runs: outcome known says silent or not; unknown is pending; capped", () => {
@@ -73,4 +95,22 @@ it("le fil : la conversation d'un appel y est, nommée « Appel du … » ; les 
     new Map()
   );
   assert.deepEqual(rows.map((r) => [r.session_id, r.title]), [["c1", "Appel du 20 nov. à 14:05"], ["c3", "Appel du 19 nov. à 09:30"]]);
+
+  it("« Bot Chat » in the list and the header reads as the message's subject (Leslie, 10/12)", () => {
+    const rail = railOf([{ id: "b", title: "Bot Chat", preview: "Veille des appels d'offres du 9/12 : aucun nouvel avis dans la gamme SACRI.", last_active: 1 }], new Map());
+    assert.equal(rail[0]!.title, "Veille des appels d'offres du 9/12");
+  });
 });
+
+describe("empty conversations (Salif, Mstudio, 10/12)", () => {
+  it("an engine conversation with nothing in it is not in the list", () => {
+    const rail = railOf([
+      { id: "local-0eeaaf5b", title: null, preview: null, last_active: 3 },
+      { id: "s0", title: null, preview: "", message_count: 0, last_active: 2 },
+      { id: "local-1f", title: null, preview: "Point du matin", last_active: 1 },
+      { id: "s1", title: null, preview: null, last_active: 0 },
+    ], new Map());
+    assert.deepEqual(rail.map((r) => r.session_id), ["local-1f", "s1"]);
+  });
+});
+

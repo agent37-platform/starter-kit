@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { apiFetch } from "@/lib/api";
+import { parseApproval } from "@/lib/approval";
 import { splitSSE, WATCH_TTL_MS, type Outcome, type Turn } from "@/lib/activity";
 import { instanceEvents, nextEvent } from "@/lib/instance-events";
 import { profileQuery } from "@/lib/profile-id";
@@ -126,7 +127,7 @@ export function useTurnWatch(turns: Record<string, Turn>, actions: ActivityActio
         const expires = typeof data.expires_at === "string" ? Date.parse(data.expires_at) : NaN;
         const message = typeof data.message === "string" ? data.message.trim().slice(0, 8000) : "";
         actions.asked(
-          { requestId: id, agentId: t.agentId, profile: t.profile, sessionId: t.sessionId, responseId: t.responseId, message, expiresAt: Number.isFinite(expires) ? expires : Date.now() + 300_000, askedAt: Date.now() },
+          { requestId: id, agentId: t.agentId, profile: t.profile, sessionId: t.sessionId, responseId: t.responseId, message, choices: parseApproval(data)?.choices, expiresAt: Number.isFinite(expires) ? expires : Date.now() + 300_000, askedAt: Date.now() },
           false
         );
       };

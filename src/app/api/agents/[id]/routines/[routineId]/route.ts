@@ -1,6 +1,7 @@
 import { requireAgentAccess } from "@/lib/auth";
 import { routinesOf } from "@/lib/routine-store";
-import { handleError, json, readJson } from "@/lib/http";
+import { routinePatchAllowed } from "@/lib/bearer-access";
+import { apiError, handleError, json, readJson } from "@/lib/http";
 import { routineExpert, routineFields, type RoutineBody } from "../_body";
 
 export const maxDuration = 120;
@@ -14,6 +15,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
     const { id, routineId } = await params;
     const { row } = await requireAgentAccess(id);
     const body = await readJson<RoutineBody>(request);
+    if (!routinePatchAllowed(request.headers, body)) return apiError("Modifier une routine se fait depuis le web.", 403, "forbidden");
     const toggle = typeof body.enabled === "boolean";
     const [expert, store] = await Promise.all([routineExpert(row, body.expert, { skills: !toggle }), routinesOf(id)]);
     const routine = toggle

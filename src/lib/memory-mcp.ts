@@ -7,6 +7,7 @@ export const MEMORY_TOOLS = [
     description:
       "Pose une question à la mémoire de l'entreprise (règles internes, procédures, documents de référence déposés par l'entreprise) et reçoit une réponse rédigée. À utiliser avant de répondre sur un sujet propre à l'entreprise. Ne rend que ce que l'utilisateur a le droit de lire.",
     inputSchema: { type: "object", properties: { question: { type: "string", description: "La question, en une phrase complète." } }, required: ["question"] },
+    annotations: { readOnlyHint: true },
   },
   {
     name: "rechercher",
@@ -17,6 +18,7 @@ export const MEMORY_TOOLS = [
       properties: { requete: { type: "string", description: "Les mots à chercher." }, limite: { type: "integer", minimum: 1, maximum: 20 } },
       required: ["requete"],
     },
+    annotations: { readOnlyHint: true },
   },
 ] as const;
 

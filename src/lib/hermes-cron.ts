@@ -1,12 +1,14 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { parse } from "yaml";
 import { agent37, instanceFetch, instancePortFetch } from "@/lib/agent37";
 import { ApiError } from "@/lib/http";
-import { composePrompt, splitPrompt, summarize, type Routine } from "@/lib/routines";
+import { composePrompt, deliveryOf, freshDelivery, keptDelivery, splitPrompt, summarize, type Routine } from "@/lib/routines";
 import { runPool } from "@/lib/bulk";
 import { parseGoals, type Goal } from "@/lib/objectifs";
 import type { NightTask } from "@/lib/nuit";
 import { currentInstance } from "@/lib/session";
+import { isRetiredOffer } from "@/lib/routine-about";
 
 // Hermes's own scheduler: each expert's routines live in its profile, the instance's gateway runs
 // them ONLY while the instance is awake (instances sleep after 45 idle minutes, so a routine due
@@ -158,6 +160,7 @@ function toRoutine(job: HermesJob, expertName: string): Routine {
     lastRunAt: job.last_run_at ?? null,
     deliver: job.deliver ?? null,
     nextRunAt: job.enabled ? (job.next_run_at ?? null) : null,
+    promptSha256: createHash("sha256").update(job.prompt ?? "", "utf8").digest("hex"),
   };
 }
 
@@ -170,11 +173,11 @@ export interface RoutineFields {
 export const hermesCron = {
   list: async (agentId: string, profile: string, expertName: string): Promise<Routine[]> => {
     const { jobs } = await hermes<{ jobs: HermesJob[] }>(agentId, "GET", jobsPath(profile, "?include_disabled=true"));
-    return jobs.map((j) => toRoutine(j, expertName));
+    return jobs.map((j) => toRoutine(j, expertName)).filter((r) => !isRetiredOffer(r));
   },
 
   create: async (agentId: string, profile: string, expertName: string, fields: RoutineFields): Promise<Routine> => {
-    const deliver = await deliveryFor(agentId, profile);
+    const deliver = freshDelivery(await deliveryFor(agentId, profile));
     const { job } = await hermes<{ job: HermesJob }>(agentId, "POST", jobsPath(profile), { ...fields, deliver });
     return toRoutine(job, expertName);
   },
@@ -189,15 +192,25 @@ export const hermesCron = {
     const was = splitPrompt(current.prompt ?? "");
     const { prompt, ...rest } = fields;
     const changes = prompt === composePrompt(was.task, was.skills, was.attachment) ? rest : fields;
-    const { job } = await hermes<{ job: HermesJob }>(agentId, "PATCH", jobPath(profile, id), { ...changes, deliver });
+    const { job } = await hermes<{ job: HermesJob }>(agentId, "PATCH", jobPath(profile, id), { ...changes, deliver: keptDelivery(current.deliver, deliver) });
     return toRoutine(job, expertName);
   },
+
+  // The channels a routine delivers to, ticked by the member (Leslie, 13/12); the app always.
+  setDelivery: async (agentId: string, profile: string, expertName: string, id: string, ticked: string[]) => {
+    const deliver = deliveryOf(await deliveryFor(agentId, profile), ticked);
+    const { job } = await hermes<{ job: HermesJob }>(agentId, "PATCH", jobPath(profile, id), { deliver });
+    return toRoutine(job, expertName);
+  },
+
+  // The channels the Expert can deliver to today, for the routine's sheet.
+  deliveryTargets: (agentId: string, profile: string) => deliveryFor(agentId, profile),
 
   // Turning a routine on also points it at the expert's chats as they are today.
   setEnabled: async (agentId: string, profile: string, expertName: string, id: string, enabled: boolean) => {
     if (enabled) {
-      const deliver = await deliveryFor(agentId, profile);
-      await hermes<{ job: HermesJob }>(agentId, "PATCH", jobPath(profile, id), { deliver });
+      const [deliver, { job: current }] = await Promise.all([deliveryFor(agentId, profile), hermes<{ job: HermesJob }>(agentId, "GET", jobPath(profile, id))]);
+      await hermes<{ job: HermesJob }>(agentId, "PATCH", jobPath(profile, id), { deliver: keptDelivery(current.deliver, deliver) });
     }
     const { job } = await hermes<{ job: HermesJob }>(agentId, "POST", jobPath(profile, id, enabled ? "/resume" : "/pause"));
     return toRoutine(job, expertName);
@@ -207,6 +220,12 @@ export const hermesCron = {
   hermesName: async (agentId: string, profile: string, id: string): Promise<string> => {
     const { job } = await hermes<{ job: HermesJob }>(agentId, "GET", jobPath(profile, id));
     return job.name ?? "";
+  },
+
+  // The prompt as Hermes keeps it, byte for byte: an agreement to send is checked against it when set (lib/routine-sends).
+  prompt: async (agentId: string, profile: string, id: string): Promise<string> => {
+    const { job } = await hermes<{ job: HermesJob }>(agentId, "GET", jobPath(profile, id));
+    return job.prompt ?? "";
   },
 
   // The expert's objectives, read-only (image I68); null on an image without them (404).
@@ -278,6 +297,7 @@ export async function repointRoutines(agentId: string, profiles: string[]): Prom
     if (deliver === "local") return;
     const { jobs } = await hermes<{ jobs: HermesJob[] }>(agentId, "GET", jobsPath(profile, "?include_disabled=true"));
     for (const job of jobs) {
+      // Only a routine nobody chose channels for; `APP_ONLY` was chosen and stays.
       if (job.deliver && job.deliver !== "local" && job.deliver !== "origin") continue;
       await hermes<{ job: HermesJob }>(agentId, "PATCH", jobPath(profile, job.id), { deliver });
     }

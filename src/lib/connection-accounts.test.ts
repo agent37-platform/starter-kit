@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accountLabel, accountState, accountSummary, accountTitle, accountsBySlug, pinnedAccounts, splitAccounts, withAccountDetails } from "./connection-accounts.ts";
+import { accountLabel, accountState, brokenByTool, accountSummary, accountTitle, accountsBySlug, pinnedAccounts, splitAccounts, withAccountDetails } from "./connection-accounts.ts";
 import type { IntegrationConnection } from "./types.ts";
 
 const conn = (id: string, status: string, slug = "unipile", updatedAt = 0, isDisabled = false): IntegrationConnection => ({
@@ -72,4 +72,16 @@ test("le compte par défaut est épinglé seul, dans un ordre stable", () => {
   assert.deepEqual(pinnedAccounts({ slack: "ca_s", gmail: "ca_g" }), { gmail: ["ca_g"], slack: ["ca_s"] });
   assert.equal(JSON.stringify(pinnedAccounts({ slack: "ca_s", gmail: "ca_g" })), JSON.stringify(pinnedAccounts({ gmail: "ca_g", slack: "ca_s" })));
   assert.deepEqual(pinnedAccounts({}), {});
+});
+
+test("« Faire le ménage » : the broken accounts of each tool, unfinished sign-ins aside (30/11)", () => {
+  const c = (id: string, slug: string, status: string, isDisabled = false) => ({ id, status, toolkitSlug: slug, isDisabled });
+  const accounts = new Map([
+    ["gmail", [c("g1", "gmail", "ACTIVE"), c("g2", "gmail", "FAILED"), c("g3", "gmail", "INITIATED")]],
+    ["github", [c("h1", "github", "ACTIVE")]],
+    ["render", [c("r1", "render", "EXPIRED"), c("r2", "render", "ACTIVE", true)]],
+  ]);
+  const tools = [{ slug: "gmail" }, { slug: "github" }, { slug: "render" }];
+  const out = brokenByTool(tools, accounts, (s) => s);
+  assert.deepEqual(out.map((g) => [g.tool.slug, g.total, g.broken.map((b) => b.id)]), [["gmail", 2, ["g2"]], ["render", 2, ["r1", "r2"]]]);
 });

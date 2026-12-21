@@ -11,6 +11,7 @@ import { InviteDialog } from "./InviteDialog";
 import { JoinOptions } from "./JoinOptions";
 import { MeetingHistory } from "./MeetingHistory";
 import { SendMinutesDialog } from "./SendMinutesDialog";
+import { SendRule } from "./SendRule";
 import { useAgenda } from "./useAgenda";
 import { useMeetings } from "./useMeetings";
 
@@ -50,6 +51,8 @@ export function ExpertMeetings({ agentId, profile, expertName }: { agentId: stri
           hasMore={meetings.hasMore}
           more={meetings.more}
           search={meetings.search}
+          headerAction={<SendRule agentId={agentId} profile={profile} expertName={expertName} />}
+          pageOf={(id) => `/api/agents/${encodeURIComponent(agentId)}/meetings/${encodeURIComponent(id)}/page?profile=${encodeURIComponent(profile)}`}
           onSend={setSending}
           onRewrite={meetings.rewrite}
         />
@@ -75,6 +78,7 @@ export function ExpertMeetings({ agentId, profile, expertName }: { agentId: stri
         open={sending !== null}
         onOpenChange={(open) => !open && setSending(null)}
         expertName={expertName}
+        meeting={sending}
         contacts={sending?.minutes?.contacts ?? []}
         loadOptions={loadOptions}
         onSend={sendMinutes}

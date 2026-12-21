@@ -33,6 +33,16 @@ export function citedFolder(path: string): string | null {
   return clean.replace(/^(?:\/home\/node\/|~\/)?Livrables/, "~/Livrables");
 }
 
+/**
+ * How a cited folder reads in the chat: its path below the Expert's own folder, never « Livrables/<Expert>/ ». That
+ * folder keeps the Expert's first name of origin (« Livrables/Koffi/… » for Dina at SACRI, 12/12) : a renamed Expert
+ * would otherwise show its old name in every folder it cites. Its own folder alone reads « Livrables ».
+ */
+export function folderLabel(folder: string): string {
+  const rest = normDrivePath(folder).replace(/\/+$/, "").replace(/^~\/Livrables(?:\/[^/]+)?\/?/, "");
+  return rest || "Livrables";
+}
+
 export function safeDecode(s: string): string {
   try {
     return decodeURI(s);
@@ -157,7 +167,7 @@ export function noteFolder(path: string): string | null {
   return citedFolder(parentOf(p));
 }
 
-export function turnDocs(text: string, listing: readonly DriveFile[], written: readonly string[] = []): TurnDoc[] {
+export function turnDocs(text: string, listing: readonly DriveFile[], written: readonly string[] = [], cited: readonly string[] = []): TurnDoc[] {
   const byPath = new Map(listing.map((f) => [normDrivePath(f.path), f]));
   const listed = new Set([...byPath.keys()].map(parentOf));
   const out: TurnDoc[] = [];
@@ -169,6 +179,11 @@ export function turnDocs(text: string, listing: readonly DriveFile[], written: r
     out.push({ name, path, size: f?.size ?? null, modified: f?.modified ?? null, kind: docKind(name) });
   };
   for (const p of drivePathsIn(text)) if (byPath.has(p) || !listed.has(parentOf(p))) add(p, byPath.get(p));
+  // Joined by `MEDIA:` (robot du coffret, 20/12 : un logo joint disparaissait à côté d'un PDF) : named too.
+  for (const c of cited) {
+    const p = normDrivePath(c);
+    add(p, byPath.get(p));
+  }
   const named = out.length;
   for (const w of written) {
     const p = normDrivePath(w.startsWith("Livrables/") ? `~/${w}` : w);

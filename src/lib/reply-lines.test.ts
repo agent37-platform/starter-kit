@@ -39,7 +39,7 @@ test("code, tables, lists and links in a sentence are left as they are", () => {
   assert.equal(replyLines(table), table);
   assert.equal(replyLines("Voici :\n- un\n- deux"), "Voici :\n- un\n- deux");
   assert.equal(replyLines("Le [rapport](https://x.org) est prêt."), "Le [rapport](https://x.org) est prêt.");
-  assert.equal(replyLines("Titre\n---"), "Titre\n---");
+  assert.equal(replyLines("| a |\n|---|"), "| a |\n|---|");
 });
 
 test("a section title in capitals is bold, up to its « · »", () => {
@@ -74,4 +74,11 @@ test("numbered items in the sentence or under a title become a list (Leslie, 31/
   assert.equal(replyLines("1. Premier point. 2. Deuxième point."), "1. Premier point.\n2. Deuxième point.");
   assert.equal(replyLines("Il reste 3. Pas plus. Le budget est de 5. Nous verrons."), "Il reste 3. Pas plus. Le budget est de 5. Nous verrons.");
   assert.equal(replyLines("Voici :\n1. Un\n2. Deux"), "Voici :\n\n1. Un\n2. Deux");
+});
+
+test("« --- » under a block of text is a rule, never a giant title (Leslie, 01/12)", () => {
+  const veille = "🎯 GSMA Innovation Fund\n• Organisateur : la GSMA\n• Date limite : 17/12/2026\n---\n🎯 Autre appel";
+  const out = replyLines(veille);
+  assert.match(out, /17\/12\/2026\n\n---\n\n🎯 Autre appel/);
+  assert.equal(replyLines("Titre\n==="), "Titre\n\n---");
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Link2, Loader2 } from "lucide-react";
+import { Check, Clock, ExternalLink, Link2, Loader2, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
 import { answeredPicks, choiceAnswer, replySegments, type ChoiceQuestion } from "@/lib/chat-cards";
@@ -10,6 +10,8 @@ import { catalogToolkit, composioLogoUrl } from "@/lib/integration-catalog";
 import { httpsUrl } from "@/lib/markdown-safety";
 import type { IntegrationConnectResult, IntegrationConnection, IntegrationConnectionsResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { STATE_LABEL, decide, decisionMessage, evolutionPath, evolutionSteps, parseEvolution, serializeEvolution, type Decision, type Evolution } from "@/lib/evolutions";
+import { contentUrl, thumbUrl } from "@/components/files/types";
 import { ToolLogo } from "@/components/integrations/ToolLogo";
 import { Markdown } from "./Markdown";
 
@@ -35,6 +37,8 @@ export function ReplyWithCards({
       {segments.map((s, i) =>
         s.kind === "text" ? (
           <Markdown key={i} content={s.text} agentId={agentId} profileId={profileId} />
+        ) : s.card.kind === "evolution" ? (
+          <EvolutionCard key={i} id={s.card.id} agentId={agentId} onReply={onReply} />
         ) : s.card.kind === "connect" ? (
           <ConnectCard key={i} slug={s.card.slug} agentId={agentId} onReply={onReply} />
         ) : (
@@ -202,6 +206,341 @@ function ChoiceCard({ questions, submit, onReply, next }: { questions: ChoiceQue
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+const EVOLUTION_POLL_MS = 20_000;
+const SETTLED = new Set(["en-ligne", "refusee"]);
+
+// « Soumettre un besoin » (installation SACRI, 02/12): the request as the Expert filed it in the drive, before and after,
+// what changes, and how far it got; read again while the developer has not answered (lib/evolutions.ts).
+function EvolutionCard({
+  id,
+  agentId,
+  onReply,
+}: {
+  id: string;
+  agentId: string;
+  onReply?: (text: string) => void;
+}) {
+  const [evo, setEvo] = useState<Evolution | null | undefined>(undefined);
+  const [modified, setModified] = useState<number | null>(null);
+  const [raw, setRaw] = useState<string | null>(null);
+  const [busy, setBusy] = useState<Decision | null>(null);
+
+  useEffect(() => {
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = async () => {
+      try {
+        const res = await fetch(
+          `${contentUrl(agentId, evolutionPath(id), "inline")}&t=${Date.now()}`,
+          { cache: "no-store" },
+        );
+        const body = res.ok ? await res.text() : null;
+        const e = parseEvolution(body, id);
+        if (stop) return;
+        setRaw(body);
+        setEvo(e);
+        // The images are versioned on the last decision, so a poll does not fetch them again.
+        setModified(
+          e ? Date.parse(e.decidedAt ?? e.askedAt ?? "") || null : null,
+        );
+        if (e && !SETTLED.has(e.state))
+          timer = setTimeout(read, EVOLUTION_POLL_MS);
+      } catch {
+        if (!stop) setEvo((v) => (v === undefined ? null : v));
+      }
+    };
+    void read();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [agentId, id]);
+
+  if (evo === undefined)
+    return (
+      <div
+        data-chat-card="evolution-loading"
+        className="my-3 h-40 animate-pulse rounded-2xl border border-line bg-soft/60"
+      />
+    );
+  if (!evo) return null;
+
+  const live = evo.state === "en-ligne";
+  const stopped = evo.state === "refusee";
+  const pill = live
+    ? "bg-ok-pale text-ok"
+    : stopped
+      ? "bg-ko-pale text-ko"
+      : "bg-amber-50 text-amber-700";
+  const dev = evo.developer?.name ?? "votre développeur";
+  const when = (iso: string | null) =>
+    iso
+      ? new Date(iso).toLocaleTimeString("fr-FR", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : null;
+  const meta =
+    evo.state === "a-valider"
+      ? `À valider ici. Ensuite, le code part chez ${dev} pour la mise en ligne.`
+      : evo.state === "validee"
+        ? `Validée par ${evo.decidedBy ?? "vous"}${when(evo.decidedAt) ? ` à ${when(evo.decidedAt)}` : ""}, le code est chez ${dev} pour la mise en ligne.`
+        : evo.state === "en-ligne"
+          ? `Validée par ${evo.decidedBy ?? "vous"}${when(evo.decidedAt) ? ` à ${when(evo.decidedAt)}` : ""}, en ligne pour toute l’équipe.`
+          : evo.state === "a-modifier"
+            ? `Modification demandée${evo.decidedBy ? ` par ${evo.decidedBy}` : ""}${evo.note ? ` : « ${evo.note} »` : ""}. La nouvelle version arrive ici.`
+            : `Refusée${evo.decidedBy ? ` par ${evo.decidedBy}` : ""}${evo.note ? ` : « ${evo.note} »` : ""}. Rien n’est mis en ligne.`;
+  // The answer is written in the request's file first (the card and the Expert read the same state), then said to the Expert.
+  const answer = async (d: Decision) => {
+    if (!onReply || busy) return;
+    setBusy(d);
+    try {
+      const me = await apiFetch<{ firstName?: string; lastName?: string }>(
+        "/api/account",
+      ).catch(() => null);
+      const by =
+        [me?.firstName, me?.lastName].filter(Boolean).join(" ") || "Vous";
+      const next = decide(evo, d, by, null);
+      const res = await fetch(
+        `/api/agents/${agentId}/files/content?path=${encodeURIComponent(evolutionPath(evo.id))}&overwrite=true`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: serializeEvolution(next, raw),
+        },
+      );
+      if (!res.ok) throw new Error();
+      setEvo(next);
+      onReply(decisionMessage(evo, d, null));
+    } catch {
+      toast.error("La réponse n’a pas pu être enregistrée. Réessayez.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const ask = evo.state === "a-valider" && Boolean(onReply);
+  const shot = (path: string | null, label: string, accent: boolean) =>
+    path && (
+      <figure className="flex min-w-0 flex-col gap-1.5">
+        <figcaption
+          className={cn(
+            "text-xs font-semibold",
+            accent ? "text-brand-ink" : "text-ink-3",
+          )}
+        >
+          {label}
+        </figcaption>
+        <a
+          href={contentUrl(agentId, path, "inline", modified)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block overflow-hidden rounded-xl border border-line bg-surface"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={thumbUrl(agentId, path, 640, modified)}
+            alt={label}
+            className="block h-auto w-full"
+          />
+        </a>
+      </figure>
+    );
+  const steps = evolutionSteps(evo);
+  return (
+    <div
+      data-chat-card="evolution"
+      className="my-3 max-w-[660px] overflow-hidden rounded-2xl border border-line bg-surface"
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-1 pt-3.5">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px] font-bold text-brand-ink">
+          <Wand2 className="size-4" aria-hidden />
+          Évolution de votre app
+        </span>
+        <span
+          className={cn(
+            "ml-auto inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[12.5px] font-semibold max-sm:ml-0",
+            pill,
+          )}
+        >
+          {live ? (
+            <Check className="size-3.5" aria-hidden />
+          ) : (
+            <Clock className="size-3.5" aria-hidden />
+          )}
+          {STATE_LABEL[evo.state]}
+        </span>
+      </div>
+      <p className="px-4 pb-2.5 pt-0.5 text-[17px] font-bold leading-snug tracking-[-0.01em] text-ink">
+        {evo.title}
+      </p>
+      {(evo.before || evo.after) && (
+        <div
+          className={cn(
+            "mx-4 grid gap-3 rounded-xl border border-line bg-soft/50 p-3",
+            evo.before && evo.after && "sm:grid-cols-2",
+          )}
+        >
+          {evo.before && (
+            <div className={cn(evo.after && "max-sm:hidden")}>
+              {shot(evo.before, "Aujourd’hui", false)}
+            </div>
+          )}
+          {shot(evo.after, "Proposé", true)}
+        </div>
+      )}
+      {evo.changes.length > 0 && (
+        <ul className="flex flex-col gap-1.5 px-4 pt-3 text-sm leading-snug text-ink-2">
+          {evo.changes.map((c, i) => (
+            <li
+              key={i}
+              className="relative pl-4 before:absolute before:left-1 before:top-[7px] before:size-1.5 before:rounded-full before:bg-brand"
+            >
+              {c}
+            </li>
+          ))}
+        </ul>
+      )}
+      <ol
+        className="mx-4 mt-3.5 flex border-t border-line pt-3"
+        aria-label="Avancement"
+      >
+        {steps.map((s, i) => (
+          <li
+            key={i}
+            className={cn(
+              "relative flex flex-1 flex-col gap-1.5 text-xs",
+              s.status === "current"
+                ? "font-semibold text-ink"
+                : s.status === "done"
+                  ? "text-ink-2"
+                  : "text-ink-3",
+            )}
+          >
+            {i < steps.length - 1 && (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute left-[22px] right-0 top-[10px] h-0.5",
+                  s.status === "done" ? "bg-ok" : "bg-soft-2",
+                )}
+              />
+            )}
+            <span
+              className={cn(
+                "relative z-[1] grid size-[22px] place-items-center rounded-full text-[11px] font-bold",
+                s.status === "done"
+                  ? "bg-ok text-white"
+                  : s.status === "current"
+                    ? "bg-amber-50 text-amber-700 ring-2 ring-amber-200"
+                    : s.status === "stopped"
+                      ? "bg-ko text-white"
+                      : "bg-soft-2 text-ink-3",
+              )}
+            >
+              {s.status === "done" ? (
+                <Check className="size-3" aria-hidden />
+              ) : s.status === "current" ? (
+                <Clock className="size-3" aria-hidden />
+              ) : (
+                i + 1
+              )}
+            </span>
+            <span className="pr-1">{s.label}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="px-4 pt-3 text-[12.5px] text-ink-3">{meta}</p>
+      {ask && (
+        <div className="flex flex-wrap gap-2 px-4 pb-4 pt-3">
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void answer("valider")}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-semibold text-on-brand disabled:opacity-60"
+          >
+            {busy === "valider" ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : (
+              <Check className="size-4" aria-hidden />
+            )}
+            Valider
+          </button>
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void answer("modifier")}
+            className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-soft disabled:opacity-60"
+          >
+            Demander une modification
+          </button>
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void answer("refuser")}
+            className="inline-flex h-10 items-center rounded-full px-3 text-sm font-semibold text-ink-3 hover:text-ink disabled:opacity-60"
+          >
+            Refuser
+          </button>
+          {(evo.mockup ?? evo.after) && (
+            <a
+              href={contentUrl(agentId, (evo.mockup ?? evo.after)!, "inline", modified)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-brand-ink hover:underline sm:ml-auto"
+            >
+              <ExternalLink className="size-4" aria-hidden />
+              Voir la maquette
+            </a>
+          )}
+        </div>
+      )}
+      <div className={cn("flex flex-wrap gap-2 px-4 pb-4 pt-3", ask && "hidden")}>
+        {live && evo.link ? (
+          <a
+            href={evo.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-semibold text-on-brand"
+          >
+            <ExternalLink className="size-4" aria-hidden />
+            Ouvrir
+          </a>
+        ) : (evo.mockup ?? evo.after) ? (
+          <a
+            href={contentUrl(
+              agentId,
+              (evo.mockup ?? evo.after)!,
+              "inline",
+              modified,
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-soft"
+          >
+            <ExternalLink className="size-4" aria-hidden />
+            Voir la maquette
+          </a>
+        ) : null}
+        {onReply && !stopped && (
+          <button
+            type="button"
+            onClick={() =>
+              onReply(
+                live
+                  ? `Je voudrais un ajustement sur « ${evo.title} ».`
+                  : `Je voudrais modifier ma demande « ${evo.title} ».`,
+              )
+            }
+            className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-soft"
+          >
+            {live ? "Demander un ajustement" : "Modifier ma demande"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

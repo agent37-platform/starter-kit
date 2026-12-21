@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { BookOpen, Check, CircleDashed, Plug, X } from "lucide-react";
+import { BookOpen, Check, CircleDashed, Plug, RotateCw, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { FIX, pointsLeft, readiness, stage, type JourZero, type Stage } from "@/lib/jour-zero";
 import { cn } from "@/lib/utils";
@@ -63,6 +63,11 @@ export function ExpertReadiness({
   const [jz, setJz] = useState<JourZero | null>(() => cached<JourZero>(jzKey) ?? null);
   const [open, setOpen] = useState(false);
   const updating = useDeployPhase() === "maintenance";
+  // /configuration redoes the checks and rewrites the day-zero file, read again a minute later.
+  const recheck = () => {
+    setOpen(false);
+    onCommand?.("/configuration");
+  };
 
   // Changes as the expert prepares itself: kept a minute, so moving between experts asks nothing.
   useEffect(() => {
@@ -179,21 +184,32 @@ export function ExpertReadiness({
         </button>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        {/* Taller than the screen with several points: the title and its close stay put, the points scroll
+            (Leslie, 07/12 : « on voit pas la x pour fermer, la hauteur est trop haute »). */}
+        <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-md grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
+          <DialogHeader className="pr-8">
             <DialogTitle>Préparation de {expertName}</DialogTitle>
             <DialogDescription>
               {r.state === "absent"
                 ? `${expertName} n’a pas encore fait sa préparation du premier jour.`
-                : `Vérifiée${jz.date ? ` le ${new Date(jz.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}` : ""}. ${pronoun === "il" ? "Il" : "Elle"} se revérifie dès qu’un point est réglé.`}
+                : `Vérifiée${jz.date ? ` le ${new Date(jz.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}` : ""}.`}
             </DialogDescription>
+            {onCommand && (
+              <button
+                type="button"
+                onClick={recheck}
+                className="mt-2 inline-flex h-9 w-fit items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] font-semibold text-ink hover:bg-soft"
+              >
+                <RotateCw className="size-3.5" /> Revérifier maintenant
+              </button>
+            )}
           </DialogHeader>
           {jz.checks.length > 0 &&
             (() => {
               const left = pointsLeft(jz);
               const ready = pronoun === "il" ? "prêt" : "prête";
               return (
-                <div className="flex flex-col gap-3">
+                <div className="-mx-6 -mb-6 flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-6 pb-6">
                   {left.length > 0 && (
                     <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-ink dark:border-amber-500/25 dark:bg-amber-500/10">
                       {left.length === 1 ? "1 point à régler" : `${left.length} points à régler`} pour que {expertName} soit {ready}

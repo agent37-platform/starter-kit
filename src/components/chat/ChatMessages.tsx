@@ -1,16 +1,22 @@
 "use client";
 
+import { namesNote } from "@/lib/expert-renames";
 import { forTheMember } from "@/lib/narration";
 import { useSafeDashboard } from "@/components/experts/DashboardProvider";
+import { EXPERT_DASHBOARD } from "@/lib/features";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, ClipboardCheck, Clock, Copy, CornerDownLeft, FileText, Image as ImageIcon, Loader2, PhoneCall, Repeat } from "lucide-react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, ChevronRight, ClipboardCheck, Clock, Copy, CornerDownLeft, FileText, Image as ImageIcon, Loader2, PhoneCall, Sparkles } from "lucide-react";
 import { turnDocs, type DriveFile, type TurnDoc } from "@/lib/drive-links";
-import { kanbanNotice, kanbanWork } from "@/lib/kanban-notice";
+import { kanbanNotice, kanbanTask, kanbanWork } from "@/lib/kanban-notice";
+import { TaskCard } from "./TaskCard";
 import { autoRequest } from "@/lib/auto-request";
-import { isRoutineRun, isSilentRun, routinePlainText, SILENT_RUN_LABEL } from "@/lib/routines";
-import { isCallTranscript } from "@/lib/voice";
+import { isRoutineRun, isSilentRun, routinePlainText, SILENT_RUN_LABEL, withoutSilentMarker } from "@/lib/routines";
+import { isCallFollowUp, isCallTranscript } from "@/lib/voice";
+import { callEcho } from "@/lib/call-conversation";
 import { isResumeSeed } from "@/lib/conversation-resume";
+import { dayLines, messageTime } from "@/lib/message-times";
+import { isHiddenReply } from "@/lib/hidden-reply";
 import { cn } from "@/lib/utils";
 import { copyLater } from "@/lib/clipboard";
 import { toast } from "sonner";
@@ -20,6 +26,7 @@ import type { Expert } from "@/lib/types";
 import { useChatContext } from "./ChatProvider";
 import { DocumentCards, useDriveListing } from "./DocumentCards";
 import { CallCard } from "./CallCard";
+import { ListenReply } from "./ListenReply";
 import { GoogleDocCards } from "./GoogleDocs";
 import { googleDocs, usedGoogleDocs, withoutGoogleActions, type GoogleDoc } from "@/lib/google-docs";
 import { Markdown } from "./Markdown";
@@ -33,7 +40,10 @@ import { ReplyChoices } from "./ReplyActions";
 import { NextAction } from "./NextAction";
 import { citedPerson, isSendRequest } from "@/lib/next-action";
 import { ApprovalCard } from "./ApprovalCard";
-import type { ApprovalChoice } from "@/lib/approval";
+import { groupApprovals, type ApprovalChoice } from "@/lib/approval";
+import { PendingSendCard } from "./PendingSendCard";
+import { replacedBySend, type PendingSend, type SendChoice } from "@/lib/pending-sends";
+import type { PendingSends } from "./usePendingSends";
 import { replyParts } from "@/lib/reply-parts";
 import { hasCards } from "@/lib/chat-cards";
 import type { ChatMessage, MessageAttachment } from "./types";
@@ -122,16 +132,20 @@ function ThinkingBlock({ content, live }: { content: string; live: boolean }) {
   );
 }
 
-// A routine's run opens with its instructions, sent by the scheduler, not by the member: the routine's
+// A proposal (a routine's run) opens with its instructions, sent by the scheduler, not by the member: the routine's
 // name and what it asks in plain words, never its commands nor its files (Leslie, 28/10).
-function RoutineBrief({ content, name }: { content: string; name: string | null }) {
+function RoutineBrief({ content }: { content: string; name?: string | null }) {
+  // Shown as written (« Relance Kouassi » may be a client), with the Expert's new name said under it.
   const text = routinePlainText(content);
+  const note = namesNote(text);
   return (
     <div className="rounded-xl border border-line bg-surface px-3.5 py-2.5">
       <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-2">
-        <Repeat className="h-4 w-4 shrink-0 text-ink-3" /> {name ? `Routine « ${name} »` : "Routine"}
+        {/* Once the engine names the run after its answer (S3), `name` is that subject, already the header's title. */}
+        <Sparkles className="h-4 w-4 shrink-0 text-brand-ink" /> Routine
       </p>
       {text && <p className="mt-1 pl-6 text-[13.5px] leading-relaxed text-ink-2">{text}</p>}
+      {note && <p className="mt-1 pl-6 text-xs text-ink-3">{note}</p>}
     </div>
   );
 }
@@ -162,9 +176,12 @@ export function ChatMessages({
   onReply,
   onApproval,
   onModifyApproval,
+  sends,
 }: {
   messages: ChatMessage[];
   isStreaming: boolean;
+  /** The sends parked in this conversation: their cards close the thread, and replace the expired card of the turn. */
+  sends?: PendingSends;
   face?: Pick<Expert, "displayName" | "photoUrl" | "gateway"> | null;
   /** The expert's folder in the drive: the files written there during a turn get a card. */
   driveFolder?: string | null;
@@ -210,7 +227,7 @@ export function ChatMessages({
     const seen = new Map<string, TurnDoc>();
     settled.forEach((m) => {
       if (m.role !== "assistant" || !m.content) return;
-      for (const d of turnDocs(cleanReply(m.content), listing, [...(m.files ?? []), ...mediaTags(m.content).paths])) seen.set(d.path, d);
+      for (const d of turnDocs(cleanReply(m.content), listing, m.files ?? [], mediaTags(m.content).paths)) seen.set(d.path, d);
     });
     return [...seen.values()];
   }, [settled, listing]);
@@ -227,6 +244,10 @@ export function ChatMessages({
   const approve = useCallback((id: string, rid: string, c: ApprovalChoice) => handlers.current.onApproval?.(id, rid, c), []);
   const modify = useCallback((id: string, rid: string) => handlers.current.onModifyApproval?.(id, rid), []);
   const reply = useCallback((text: string) => handlers.current.onReply?.(text), []);
+  const sendsRef = useRef(sends);
+  sendsRef.current = sends;
+  const answerSend = useCallback((s: PendingSend, c: SendChoice) => sendsRef.current?.answer(s, c), []);
+  const recheckSends = useCallback(() => sendsRef.current?.recheck(), []);
   const unqueue = useCallback((id: string) => handlers.current.onUnqueue?.(id), []);
       const dashboard = useSafeDashboard();
 
@@ -244,13 +265,36 @@ export function ChatMessages({
        text.includes("ouvrir") ||
        href.includes("/modeles/"));
 
-    if (isDashboardLink) {
+    if (EXPERT_DASHBOARD && isDashboardLink) {
       e.preventDefault();
       e.stopPropagation();
       dashboard?.openDashboard(href);
       void dashboard?.refresh();
     }
   };
+
+  // A call's conversation (Leslie, 01/12): the expert's old « Sujet, Résumé, Transcription » reply feeds the
+  // card and is not repeated under it; the card's files run up to the conversation's last reply.
+  const call = useMemo(() => {
+    const t = messages.findIndex((x) => x.role === "user" && isCallTranscript(x.content));
+    if (t < 0) return null;
+    const e = messages.findIndex((x, k) => k > t && x.role === "assistant" && !!x.content);
+    const echo = e >= 0 ? callEcho(messages[e].content) : null;
+    const lastAt = messages.findLast((x) => x.role === "assistant" && x.at != null)?.at ?? null;
+    return { echoId: echo ? messages[e].id : null, echo, lastAt };
+  }, [messages]);
+
+  // A line for each new day, then each message's time under it.
+  // A hidden message (the call's echo, a silent reply) gets no line: it would stand alone.
+  const days = useMemo(
+    () =>
+      dayLines(
+        messages.slice(start).map((x, j) => (x.id === call?.echoId || isHiddenReply(x, start + j === liveIndex, routineThread) ? null : x.at)),
+        Date.now(),
+        LOCAL_TZ
+      ),
+    [messages, start, call?.echoId, liveIndex, routineThread]
+  );
 
   return (
     <div onClick={handleContainerClick} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-6 sm:px-6">
@@ -267,9 +311,16 @@ export function ChatMessages({
       {messages.slice(start).map((m, j) => {
         const i = start + j;
         const live = i === liveIndex;
+        if (call?.echoId === m.id) return null;
+        const day = days[j];
         return (
+          <Fragment key={m.id}>
+          {day && (
+            <p className="flex items-center gap-3 text-center text-xs font-medium text-ink-3 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line" suppressHydrationWarning>
+              {day}
+            </p>
+          )}
           <MessageRow
-            key={m.id}
             m={m}
             live={live}
             last={i === messages.length - 1}
@@ -289,15 +340,29 @@ export function ChatMessages({
             // The first transcript of a call opens its conversation as the call's card.
             first={isCallTranscript(m.content) && !messages.slice(0, i).some((x) => x.role === "user" && isCallTranscript(x.content))}
             driveFolder={driveFolder}
+            callEcho={call?.echo ?? null}
+            callLastAt={call?.lastAt ?? null}
             routine={routine}
             pronoun={pronoun}
             onReply={onReply ? reply : undefined}
             onUnqueue={onUnqueue ? unqueue : undefined}
             onApproval={onApproval ? approve : undefined}
             onModifyApproval={onModifyApproval ? modify : undefined}
+            parked={sends?.known}
           />
+          </Fragment>
         );
       })}
+      {sends && sends.cards.length > 0 && (
+        <div className="flex items-start gap-3">
+          {stableFace && <ExpertAvatar expert={stableFace} size="xs" className="mt-0.5" />}
+          <div className="min-w-0 max-w-full flex-1">
+            {sends.cards.map((c) => (
+              <PendingSendCard key={c.send.id} send={c.send} local={c.local} agentId={agentId} onAnswer={answerSend} onRecheck={recheckSends} />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -319,12 +384,15 @@ const MessageRow = memo(function MessageRow({
   listing,
   first = false,
   driveFolder = null,
+  callEcho: echo = null,
+  callLastAt = null,
   routine,
   pronoun,
   onReply,
   onUnqueue,
   onApproval,
   onModifyApproval,
+  parked,
 }: {
   m: ChatMessage;
   live: boolean;
@@ -341,21 +409,32 @@ const MessageRow = memo(function MessageRow({
   listing: DriveFile[];
   first?: boolean;
   driveFolder?: string | null;
+  callEcho?: { subject: string | null; summary: string[] } | null;
+  callLastAt?: number | null;
   routine: string | null;
   pronoun: "elle" | "il" | null;
   onReply?: (text: string) => void;
   onUnqueue?: (id: string) => void;
   onApproval?: (messageId: string, requestId: string, choice: ApprovalChoice) => void;
   onModifyApproval?: (messageId: string, requestId: string) => void;
+  /** The conversation's parked sends: an expired card of the turn one of them replaces is not shown. */
+  parked?: readonly PendingSend[];
 }) {
     // The call's conversation opens on its transcript: the call, its summary and its files instead
     // (Leslie, 20/11). A later part of the same transcript stays one quiet line.
     if (m.role === "user" && isCallTranscript(m.content)) {
       return first ? (
-        <CallCard content={m.content} at={m.at ?? null} driveFolder={driveFolder} />
+        <CallCard content={m.content} at={m.at ?? null} driveFolder={driveFolder} face={face} echo={echo} lastAt={callLastAt} />
       ) : (
         <p className="flex items-center justify-center gap-2 text-xs text-ink-3">
           <PhoneCall className="h-3.5 w-3.5" /> Suite de la transcription de l’appel transmise à l’Expert
+        </p>
+      );
+    }
+    if (m.role === "user" && isCallFollowUp(m.content)) {
+      return (
+        <p className="flex items-center justify-center gap-2 text-center text-xs text-ink-3">
+          <ClipboardCheck className="h-3.5 w-3.5 shrink-0" /> Demandes de l’appel : l’Expert s’en occupe
         </p>
       );
     }
@@ -376,11 +455,12 @@ const MessageRow = memo(function MessageRow({
     }
     const notice = m.role === "user" ? kanbanNotice(m.content) : null;
     if (notice) {
-      return (
-        <p className="flex items-center justify-center gap-2 text-center text-xs text-ink-3">
-          <ClipboardCheck className="h-3.5 w-3.5 shrink-0" /> {notice.who} {notice.verb} la tâche confiée : « {notice.title} »
-        </p>
-      );
+      return <TaskCard title={notice.title} who={notice.who} state={notice.state} detail={notice.result} />;
+    }
+    // A task sheet pasted as a message (« # Kanban task … Status: running, Workspace: … »): the task card.
+    const sheet = kanbanTask(m.content ?? "");
+    if (m.role === "user" && sheet) {
+      return <TaskCard title={sheet.title} who={sheet.who} state={sheet.state} detail={sheet.detail} />;
     }
     if (m.role === "system") {
       return (
@@ -428,23 +508,26 @@ const MessageRow = memo(function MessageRow({
                 <CornerDownLeft className="h-3 w-3" /> Ajouté pendant la réponse, pris en compte dans celle-ci
               </span>
             )}
+            {m.at != null && !m.queued && <MessageTime at={m.at} />}
           </div>
         </div>
       );
     }
 
     const tools = m.tools ?? [];
+    if (isHiddenReply(m, live, routineThread)) return null;
+    const content = routineThread ? m.content : withoutSilentMarker(m.content ?? "");
     // While a tool runs, one live step line; what the expert has written so far stays above it, and the reply
     // it writes once its tools are done shows as it comes (Leslie, 23/11: the reply seemed to vanish mid-turn).
     const toolRunning = tools.some((t) => t.status === "running");
-    const working = live && tools.length > 0 && (toolRunning || !m.content);
+    const working = live && tools.length > 0 && (toolRunning || !content);
     const said = live ? forTheMember(m.said ?? []) : [];
-    const showDots = live && !working && !m.content && !m.thinking;
+    const showDots = live && !working && !content && !m.thinking;
     const waitShown = working || (showDots && !updating);
     // Only the conversation's last reply can still be answered in a click; an older question reads as written.
-    const finished = !live && m.content ? replyParts(withoutGoogleActions(cleanReply(m.content))) : null;
+    const finished = !live && content ? replyParts(withoutGoogleActions(cleanReply(content))) : null;
     const answerable = finished && onReply && !isStreaming && !routineThread && last && finished.choices.length > 0;
-    const docs = !live && m.content ? turnDocs(cleanReply(m.content), listing, [...(m.files ?? []), ...mediaTags(m.content).paths]) : [];
+    const docs = !live && content ? turnDocs(cleanReply(content), listing, m.files ?? [], mediaTags(content).paths) : [];
     // The last reply that delivered a document, not already ending on a question, nor answering a sending.
     const offerSend = !!onReply && last && !isStreaming && !routineThread && !answerable && docs.length > 0 && !isSendRequest(request ?? "");
 
@@ -452,31 +535,32 @@ const MessageRow = memo(function MessageRow({
       <div className="flex items-start gap-3">
         {face && <ExpertAvatar expert={face} size="xs" className="mt-0.5" />}
         <div className="min-w-0 max-w-full flex-1 text-[15px] text-ink">
-          {m.thinking && <ThinkingBlock content={m.thinking} live={live && !m.content} />}
+          {m.thinking && <ThinkingBlock content={m.thinking} live={live && !content} />}
           {said.length > 0 && <Markdown content={cleanReply(said.join("\n\n"))} agentId={agentId} profileId={profile} />}
           {waitShown && <LiveWait tools={tools} name={face?.displayName ?? null} since={since} compacting={m.compacting} status={m.status?.message} />}
-          {onApproval && onModifyApproval && m.approvals?.map((a) => (
+          {onApproval && onModifyApproval && groupApprovals(m.approvals?.filter((a) => !parked || !replacedBySend(a, parked, Date.now()))).map(({ lead: a, ids }) => (
             <ApprovalCard
               key={a.requestId}
               approval={a}
-              onAnswer={(c) => onApproval(m.id, a.requestId, c)}
-              onModify={() => onModifyApproval(m.id, a.requestId)}
+              agentId={agentId}
+              onAnswer={(c) => (ids.length ? ids : [a.requestId]).forEach((rid) => onApproval(m.id, rid, c))}
+              onModify={() => (ids.length ? ids : [a.requestId]).forEach((rid) => onModifyApproval(m.id, rid))}
               onRetry={request && onReply ? () => onReply(request) : undefined}
             />
           ))}
           {!live && tools.length > 0 && <StepsList tools={tools} />}
-          {routineThread && !live && isSilentRun(m.content) ? (
+          {routineThread && !live && isSilentRun(content) ? (
             <p className="text-sm italic text-ink-3">{SILENT_RUN_LABEL}</p>
-          ) : m.content && !working && hasCards(m.content) ? (
+          ) : content && !working && hasCards(content) ? (
             <ReplyWithCards
-              content={cleanReply(m.content)}
+              content={cleanReply(content)}
               agentId={agentId}
               profileId={profile}
               onReply={onReply && last && !isStreaming && !routineThread ? onReply : undefined}
               next={next}
             />
-          ) : m.content && !working ? (
-            <Markdown content={!finished ? cleanReply(m.content) : answerable ? finished.body : finished.text} agentId={agentId} profileId={profile} />
+          ) : content && !working ? (
+            <Markdown content={!finished ? cleanReply(content) : answerable ? finished.body : finished.text} agentId={agentId} profileId={profile} />
           ) : showDots && updating ? (
             // A reply held by the update: said to be received, so the wait does not read as a bug.
             <p role="status" className="inline-flex items-center gap-2 rounded-full bg-amber-100 px-3.5 py-2 text-sm font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
@@ -486,9 +570,12 @@ const MessageRow = memo(function MessageRow({
           ) : null}
           {/* A state that comes once the reply has begun (a thought, a sentence): under it, not above. */}
           {live && !waitShown && m.status && <TurnStatusLine text={m.status.message} />}
-          {answerable && <ReplyChoices choices={finished.choices} note={finished.choicesNote} onSend={onReply} />}
-          {!live && m.content && <GoogleDocCards docs={googleDocs(cleanReply(m.content))} />}
+          {answerable && docs.length === 0 && <ReplyChoices choices={finished.choices} note={finished.choicesNote} multi={finished.choicesMulti} onSend={onReply} />}
+          {!live && sheet && <TaskCard className="my-3" title={sheet.title} who={sheet.who} state={sheet.state} detail={sheet.detail} />}
+          {!live && content && <GoogleDocCards docs={googleDocs(cleanReply(content))} />}
           {docs.length > 0 && <DocumentCards agentId={agentId} docs={docs} />}
+          {/* La question finit la réponse : sous les documents, là où la conversation s'ouvre (robot du coffret, 20/12). */}
+          {answerable && docs.length > 0 && <ReplyChoices choices={finished.choices} note={finished.choicesNote} multi={finished.choicesMulti} onSend={onReply} />}
           {!!onReply && !live && !routineThread && docs.length > 0 && (
             <NextAction
               offer={offerSend}
@@ -501,11 +588,27 @@ const MessageRow = memo(function MessageRow({
               onSend={onReply!}
             />
           )}
-          {!live && m.content && !(routineThread && isSilentRun(m.content)) && <CopyReply text={cleanReply(m.content)} />}
+          {!live && (
+            <div className="flex items-center gap-1">
+              {content && !(routineThread && isSilentRun(content)) && <CopyReply text={cleanReply(content)} />}
+              {content && !(routineThread && isSilentRun(content)) && <ListenReply text={cleanReply(content)} agentId={agentId} profile={profile} />}
+              {m.at != null && <MessageTime at={m.at} className="mt-0.5" />}
+            </div>
+          )}
         </div>
       </div>
     );
 });
+
+// When a message was written, small and grey under it, in the member's time zone.
+const LOCAL_TZ = typeof Intl === "undefined" ? undefined : Intl.DateTimeFormat().resolvedOptions().timeZone;
+function MessageTime({ at, className }: { at: number; className?: string }) {
+  return (
+    <time dateTime={new Date(at).toISOString()} className={cn("text-[11px] tabular-nums text-ink-3", className)} suppressHydrationWarning>
+      {messageTime(at, LOCAL_TZ)}
+    </time>
+  );
+}
 
 // Under each finished reply: copies its text, as « Copier » under a ChatGPT answer.
 function CopyReply({ text }: { text: string }) {

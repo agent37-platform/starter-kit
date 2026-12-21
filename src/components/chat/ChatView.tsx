@@ -1,21 +1,32 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
+import { isProposal, proposalLabel } from "@/lib/proposals";
+import { UPDATES_SESSION, dig, inUpdates, isUpdates } from "@/lib/updates";
+import { dugChatProject, updatesHost, type DugChat } from "@/lib/team-updates";
+import { UpdatesFeed, takeQueuedNewChat, takeQueuedReply } from "./UpdatesFeed";
+import { AiNotice } from "@/components/chat/AiNotice";
+import { ApprovalAllowances } from "@/components/chat/ApprovalAllowances";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
+import { ArrowRight, ChevronRight, Folder, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Sparkles } from "lucide-react";
+import { useChatMarks } from "@/components/conversations/useChatMarks";
+import { useCoffretMode } from "@/components/noel/useCoffret";
+import { convKey } from "@/lib/activity";
+import { placeIn } from "@/lib/chat-marks";
 import { ComputerButton, ComputerDialog, ComputerMenuItem, ComputerPanel } from "@/components/experts/ExpertComputer";
 import { ExpertMoreMenu } from "@/components/experts/ExpertMoreMenu";
 import { DashboardProvider } from "@/components/experts/DashboardProvider";
-import { DashboardButton, DashboardMenuItem, DashboardPanel, DashboardDialog, OpenDashboardOnMount, ShareDashboardModal, SidePanelSync } from "@/components/experts/ExpertDashboard";
+import { EXPERT_DASHBOARD } from "@/lib/features";
+import { DashboardButton, DashboardMenuItem, DashboardSoonFace, DashboardPanel, DashboardDialog, OpenDashboardOnMount, ShareDashboardModal, SidePanelSync } from "@/components/experts/ExpertDashboard";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { expertDisplayName } from "@/lib/experts";
 import { cn } from "@/lib/utils";
 import { agentTabPath } from "@/lib/expert-tabs";
-import { citedFolder, deliverableCount, type TurnDoc } from "@/lib/drive-links";
-import { driveTree } from "@/lib/drive-store";
+import { citedFolder, type TurnDoc } from "@/lib/drive-links";
 import { ConversationDocs, PinnedFileRow, fileKey } from "./ConversationDocs";
-import { PreviewSiblings } from "@/components/files/preview-siblings";
+import { PreviewSession, PreviewSiblings } from "@/components/files/preview-siblings";
 import { GoogleDocsRow, PinnedDocsProvider, usePinnedDocs } from "./GoogleDocs";
 import type { GoogleDoc } from "@/lib/google-docs";
 import { DropOverlay } from "@/components/DropOverlay";
@@ -24,7 +35,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChatComposer } from "./ChatComposer";
 import { ExpertReadiness } from "@/components/experts/ExpertReadiness";
 import { useVoiceExpert } from "@/components/voice/useVoiceExpert";
-import type { Stage } from "@/lib/jour-zero";
 import { ChatMessages } from "./ChatMessages";
 import { ChatSessionsPanel } from "./ChatSessionsPanel";
 import { setChatFull, setChatListHidden, setProfilePanel, useChatFull, useChatListHidden, useChatSidePanel } from "./chat-layout";
@@ -32,12 +42,17 @@ import { useDashboard } from "@/components/experts/DashboardProvider";
 import { useComputer } from "@/components/experts/ComputerProvider";
 import { useChatContext } from "./ChatProvider";
 import { useChat } from "./useChat";
+import { usePendingSends } from "./usePendingSends";
 import { MODIFY_PREFIX } from "@/lib/approval";
 import { wakeInstance } from "@/components/app/wake";
 import { useChatAttachments } from "./useChatAttachments";
-import { rememberedSettings } from "./rememberedSettings";
+import { rememberedFor, rememberedSettings } from "./rememberedSettings";
+import { useChatModels } from "./useChatModels";
 import type { Handoff } from "@/lib/chat-handoff";
 import { drivePathFault } from "@/lib/drive-paths";
+import { coffretVisible } from "@/lib/coffret";
+import { useCoffretChat } from "@/components/noel/useCoffretChat";
+import { CoffretClosed } from "@/components/noel/CoffretClosed";
 
 // The conversation pane, rendered full-height in the chat tab's main column. Empty state = a
 // centered welcome (heading + big composer + subtitle); once there are messages it becomes a
@@ -49,8 +64,6 @@ const SCREEN_TEMPLATE = "yelema-hermes";
 const SCREEN_MIN_REVISION = 5;
 
 
-/** Deliverables after which « Bien démarrer » is no longer offered. */
-const INTRO_MAX = 10;
 export const hasScreen = (instance: { image: { template: string; revision: number | null } | null } | null) =>
   instance?.image?.template === SCREEN_TEMPLATE && (instance.image.revision ?? 0) >= SCREEN_MIN_REVISION;
 
@@ -63,6 +76,7 @@ export function ChatView({
   openDashboard = false,
   onDashboardOpened,
   profilePanel = null,
+  command = null,
 }: {
   initialMessage?: Handoff | null;
   driveFolder?: string | null;
@@ -74,7 +88,9 @@ export function ChatView({
   openDashboard?: boolean;
   onDashboardOpened?: () => void;
   /** On an expert's page: its profile panel beside the chat, and what its links open. */
-  profilePanel?: { expert: ProfilePanelExpert; onTab: (tab: "files" | "calls" | "emails") => void; onOpenCall: (id: string) => void } | null;
+  profilePanel?: { expert: ProfilePanelExpert; onTab: (tab: "files" | "calls" | "emails") => void; onOpenCall: (id: string) => void; onCommand?: (text: string) => void } | null;
+  /** A command to send in a new conversation (« Revérifier maintenant »); a new token sends it again. */
+  command?: { text: string; token: number } | null;
 }) {
   const {
     agentId,
@@ -89,15 +105,25 @@ export function ChatView({
     registerRunKiller,
     bumpSession,
     threadVersion,
+    loadingSessions,
   } = useChatContext();
-  const { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, sessionModel } = useChat({
+  // Updates (?session=updates) is no Hermes conversation: the thread is empty, and a message written there starts a
+  // new conversation.
+  const updatesOpen = isUpdates(activeSessionId);
+  const threadId = updatesOpen ? null : activeSessionId;
+  const { messages: thread, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel } = useChat({
     agentId,
     profile,
-    sessionId: activeSessionId,
+    sessionId: threadId,
     refreshToken: threadVersion,
     onSessionCreated,
     onActivity: bumpSession,
   });
+
+  const sends = usePendingSends({ agentId, profile, sessionId: threadId, isStreaming, messages: thread, onThreadChanged: reload });
+  // Le message d'ouverture d'un coffret n'est jamais montré ; sa conversation s'ouvre sur l'Expert.
+  const messages = useMemo(() => coffretVisible(thread), [thread]);
+  const coffret = useCoffretChat({ profile, empty: !loadingSessions && sessions.length === 0 && !activeSessionId && thread.length === 0 });
 
   // The instance may be asleep: woken as the chat opens, not when the first message is sent.
   useEffect(() => wakeInstance(agentId), [agentId]);
@@ -169,6 +195,7 @@ export function ChatView({
   // thread, and dropped from the URL so a refresh does not send it again. A `?q=` our own screens
   // did not hand over is only written in the field, for the member to read and send.
   const sentInitial = useRef(false);
+  const models = useChatModels(agentId, profile);
   useEffect(() => {
     if (!initialMessage || sentInitial.current) return;
     if (initialMessage.send && activeSessionId) return;
@@ -178,10 +205,9 @@ export function ChatView({
     url.searchParams.delete("n");
     window.history.replaceState(window.history.state, "", url);
     if (!initialMessage.send) return setDraft((d) => ({ text: initialMessage.text, token: (d?.token ?? 0) + 1 }));
-    // Sent with the model and effort chosen on the home's chat bar.
-    const { model, provider, reasoningEffort } = rememberedSettings();
-    void send(initialMessage.text, { model, provider, reasoningEffort });
-  }, [initialMessage, activeSessionId, send]);
+    // Sent with the model and effort chosen on the home's chat bar, named as this Expert lists it (the home read its list).
+    void send(initialMessage.text, models.groups.length ? rememberedFor(models.groups) : rememberedSettings());
+  }, [initialMessage, activeSessionId, send, models.groups]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -190,9 +216,15 @@ export function ChatView({
   // The distance from the bottom kept while earlier messages load above; dropped as soon as the user scrolls.
   const holdRef = useRef<number | null>(null);
 
+  // Only a move up lets go of the bottom: a reply that grows by a long card between two frames
+  // leaves the same scrollTop, and must not read as the member scrolling away.
+  const topRef = useRef(0);
   const onScroll = () => {
     const el = scrollRef.current;
-    if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) stickRef.current = true;
+    else if (el.scrollTop < topRef.current - 1) stickRef.current = false;
+    topRef.current = el.scrollTop;
   };
   const release = () => {
     holdRef.current = null;
@@ -227,18 +259,73 @@ export function ChatView({
     holdRef.current = el.scrollHeight - el.scrollTop;
   }, []);
 
-  const showWelcome = !loadingHistory && messages.length === 0;
+  // What the member posts always shows: sending goes back to the bottom of the thread.
+  // Writing in a proposal opened from a notification takes it up too: it joins the list, out of Updates.
+  const { marks, update: updateMarks } = useChatMarks();
+  const post = useCallback<typeof send>((...args) => {
+    stickRef.current = true;
+    holdRef.current = null;
+    const open = threadId ? sessions.find((x) => x.session_id === threadId) : undefined;
+    if (open && inUpdates(open, convKey(agentId, profile, open.session_id), marks)) updateMarks((m) => dig(m, convKey(agentId, profile, open.session_id)));
+    return send(...args);
+  }, [send, threadId, sessions, marks, updateMarks, agentId, profile]);
+
+  // A command from the header or the profile: sent once the new conversation it asked for is open, never in another.
+  const commandSent = useRef(0);
+  useEffect(() => {
+    if (!command || command.token === commandSent.current || activeSessionId) return;
+    commandSent.current = command.token;
+    void post(command.text);
+  }, [command, activeSessionId, post]);
+
+  // Updates reads from the top, newest first: never held at the bottom as a thread is.
+  useEffect(() => {
+    if (!updatesOpen) return;
+    stickRef.current = false;
+    holdRef.current = null;
+    const t = setTimeout(() => scrollRef.current?.scrollTo({ top: 0 }), 0);
+    return () => clearTimeout(t);
+  }, [updatesOpen]);
+
+  // « Oui, vas-y » on an Updates card: said in its conversation once that conversation is open.
+  useEffect(() => {
+    if (!threadId || loadingHistory) return;
+    const text = takeQueuedReply(threadId);
+    if (text) void post(text);
+  }, [threadId, loadingHistory, post]);
+
+  // « Creuser avec Djénéba » on a card of the team's Updates: the new conversation starts with the card, sent at once,
+  // and goes in her project of the same name once Hermes has named it.
+  const fileNew = useRef<DugChat | null>(null);
+  useEffect(() => {
+    if (activeSessionId !== null || loadingHistory) return;
+    const next = takeQueuedNewChat();
+    if (!next) return;
+    fileNew.current = next.projectId ? { projectId: next.projectId, known: sessions.map((s) => s.session_id) } : null;
+    void post(next.text, models.groups.length ? rememberedFor(models.groups) : rememberedSettings());
+  }, [activeSessionId, loadingHistory, post, models.groups, sessions]);
+  useEffect(() => {
+    const pending = fileNew.current;
+    if (!pending || !activeSessionId || updatesOpen) return;
+    fileNew.current = null;
+    const projectId = dugChatProject(pending, activeSessionId);
+    if (projectId) updateMarks((m) => placeIn(m, convKey(agentId, profile, activeSessionId), projectId));
+  }, [activeSessionId, updatesOpen, updateMarks, agentId, profile]);
+
+  const showWelcome = !updatesOpen && !loadingHistory && messages.length === 0;
   const centered = showWelcome && !profile;
   // Memoized so the per-token re-renders during streaming don't re-scan the thread list.
   const activeTitle = useMemo(
     () => {
-      // A routine's run is titled by the routine, as in the list, never by Hermes's instructions.
+      // A proposal is titled by its subject (else its routine), as in the list, never by Hermes's instructions.
       const s = sessions.find((x) => x.session_id === activeSessionId);
-      return (s?.routine ?? s?.title)?.trim();
+      return (s && isProposal(s) ? proposalLabel(s) : s?.routine ?? s?.title)?.trim();
     },
     [sessions, activeSessionId]
   );
-  const headerTitle = activeTitle || (activeSessionId ? "Discussion" : "Nouvelle discussion");
+  const headerTitle = updatesOpen ? "Updates" : activeTitle || (activeSessionId ? "Discussion" : "Nouvelle discussion");
+  const projectId = activeSessionId ? marks.inProject?.[convKey(agentId, profile, activeSessionId)] : undefined;
+  const activeProject = projectId ? (marks.projects ?? []).find((p) => p.id === projectId) ?? null : null;
   // The expert this chat talks to, dressed by the catalogue (name, portrait); null on the
   // instance's default home or while the list loads.
   const router = useRouter();
@@ -249,25 +336,18 @@ export function ChatView({
     [experts, agentId, profile]
   );
   const pronoun = expert?.catalogueKey ? voiceExpert(expert.catalogueKey).pronoun : null;
-  // Before « Bien démarrer », it is the one action shown: the catalogue's requests wait (Leslie, 31/10).
-  const [prepStage, setPrepStage] = useState<Stage | null>(null);
-  // « Bien démarrer » goes once done, or once the expert has made INTRO_MAX deliverables: a conversation
-  // that counts is one that produced something, and by then they know each other (Leslie, 04/11).
-  const [made, setMade] = useState(0);
-  const wantsIntro = Boolean(profile) && prepStage === "intro";
+  // Updates lives with Djénéba (Leslie, 14/12): an old link to another Expert's Updates opens hers.
   useEffect(() => {
-    if (!wantsIntro || !driveFolder) return;
-    let cancelled = false;
-    driveTree(agentId)
-      .then((tree) => !cancelled && setMade(deliverableCount(tree.entries, driveFolder)))
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [wantsIntro, agentId, driveFolder]);
-  // At every Expert again (Leslie, 23/11 evening: « remettre le bien démarrer chez chaque expert »): it runs
-  // /onboarding, which plays its installation in full until it is done, after Djénéba's common welcome.
-  const showIntro = wantsIntro && made < INTRO_MAX && Boolean(profile);
+    if (!updatesOpen || !expert) return;
+    const host = updatesHost(experts);
+    if (host && !(host.agentId === agentId && host.profileId === profile)) router.replace(`${agentTabPath(host.agentId, "chat", host.profileId)}?session=${UPDATES_SESSION}`);
+  }, [updatesOpen, expert, experts, agentId, profile, router]);
+  // « Bien démarrer » on every Expert's empty conversation, always (Leslie, 04/12: it went after some deliverables or
+  // once done on one instance, and new instances of the same space never had it: « il faut que le bandeau
+  // apparaisse tout le temps »). Nothing to read first, so it no longer appears and then goes.
+  // Jamais dans le coffret de Noël, même avant que sa carte soit lue (Leslie, 20/12 : « on n'a pas besoin du Bien démarrer »).
+  const coffretMode = useCoffretMode();
+  const showIntro = Boolean(profile) && !coffret.card && !coffretMode;
   const instance = useMemo(() => agents.find((x) => x.agent37_id === agentId) ?? null, [agents, agentId]);
   // The expert's name when the chat targets one; the company chat otherwise (never the instance's
   // name, which the back office writes as the list of its Experts).
@@ -294,6 +374,7 @@ export function ChatView({
   const docsFolder = (docs[0] && citedFolder(docs[0].path.slice(0, docs[0].path.lastIndexOf("/")))) || driveFolder;
   const docsHref = `${agentTabPath(agentId, "files", profile)}${docsFolder ? `?dossier=${encodeURIComponent(docsFolder)}` : ""}`;
   const inHeader = Boolean(profile && actionsSlot);
+  const previewSession = useMemo(() => ({ profile: profile ?? null, sessionId: activeSessionId ?? null }), [profile, activeSessionId]);
 
     const handleTriggerTableau = useCallback(() => {
     void send("/tableau");
@@ -310,11 +391,12 @@ export function ChatView({
     >
     <PinnedDocsProvider value={pins}>
     <PreviewSiblings.Provider value={docs}>
+    <PreviewSession.Provider value={previewSession}>
     <SidePanelSync hasComputer={hasComputer} />
-    {openDashboard && onDashboardOpened && <OpenDashboardOnMount onDone={onDashboardOpened} />}
+    {EXPERT_DASHBOARD && openDashboard && onDashboardOpened && <OpenDashboardOnMount onDone={onDashboardOpened} />}
     <div className="flex h-full min-h-0">
     <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col wide:min-w-[400px]" {...att.dragHandlers}>
-      {att.dragOver && <DropOverlay label="Déposez vos fichiers pour les joindre" />}
+      {att.dragOver && <DropOverlay label={coffretMode ? "Dépose tes fichiers pour les joindre" : "Déposez vos fichiers pour les joindre"} />}
       <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <ChatSessionsPanel />
@@ -323,25 +405,39 @@ export function ChatView({
           {/* On an expert's page its photo and name already head the page: shown once. */}
           {face && !profile && <ExpertAvatar expert={face} size="sm" />}
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold leading-tight text-ink">{headerTitle}</h1>
+            <h1 className="flex min-w-0 items-center gap-1.5 text-sm font-semibold leading-tight text-ink">
+              {/* The project the conversation sits in, before its title: SACRI › Organigramme SACRI. */}
+              {activeProject && (
+                <>
+                  <span className="grid size-4 shrink-0 place-items-center rounded-[5px] text-white" style={{ background: activeProject.color }} aria-hidden>
+                    <Folder className="size-2.5" />
+                  </span>
+                  <span className="max-w-[14rem] shrink-0 truncate font-medium text-ink-3">{activeProject.name}</span>
+                  <ChevronRight className="size-3 shrink-0 text-ink-3" aria-hidden />
+                </>
+              )}
+              {updatesOpen && <Sparkles className="size-4 shrink-0 text-brand-ink" aria-hidden />}
+              <span className="truncate">{renamed(headerTitle)}</span>
+            </h1>
             {/* The company chat: never the instance's name (the back office names it after its Experts). */}
             {!profile && <p className="truncate text-xs text-ink-3">{agentName}</p>}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
         {profile && messages.length > 0 && <ConversationDocs agentId={agentId} docs={docs} google={google} folderHref={docsHref} />}
-        {inHeader && actionsSlot ? (
+        {/* Le coffret de Noël : ni « … » ni ordinateur ni tableau de bord dans l'en-tête (Leslie, 14/12). */}
+        {coffretMode ? null : inHeader && actionsSlot ? (
           createPortal(
             <ExpertMoreMenu onAction={onAction}>
               {hasComputer && <ComputerMenuItem />}
-              <DashboardMenuItem />
+              {EXPERT_DASHBOARD ? <DashboardMenuItem /> : Boolean(profile) && <DashboardSoonFace />}
             </ExpertMoreMenu>,
             actionsSlot
           )
         ) : (
           <>
             {hasComputer && <ComputerButton />}
-            {Boolean(profile) && <DashboardButton />}
+            {EXPERT_DASHBOARD && Boolean(profile) && <DashboardButton />}
           </>
         )}
         {/* An expert's new conversation lives in its list of conversations (Leslie, 28/10). */}
@@ -386,29 +482,38 @@ export function ChatView({
           showWelcome ? cn("flex flex-1 flex-col items-center px-4 pb-4", profile ? "justify-center" : "justify-end") : "flex-1 overflow-y-auto"
         )}
       >
-        {loadingHistory ? (
+        {updatesOpen ? (
+          <UpdatesFeed />
+        ) : loadingHistory ? (
           <div className="flex h-full items-center justify-center text-ink-3">
             <Loader2 className="h-5 w-5 animate-spin" />
           </div>
         ) : messages.length > 0 ? (
           <>
-          {/* The last known copy is on screen while the thread is read again: said, without moving anything. */}
+          {/* The last known copy is on screen while the thread is read again: said, without moving anything. Never
+              « Mise à jour » : that word is the platform's update strip at the top (Leslie, 07/12, read it as one). */}
           {refreshing && (
             <div role="status" className="pointer-events-none sticky top-0 z-10 h-0">
-              <span className="absolute left-1/2 top-2 -translate-x-1/2 rounded-full bg-soft px-2.5 py-0.5 text-[12px] text-ink-3 shadow-sm">Mise à jour…</span>
+              <span className="absolute left-1/2 top-2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-soft px-2.5 py-0.5 text-[12px] text-ink-3 shadow-sm">
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> Derniers messages…
+              </span>
             </div>
           )}
           <div ref={contentRef}>
-            <ChatMessages messages={messages} isStreaming={isStreaming} face={face} driveFolder={driveFolder} onReply={(text) => void send(text)} onShowEarlier={showEarlier} onUnqueue={unqueue} onApproval={(id, rid, c) => void answerApproval(id, rid, c)} onModifyApproval={modifyApproval} onDocs={setDocs} onGoogle={setGoogle} routine={sessions.find((s) => s.session_id === activeSessionId)?.routine ?? null} pronoun={pronoun} />
+            <ChatMessages messages={messages} isStreaming={isStreaming} sends={sends} face={face} driveFolder={driveFolder} onReply={(text) => void post(text)} onShowEarlier={showEarlier} onUnqueue={unqueue} onApproval={(id, rid, c) => void answerApproval(id, rid, c)} onModifyApproval={modifyApproval} onDocs={setDocs} onGoogle={setGoogle} routine={sessions.find((s) => s.session_id === activeSessionId)?.routine ?? null} pronoun={pronoun} />
           </div>
           </>
         ) : (
           <>
             {face && !profile && <ExpertAvatar expert={face} size="lg" className="mb-4 max-sm:hidden" />}
-          <h1 className="text-center font-display text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
-            {profile ? `Que voulez-vous confier à ${agentName} ?` : "Que puis-je faire pour vous ?"}
-          </h1>
-            {expert?.tagline && <p className="mt-2 max-w-md text-center text-[15px] text-ink-2">{expert.tagline}</p>}
+          {coffret.welcome ? (
+            <p className="max-w-xl whitespace-pre-line rounded-2xl bg-soft px-5 py-4 text-left text-[16px] leading-relaxed text-ink">{coffret.welcome}</p>
+          ) : (
+            <h1 className="text-center font-display text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
+              {profile ? (coffretMode ? `Que veux-tu confier à ${agentName} ?` : `Que voulez-vous confier à ${agentName} ?`) : "Que puis-je faire pour vous ?"}
+            </h1>
+          )}
+            {!coffret.welcome && expert?.tagline && <p className="mt-2 max-w-md text-center text-[15px] text-ink-2">{expert.tagline}</p>}
           </>
         )}
       </div>
@@ -432,8 +537,7 @@ export function ChatView({
             profileId={profile}
             expertName={agentName}
             pronoun={pronoun}
-            onCommand={(text) => void send(text)}
-            onStage={setPrepStage}
+            onCommand={(text) => void post(text)}
             onOpenTools={() => router.push("/integrations/connecteurs")}
             className={cn("mb-3", centered && "max-w-2xl")}
           />
@@ -443,7 +547,7 @@ export function ChatView({
         {showWelcome && showIntro && (
           <button
             type="button"
-            onClick={() => void send("/onboarding")}
+            onClick={() => void post("/onboarding")}
             data-faire-connaissance
             className="mb-3 flex w-full items-center gap-3.5 rounded-[18px] border-[1.5px] border-brand bg-tint p-3.5 text-left text-ink transition-colors hover:bg-brand/15"
           >
@@ -454,11 +558,24 @@ export function ChatView({
             </span>
           </button>
         )}
+        {!centered && !coffret.closed && (
+          <ApprovalAllowances
+            agentId={agentId}
+            profile={profile}
+            expertName={profile ? agentName : "Votre Expert"}
+            messages={messages}
+            onRevoke={(line) => void post(`Ne fais plus sans me demander : ${line}`)}
+          />
+        )}
+        {coffret.closed ? (
+          <CoffretClosed expertName={agentName} filesHref={agentTabPath(agentId, "files", profile)} />
+        ) : (
+        <fieldset disabled={coffret.pending} className="contents">
         <ChatComposer
           agentId={agentId}
           isStreaming={isStreaming}
           att={att}
-          onSend={send}
+          onSend={post}
           onStop={stop}
           large={centered}
           focusToken={composerFocusToken}
@@ -466,6 +583,9 @@ export function ChatView({
           sessionId={activeSessionId ?? null}
           sessionModel={sessionModel}
         />
+        </fieldset>
+        )}
+        <AiNotice name={profile ? agentName : null} className={centered ? "mx-auto max-w-2xl" : undefined} />
       </div>
 
       {/* Bottom: balances the vertical centering of the company chat. */}
@@ -477,7 +597,7 @@ export function ChatView({
           <ComputerDialog expert={{ name: agentName }} busy={isStreaming} onTakeOver={stop} onWrite={requestComposerFocus} />
         </>
       )}
-      {profilePanel && <ExpertProfilePanel expert={profilePanel.expert} onTab={profilePanel.onTab} onOpenCall={profilePanel.onOpenCall} />}
+      {profilePanel && <ExpertProfilePanel expert={profilePanel.expert} onTab={profilePanel.onTab} onOpenCall={profilePanel.onOpenCall} onCommand={profilePanel.onCommand} />}
       {Boolean(profile) && (
         <>
           <DashboardPanel />
@@ -486,6 +606,7 @@ export function ChatView({
         </>
       )}
     </div>
+    </PreviewSession.Provider>
     </PreviewSiblings.Provider>
     </PinnedDocsProvider>
     </DashboardProvider>

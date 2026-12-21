@@ -12,6 +12,10 @@ export const sessionPath = (agentId: string, sessionId: string, q = "", action =
 export const responsePath = (agentId: string, responseId: string, action: string): string =>
   `/api/agents/${agentId}/chat/responses/${seg(responseId)}/${action}`;
 
+/** The sends an expert parked until the member answers (`q`: the profile query), or one of them to answer. */
+export const pendingSendsPath = (agentId: string, q = "", sendId = ""): string =>
+  `/api/agents/${agentId}/chat/pending-approvals${sendId ? `/${seg(sendId)}` : ""}${q}`;
+
 /** A routine of an instance, or one of its actions (`run`, `runs`). */
 export const routinePath = (agentId: string, routineId: string, action = ""): string =>
   `/api/agents/${agentId}/routines/${seg(routineId)}${action ? `/${action}` : ""}`;

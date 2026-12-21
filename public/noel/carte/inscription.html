@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#36266A">
+<title>Inscription au cadeau Yelema</title>
+<base href="/noel/carte/">
+<link rel="stylesheet" href="commun.css">
+<style>
+.tete{position:relative;color:#fff;padding:calc(26px + env(safe-area-inset-top,0px)) 28px 56px}
+.barre{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}
+.retour{display:inline-flex;align-items:center;min-height:44px;padding-right:12px;font-weight:700;font-size:15px;text-decoration:none;color:var(--lav)}
+.qui{display:flex;align-items:center;gap:16px}
+.portrait{width:92px;height:92px;border-radius:50%;object-fit:cover;background:var(--c);outline:3px solid var(--or-1);outline-offset:3px;flex:none;margin:4px}
+.sur{font-size:11.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--lav)}
+.tete h1{font-size:28px;margin:2px 0 4px;padding-bottom:2px}
+.cadeau-t{font-size:14.5px;color:var(--lav)}
+.feuille{flex:1;position:relative;background:#fff;border-radius:26px 26px 0 0;margin-top:-28px;padding:32px 28px calc(44px + env(safe-area-inset-bottom,0px))}
+.etape{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--violet);margin-bottom:10px}
+.onglets{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:999px;background:var(--lilas);margin-bottom:24px}
+.onglets button{min-height:44px;border:0;border-radius:999px;background:none;font-weight:700;color:var(--grey);cursor:pointer}
+.onglets button[aria-selected="true"]{background:#fff;color:var(--nuit);box-shadow:0 2px 8px rgba(54,38,106,.14)}
+.intro{font-size:15px;color:var(--grey);margin-bottom:22px}
+.champ{margin-bottom:20px;min-width:0}
+.champ label{display:block;font-weight:700;font-size:14px;color:var(--nuit);margin-bottom:6px}
+.champ label span{font-weight:400;color:var(--grey)}
+.champ input{width:100%;height:52px;padding:0 14px;border:1.5px solid var(--line);border-radius:14px;background:#fff;font-size:16px}
+.champ input:focus{outline:none;border-color:var(--violet);box-shadow:0 0 0 3px rgba(96,93,169,.22)}
+.champ input[aria-invalid="true"]{border-color:var(--corail-fonce)}
+.aide{font-size:13px;color:var(--grey);margin-top:5px}
+.err{font-size:13px;font-weight:600;color:var(--corail-fonce);margin-top:5px}
+.err:empty{display:none}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.ou{display:flex;align-items:center;gap:12px;margin:22px 0 14px;color:var(--gris,#6b6680);font-size:14px}.ou::before,.ou::after{content:"";flex:1;height:1px;background:var(--line)}
+.btn-b{background:var(--nuit);color:#fff}
+.pn-note{font-size:13.5px;background:var(--lilas);border-radius:14px;padding:12px 14px;margin-bottom:14px;color:var(--nuit)}
+.accord{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:var(--grey);margin:2px 0 6px;cursor:pointer}
+.accord input{width:22px;height:22px;flex:none;accent-color:var(--nuit);margin-top:1px}
+.lien-conf{border:0;background:none;padding:0;color:var(--nuit);font-weight:700;text-decoration:underline;cursor:pointer}
+form .btn{margin-top:20px}
+.note{text-align:center;font-size:13.5px;color:var(--grey);margin-top:10px}
+#vue-envoye{text-align:center}
+#vue-envoye .env{width:112px;margin:2px auto 8px;display:block}
+#vue-envoye h2{font-size:27px;color:var(--nuit);margin-bottom:8px}
+#envoye-p{color:var(--grey);margin-bottom:16px;overflow-wrap:anywhere}
+#envoye-p b{color:var(--ink)}
+.suite{list-style:none;counter-reset:s;text-align:left;background:var(--lilas);border-radius:18px;padding:14px 16px;margin-bottom:14px;display:grid;gap:10px}
+.suite li{counter-increment:s;display:flex;gap:10px;font-size:14.5px;font-weight:600;color:var(--nuit)}
+.suite li::before{content:counter(s);flex:none;width:22px;height:22px;border-radius:50%;background:var(--corail);color:#fff;font-size:12px;display:grid;place-items:center}
+.spam{font-size:13px;color:var(--grey);margin-bottom:12px}
+.maquette{margin-top:14px;border:1.5px dashed var(--line);border-radius:18px;padding:14px}
+.maquette p{font-size:12.5px;color:var(--grey);margin-bottom:10px}
+dialog{border:0;border-radius:20px;padding:22px;width:min(420px,calc(100vw - 32px));margin:auto}
+dialog::backdrop{background:rgba(42,29,86,.6)}
+dialog h2{font-size:22px;color:var(--nuit);margin-bottom:8px}
+dialog p{font-size:14.5px;color:var(--grey);margin-bottom:14px}
+#envoye-t:focus{outline:none}
+@media (max-width:440px){.duo{grid-template-columns:1fr;gap:0}}
+@media (min-width:600px){.page{min-height:0;margin:32px auto;padding-bottom:32px}.feuille{border-radius:26px;padding:40px 44px 48px}.tete{padding:34px 44px 64px}}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="tete">
+    <div class="barre">
+      <a class="retour" id="retour" href="index.html">‹ Retour</a>
+      <a class="marque" href="https://yelema.ai" target="_blank" rel="noopener"><img id="logo" alt=""><span>Yelema</span></a>
+    </div>
+    <div class="qui">
+      <img class="portrait" id="portrait" alt="">
+      <div>
+        <p class="sur" id="metier"></p>
+        <h1 class="t dore" id="titre"></h1>
+        <p class="cadeau-t" id="cadeau"></p>
+      </div>
+    </div>
+  </header>
+
+  <main class="feuille">
+    <p class="etape" id="etape">Inscription</p>
+
+    <div id="vue-form">
+      <div class="onglets" role="tablist" aria-label="S'inscrire ou se connecter">
+        <button type="button" role="tab" id="o-inscription" aria-controls="f-inscription" data-vers="inscription">S'inscrire</button>
+        <button type="button" role="tab" id="o-connexion" aria-controls="f-connexion" data-vers="connexion">Se connecter</button>
+      </div>
+
+      <form id="f-inscription" novalidate>
+        <p class="intro" id="intro"></p>
+        <div class="duo">
+          <div class="champ">
+            <label for="prenom">Prénom</label>
+            <input id="prenom" autocomplete="given-name" maxlength="60" aria-describedby="prenom-err">
+            <p class="err" id="prenom-err"></p>
+          </div>
+          <div class="champ">
+            <label for="nomf">Nom</label>
+            <input id="nomf" autocomplete="family-name" maxlength="60" aria-describedby="nomf-err">
+            <p class="err" id="nomf-err"></p>
+          </div>
+        </div>
+        <div class="champ">
+          <label for="email">E-mail</label>
+          <input id="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" aria-describedby="email-aide email-err">
+          <p class="aide" id="email-aide">Il vous suffira pour revenir.</p>
+          <p class="err" id="email-err"></p>
+        </div>
+        <div class="champ">
+          <label for="entreprise">Entreprise</label>
+          <input id="entreprise" autocomplete="organization" maxlength="120" aria-describedby="entreprise-err">
+          <p class="err" id="entreprise-err"></p>
+        </div>
+        <div class="champ">
+          <label for="poste">Poste <span>(facultatif)</span></label>
+          <input id="poste" autocomplete="organization-title" maxlength="80" aria-describedby="poste-err">
+          <p class="err" id="poste-err"></p>
+        </div>
+        <div class="champ">
+          <label for="tel" id="tel-label">Téléphone <span>(facultatif)</span></label>
+          <input id="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="07 00 00 00 00" maxlength="30" aria-describedby="tel-aide tel-err">
+          <p class="aide" id="tel-aide"></p>
+          <p class="err" id="tel-err"></p>
+        </div>
+        <p class="pn-note" id="pn-note" hidden>Le prénom et l'âge de l'enfant vous seront demandés ensuite, dans votre espace personnel.</p>
+        <label class="accord">
+          <input type="checkbox" id="accord" aria-describedby="accord-err">
+          <span>J'accepte que Yelema utilise ces informations pour préparer mon cadeau et me contacter. <button type="button" class="lien-conf" id="conf">Confidentialité</button></span>
+        </label>
+        <p class="err" id="accord-err"></p>
+        <p class="err" id="envoi-err" role="alert"></p>
+        <button class="btn btn-or" type="submit">Ouvrir mes cadeaux</button>
+        <p class="note">Pas de mot de passe à retenir.</p>
+      </form>
+
+      <form id="f-connexion" novalidate hidden>
+        <p class="intro" id="intro-c"></p>
+        <div class="champ">
+          <label for="email-c">E-mail</label>
+          <input id="email-c" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" aria-describedby="email-c-err">
+          <p class="err" id="email-c-err"></p>
+        </div>
+        <p class="err" id="envoi-c-err" role="alert"></p>
+        <button class="btn btn-or" type="submit">Se connecter</button>
+      </form>
+      <p class="ou" id="ou" hidden><span>ou</span></p>
+      <form id="f-nom" novalidate hidden>
+        <div class="champ">
+          <label for="nom-r">Votre nom</label>
+          <input id="nom-r" autocomplete="family-name" maxlength="60" aria-describedby="nom-r-err">
+          <p class="err" id="nom-r-err"></p>
+        </div>
+        <div class="champ">
+          <label for="entreprise-r">Votre entreprise</label>
+          <input id="entreprise-r" autocomplete="organization" maxlength="120" aria-describedby="entreprise-r-err">
+          <p class="err" id="entreprise-r-err"></p>
+        </div>
+        <p class="err" id="envoi-r-err" role="alert"></p>
+        <button class="btn btn-b" type="submit">Entrer avec mon nom</button>
+        <p class="note">Pas encore inscrit ? <button type="button" class="lien-b" data-vers="inscription">S'inscrire</button></p>
+      </form>
+    </div>
+
+    <div id="vue-envoye" hidden>
+      <svg class="env" viewBox="0 0 120 96" aria-hidden="true">
+        <rect x="8" y="20" width="104" height="70" rx="12" fill="#F4F1FA" stroke="#36266A" stroke-width="3"/>
+        <path d="M11 26l49 38 49-38" fill="none" stroke="#36266A" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M60 22C50 6 30 4 30 14s18 10 30 8zM60 22c10-16 30-18 30-8s-18 10-30 8z" fill="#FFD25A" stroke="#C77D16" stroke-width="2.5"/>
+        <circle cx="60" cy="21" r="6" fill="#E9A21F" stroke="#C77D16" stroke-width="2"/>
+      </svg>
+      <h2 class="t" id="envoye-t" tabindex="-1">Vérifiez vos e-mails</h2>
+      <p id="envoye-p" role="status"></p>
+      <ol class="suite">
+        <li>Ouvrez l'e-mail envoyé par Yelema.</li>
+        <li>Touchez « Ouvrir mes cadeaux ».</li>
+        <li id="suite-3"></li>
+      </ol>
+      <p class="spam">Rien reçu ? Regardez dans vos courriers indésirables.</p>
+      <button type="button" class="btn btn-ligne" id="renvoyer" disabled></button>
+      <button type="button" class="lien-b" id="modifier">Modifier l'adresse</button>
+      <div class="maquette">
+        <p>Maquette : aucun e-mail n'est réellement envoyé.</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<dialog id="d-conf" aria-labelledby="d-conf-t">
+  <h2 class="t" id="d-conf-t">Confidentialité</h2>
+  <p>Texte à fournir avant la mise en ligne : quelles données sont collectées, pour quoi faire, pendant combien de temps, et comment les faire supprimer.</p>
+  <form method="dialog"><button class="btn btn-ligne">Fermer</button></form>
+</dialog>
+
+<script src="commun.js"></script>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var carte=YN.carte(), E=YN_EXPERTS[carte], pn=carte==="pere-noel";
+  var vise=YN.vise(), action=YN.params.get("action")||vise.action, demo=YN.params.has("demo"), onglet=vise.onglet==="connexion"?"connexion":"inscription";
+  var compte=demo?null:YN.lire();
+  var envoi=null, timer=null;
+  if(demo) envoi={email:YN.demo.email,mode:"inscription"};
+
+  document.documentElement.style.setProperty("--c",E.c);
+  $("logo").src=YN_IMG.logo;
+  $("portrait").src=YN_IMG[carte];
+  $("portrait").alt=E.p;
+  $("retour").href="/noel/carte/"+carte;
+  $("metier").textContent=E.metier;
+  $("titre").textContent=(pn?"Le Père Noël":E.p)+" vous attend";
+  $("cadeau").textContent="Votre cadeau : "+E.cadeau+", offert.";
+  $("intro").textContent=action==="appeler"?"Inscrivez-vous pour appeler "+E.nom+". Une minute suffit."
+    :action==="ecrire"?"Inscrivez-vous pour discuter avec "+E.nom+". Une minute suffit."
+    :"Inscrivez-vous pour recevoir votre cadeau. Une minute suffit.";
+  $("intro-c").textContent="Saisissez l'e-mail de votre inscription, ou votre nom et celui de votre entreprise.";
+  var NOTE={unknown:"Lien inconnu : connectez-vous avec votre e-mail, ou votre nom et votre entreprise.",not_open:"Votre coffret n'est pas encore ouvert : revenez à la date indiquée dans votre e-mail.",not_ready:"Vos Experts se préparent encore : réessayez dans quelques minutes.",closed:"Les 10 jours avec vos Experts sont terminés.",limited:"Trop d'essais. Réessayez dans quelques minutes.",unavailable:"Le service est momentanément indisponible : réessayez dans un instant."}[YN.params.get("lien")];
+  if(NOTE)$("envoi-c-err").textContent=NOTE;
+  $("suite-3").textContent="Créez avec "+E.nom+" et découvrez les 5 autres experts.";
+
+  if(pn){$("pn-note").hidden=false}
+  if(compte){$("email-c").value=compte.email||""}
+  if(demo){
+    $("email").value=YN.demo.email;$("email-c").value=YN.demo.email;
+    $("entreprise").value=YN.demo.entreprise;
+  }
+
+  /* validation */
+  var MAIL=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  var REGLES={
+    email:function(v){return !v?"Saisissez votre e-mail.":!MAIL.test(v)?"Vérifiez l'adresse, par exemple prenom@entreprise.ci.":""},
+    "email-c":function(v){return REGLES.email(v)},
+    tel:function(v){
+      if(!v) return "";
+      var n=v.replace(/[\s.\-]/g,"");
+      return /^0\d{9}$/.test(n)||/^\+\d{8,15}$/.test(n)?"":"Saisissez 10 chiffres, ou commencez par + pour un autre pays.";
+    },
+    prenom:function(v){return !v?"Saisissez votre prénom.":/[<>]/.test(v)?"Sans < ni >.":""},
+    nomf:function(v){return !v?"Saisissez votre nom.":/[<>]/.test(v)?"Sans < ni >.":""},
+    entreprise:function(v){return v?"":"Saisissez le nom de votre entreprise."},
+    poste:function(v){return /[<>]/.test(v)?"Sans < ni >.":""},
+    "nom-r":function(v){return !v?"Saisissez votre nom.":/[<>]/.test(v)?"Sans < ni >.":""},
+    "entreprise-r":function(v){return v?"":"Saisissez le nom de votre entreprise."},
+    accord:function(){return $("accord").checked?"":"Cochez cette case pour continuer."}
+  };
+  function verifier(id){
+    var el=$(id), msg=REGLES[id](el.value.trim());
+    $(id+"-err").textContent=msg;
+    if(msg) el.setAttribute("aria-invalid","true"); else el.removeAttribute("aria-invalid");
+    return !msg;
+  }
+  function verifierTout(ids){
+    var faux=ids.filter(function(id){return !verifier(id)});
+    if(faux.length) $(faux[0]).focus();
+    return !faux.length;
+  }
+  Object.keys(REGLES).forEach(function(id){
+    var el=$(id);
+    el.addEventListener(id==="accord"?"change":"input",function(){if(el.hasAttribute("aria-invalid"))verifier(id)});
+  });
+
+  /* envoi : l'inscription ouvre la session de l'entreprise (puis les Experts) ; la connexion envoie un lien par e-mail. */
+  function poster(url,corps){
+    return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corps),cache:"no-store",credentials:"same-origin"})
+      .then(function(r){return r.json().catch(function(){return {}}).then(function(d){return {ok:r.ok,d:d}})});
+  }
+  function occupe(form,oui){
+    var b=form.querySelector("button[type=submit]");
+    if(oui){b.dataset.t=b.textContent;b.disabled=true;b.textContent="Envoi…"}else{b.disabled=false;b.textContent=b.dataset.t||b.textContent}
+  }
+  function refus(errId,d,champs){
+    var e=(d&&d.error)||{}, champ=(champs||{})[e.field];
+    if(champ&&$(champ+"-err")){$(champ+"-err").textContent=e.message||"Vérifiez ce champ.";$(champ).setAttribute("aria-invalid","true");$(champ).focus()}
+    else $(errId).textContent=e.message||"L'envoi n'a pas abouti. Réessayez dans un instant.";
+  }
+  var RESEAU="Connexion impossible. Vérifiez votre réseau, puis réessayez.";
+  $("f-inscription").addEventListener("submit",function(e){
+    e.preventDefault();
+    $("envoi-err").textContent="";
+    if(!verifierTout(["prenom","nomf","email","entreprise","poste","tel","accord"]))return;
+    var v=function(id){return $(id).value.trim()};
+    entrer(this,"envoi-err","/noel/inscription",{firstName:v("prenom"),lastName:v("nomf"),email:v("email"),company:v("entreprise"),jobTitle:v("poste"),phone:v("tel"),consent:true},
+      {firstName:"prenom",lastName:"nomf",email:"email",company:"entreprise",jobTitle:"poste",phone:"tel",consent:"accord"});
+  });
+  /* Une réponse positive a ouvert la session : l'app, dont l'ancien compte de l'appareil est effacé à l'ouverture. */
+  function entrer(form,errId,url,corps,champs){
+    $(errId).textContent="";
+    occupe(form,true);
+    try{localStorage.setItem("yelema-cache-wipe","1")}catch(x){}
+    poster(url,corps)
+      .then(function(r){if(r.ok){location.assign("/");return}try{localStorage.removeItem("yelema-cache-wipe")}catch(x){}occupe(form,false);refus(errId,r.d,champs)})
+      .catch(function(){occupe(form,false);$(errId).textContent=RESEAU});
+  }
+  $("f-nom").addEventListener("submit",function(e){
+    e.preventDefault();
+    if(!verifierTout(["nom-r","entreprise-r"]))return;
+    entrer(this,"envoi-r-err","/noel/entrer",{lastName:$("nom-r").value.trim(),company:$("entreprise-r").value.trim()},{lastName:"nom-r",company:"entreprise-r"});
+  });
+  $("f-connexion").addEventListener("submit",function(e){
+    e.preventDefault();
+    $("envoi-c-err").textContent="";
+    if(!verifierTout(["email-c"]))return;
+    entrer(this,"envoi-c-err","/noel/entrer",{email:$("email-c").value.trim()},{email:"email-c"});
+  });
+
+  function compteARebours(){
+    var s=30, b=$("renvoyer");
+    clearInterval(timer);b.disabled=true;b.textContent="Renvoyer dans "+s+" s";
+    timer=setInterval(function(){
+      s-=1;
+      if(s<=0){clearInterval(timer);b.disabled=false;b.textContent="Renvoyer l'e-mail"}
+      else b.textContent="Renvoyer dans "+s+" s";
+    },1000);
+  }
+  $("renvoyer").addEventListener("click",compteARebours);
+  $("modifier").addEventListener("click",function(){
+    var m=envoi&&envoi.mode==="connexion"?"connexion":"inscription";
+    aller(m);
+    $(m==="connexion"?"email-c":"email").focus();
+  });
+
+  /* vues */
+  /* Une seule adresse (/noel) : l'onglet est un état de la page ; l'ancienne ancre #connexion reste comprise. */
+  function aller(v){onglet=v;if(location.hash)history.replaceState(null,"",location.pathname+location.search);vue()}
+  window.addEventListener("hashchange",vue);
+  function vue(){
+    var h=location.hash.slice(1);
+    if(h==="envoye"&&!envoi) h="";
+    if(h!=="inscription"&&h!=="connexion"&&h!=="envoye") h=onglet;
+    $("vue-form").hidden=h==="envoye";
+    $("vue-envoye").hidden=h!=="envoye";
+    $("etape").textContent=h==="envoye"?"Lien envoyé":h==="connexion"?"Connexion":"Inscription";
+    $("f-inscription").hidden=h!=="inscription";
+    $("f-connexion").hidden=h!=="connexion";
+    $("f-nom").hidden=$("ou").hidden=h!=="connexion";
+    $("o-inscription").setAttribute("aria-selected",h==="inscription");
+    $("o-connexion").setAttribute("aria-selected",h==="connexion");
+    if(h==="envoye"){
+      var p=$("envoye-p"), mail="<b>"+YN.esc(envoi.email)+"</b>";
+      p.innerHTML=envoi.mode==="connexion"
+        ?"Si "+mail+" est inscrite, vous y recevez un lien de connexion valable 24 heures."
+        :"Le lien de votre plateforme arrive à "+mail+". Il est valable 24 heures.";
+      compteARebours();
+      window.scrollTo(0,0);
+      $("envoye-t").focus({preventScroll:true});
+    }
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-vers]"),function(b){
+    b.addEventListener("click",function(){aller(b.getAttribute("data-vers"))});
+  });
+  $("conf").addEventListener("click",function(e){e.preventDefault();$("d-conf").showModal()});
+  window.addEventListener("hashchange",vue);
+  vue();
+})();
+</script>
+</body>
+</html>

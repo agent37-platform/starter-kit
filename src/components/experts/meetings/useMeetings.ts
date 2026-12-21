@@ -32,7 +32,7 @@ export function useMeetings(agentId: string, profile: string) {
       const params = new URLSearchParams({ profile });
       if (before) params.set("before", before);
       if (query) params.set("q", query);
-      return apiFetch<MeetingPage>(`${base}?${params.toString()}`);
+      return apiFetch<MeetingPage>(`${base}?${params.toString()}`, { headers: { "X-Yelema-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone } });
     },
     [base, profile]
   );

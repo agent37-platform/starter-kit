@@ -9,7 +9,7 @@ const FAILED = "Une erreur est survenue. Réessayez dans un instant.";
 
 // Pages a visitor reaches without a session: a 401 there is an answer to what they typed (a wrong
 // password, a spent link), not an expired session.
-const PUBLIC_PAGES = /^\/(login|reset-password|invite|espace-)/;
+const PUBLIC_PAGES = /^\/(login|reset-password|invite|noel(\/|$)|espace-)/;
 
 // The session ended while the page was open (expired, or the member was suspended): every call now
 // answers 401, and the screen would sit there with an error. Send the user to sign in instead, and

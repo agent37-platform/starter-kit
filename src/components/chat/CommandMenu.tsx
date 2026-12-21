@@ -40,6 +40,8 @@ export function CommandMenu({
   const shared = items.filter((c) => c.common);
   const row = (c: ExpertCommand) => {
     const i = items.indexOf(c);
+    // A command without a detail starts on the click: no example to copy (Leslie, 04/12).
+    const example = c.need ? c.example : "";
     return (
       <button
         key={c.cmd}
@@ -56,10 +58,10 @@ export function CommandMenu({
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-ink">{c.label}</span>
           {/* The sentence only when it says more than the name; the example always. */}
-          {(!c.phrase.startsWith(c.label) || c.example) && (
+          {(!c.phrase.startsWith(c.label) || example) && (
             <span className="block text-[12.5px] leading-snug text-ink-3">
               {!c.phrase.startsWith(c.label) && c.phrase}
-              {c.example && <span className="text-ink-2">{c.phrase.startsWith(c.label) ? "" : " "}Ex. : {c.example}</span>}
+              {example && <span className="text-ink-2">{c.phrase.startsWith(c.label) ? "" : " "}Ex. : {example}</span>}
             </span>
           )}
         </span>

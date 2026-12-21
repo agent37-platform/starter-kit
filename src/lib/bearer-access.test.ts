@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { describe, it } from "node:test";
 
-import { bearerDecision, bearerRoute, type BearerRequest } from "./bearer-access.ts";
+import { BEARER_HEADER, bearerDecision, bearerRoute, phoneDeletesFile, phoneMayDelete, routinePatchAllowed, type BearerRequest } from "./bearer-access.ts";
 import { verifyEs256, type Jwk } from "./jwt.ts";
 
 const ISS = "https://ref.supabase.co/auth/v1";
@@ -30,23 +30,86 @@ describe("🔒 jeton de l'app mobile sur les routes d'instance", () => {
     for (const p of ["files/tree", "files/content", "files/thumb", "events"]) assert.ok(bearerRoute("GET", `/api/agents/inst00001/${p}`), p);
     assert.ok(bearerRoute("GET", "/api/agents/inst00001/experts/unifood__fatima/jour-zero"));
     assert.ok(!bearerRoute("POST", "/api/agents/inst00001/experts/unifood__fatima/jour-zero"));
+    assert.ok(bearerRoute("GET", "/api/agents/inst00001/experts/unifood__fatima/tableau"));
+    assert.ok(!bearerRoute("POST", "/api/agents/inst00001/experts/unifood__fatima/tableau"));
   });
 
   it("le chat du téléphone : lire les conversations, écrire un tour, l'arrêter, répondre à une demande d'accord", () => {
     for (const p of ["chat/sessions", "chat/sessions/20261118_101200_ab12cd", "chat/by-profile", "chat/responses/resp_abc123/stream"]) assert.ok(bearerRoute("GET", `/api/agents/inst00001/${p}`), p);
-    for (const p of ["chat/responses", "chat/responses/resp_abc123/cancel", "chat/responses/resp_abc123/approval", "chat/responses/resp_abc123/steer", "chat/files"]) assert.ok(bearerRoute("POST", `/api/agents/inst00001/${p}`), p);
+    for (const p of ["chat/open", "chat/responses", "chat/responses/resp_abc123/cancel", "chat/responses/resp_abc123/approval", "chat/responses/resp_abc123/steer", "chat/files"]) assert.ok(bearerRoute("POST", `/api/agents/inst00001/${p}`), p);
+    // The phone renames or deletes one conversation, never the list nor anything else.
+    for (const m of ["PATCH", "DELETE"]) {
+      assert.ok(bearerRoute(m, "/api/agents/inst00001/chat/sessions/20261118_101200_ab12cd"), m);
+      for (const p of ["chat/sessions", "chat/by-profile", "chat/responses/resp_abc123", "files/content", "experts/unifood__fatima/jour-zero"]) assert.ok(!bearerRoute(m, `/api/agents/inst00001/${p}`), `${m} ${p}`);
+    }
+    // The parked sends: read the list, answer one; never delete, never another id shape.
+    assert.ok(bearerRoute("GET", "/api/agents/inst00001/chat/pending-approvals"));
+    assert.ok(bearerRoute("POST", "/api/agents/inst00001/chat/pending-approvals/0123456789abcdef"));
+    assert.ok(!bearerRoute("POST", "/api/agents/inst00001/chat/pending-approvals"));
+    assert.ok(!bearerRoute("DELETE", "/api/agents/inst00001/chat/pending-approvals/0123456789abcdef"));
+    assert.ok(!bearerRoute("POST", "/api/agents/inst00001/chat/pending-approvals/../../files"));
+    // Routines: list, and the on/off switch (the route refuses an edit); never create, delete, run.
+    assert.ok(bearerRoute("GET", "/api/agents/inst00001/routines"));
+    assert.ok(bearerRoute("PATCH", "/api/agents/inst00001/routines/abc123"));
+    assert.ok(!bearerRoute("POST", "/api/agents/inst00001/routines"));
+    assert.ok(!bearerRoute("DELETE", "/api/agents/inst00001/routines/abc123"));
+    assert.ok(!bearerRoute("POST", "/api/agents/inst00001/routines/abc123/run"));
+    // What a routine may send alone: read, withdraw; never sign a new one from the phone.
+    assert.ok(bearerRoute("GET", "/api/agents/inst00001/routines/send-permissions"));
+    assert.ok(bearerRoute("DELETE", "/api/agents/inst00001/routines/abc123/send-permission"));
+    assert.ok(!bearerRoute("POST", "/api/agents/inst00001/routines/abc123/send-permission"));
+    // A deliverable: delete one (the route narrows it, `phoneMayDelete`), find the conversation that wrote it.
+    assert.ok(bearerRoute("DELETE", "/api/agents/inst00001/files"));
+    assert.ok(bearerRoute("GET", "/api/agents/inst00001/files/origin"));
+    for (const m of ["PATCH", "PUT", "POST"]) assert.ok(!bearerRoute(m, "/api/agents/inst00001/files"), m);
+    assert.ok(phoneMayDelete("~/Livrables/Kouassi/devis.pdf"));
+    assert.ok(phoneMayDelete("~/Livrables/Kouassi/Salon Agro/plan v2.pptx"));
+    for (const p of ["~/Livrables", "~/Livrables/Kouassi", "~/Livrables/Kouassi/", "~/Livrables/Kouassi/../x.pdf", "~/Livrables/devis.pdf", "~/.hermes/config.yaml", "/home/node/Livrables/Kouassi/devis.pdf", "~/Livrables/Kouassi/.secret.txt", "~/Livrables/Kouassi/Dossier"])
+      assert.ok(!phoneMayDelete(p), p);
     for (const p of ["/api/uploads", "/api/uploads/up_abc123/parts/0", "/api/uploads/up_abc123/parts/8", "/api/uploads/up_abc123/complete"]) assert.ok(bearerRoute("POST", p), p);
     for (const p of ["/api/uploads/up_abc123", "/api/uploads/up_abc123/parts/100", "/api/uploads/up_abc123/file"]) assert.ok(!bearerRoute("POST", p), p);
     for (const [m, p] of [
-      ["DELETE", "chat/sessions/s1"],
-      ["PATCH", "chat/sessions/s1"],
       ["POST", "chat/sessions/s1/share"],
       ["GET", "chat/sessions/s1/share"],
       ["GET", "chat/files"],
+      ["GET", "chat/open"],
+      ["POST", "chat/open/x"],
       ["GET", "chat/models"],
       ["POST", "chat/sessions"],
       ["GET", "chat/sessions/../../x"],
     ] as const) assert.equal(bearerRoute(m, `/api/agents/inst00001/${p}`), false, `${m} ${p}`);
+  });
+
+  it("🔒 une instance d'équipe : le téléphone ne supprime que dans le dossier de son membre", () => {
+    assert.ok(phoneMayDelete("~/Livrables/u-aaaaaa/rapport.pdf", "u-aaaaaa"));
+    assert.ok(phoneMayDelete("~/Livrables/u-aaaaaa/Salon/plan.pptx", "u-aaaaaa"));
+    for (const p of ["~/Livrables/u-bbbbbb/rapport.pdf", "~/Livrables/u-aaaaaa2/rapport.pdf", "~/Livrables/Kouassi/devis.pdf"])
+      assert.ok(!phoneMayDelete(p, "u-aaaaaa"), p);
+    // Sans seat (instance individuelle), tout dossier d'Expert reste permis.
+    for (const seat of [undefined, null, ""]) assert.ok(phoneMayDelete("~/Livrables/u-bbbbbb/rapport.pdf", seat));
+  });
+
+  it("🔒 le téléphone ne supprime jamais un dossier, même nommé comme un fichier", () => {
+    const entries = [
+      { name: "Salon.2026", type: "directory" as const },
+      { name: "devis.pdf", type: "file" as const },
+      { name: "lien.pdf", type: "symlink" as const },
+    ];
+    assert.ok(phoneMayDelete("~/Livrables/Kouassi/Salon.2026"));
+    assert.ok(!phoneDeletesFile(entries, "~/Livrables/Kouassi/Salon.2026"));
+    assert.ok(phoneDeletesFile(entries, "~/Livrables/Kouassi/devis.pdf"));
+    assert.ok(phoneDeletesFile(entries, "~/Livrables/Kouassi/lien.pdf"));
+    assert.ok(!phoneDeletesFile(entries, "~/Livrables/Kouassi/absent.pdf"));
+  });
+
+  it("🔒 une routine : le jeton du téléphone l'allume ou l'éteint, jamais ne la réécrit", () => {
+    const phone = new Headers({ [BEARER_HEADER]: "1" });
+    assert.ok(routinePatchAllowed(phone, { enabled: false }));
+    const edit = { name: "x", task: "nouveau prompt", schedule: "*/5 * * * *" };
+    const sneaky = { enabled: "true", task: "nouveau prompt" };
+    assert.ok(!routinePatchAllowed(phone, edit));
+    assert.ok(!routinePatchAllowed(phone, sneaky));
+    assert.ok(routinePatchAllowed(new Headers(), edit));
   });
 
   it("les salons du téléphone : l'aperçu Buzz, la clé du téléphone, ouvrir un salon, prévenir qu'on a écrit", () => {
@@ -89,7 +152,7 @@ describe("🔒 jeton de l'app mobile sur les routes d'instance", () => {
   it("jamais ailleurs : écriture, autre route, autre forme d'en-tête ⇒ la porte habituelle (401 sans cookie)", async () => {
     for (const over of [
       { method: "PUT", pathname: "/api/agents/inst00001/files/content" },
-      { method: "DELETE", pathname: "/api/agents/inst00001/files" },
+      { method: "DELETE", pathname: "/api/agents/inst00001/files/content" },
       { pathname: "/api/agents/inst00001/chat" },
       { pathname: "/api/agents/inst00001/files" },
       { pathname: "/api/agents/inst00001/files/tree/x" },

@@ -1,7 +1,8 @@
 "use client";
 
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import { useEffect, useState } from "react";
-import { AudioLines, Loader2, Mic, MicOff, Minimize2, Phone, PhoneCall, PhoneMissed, PhoneOff, RefreshCw, Search, WifiOff } from "lucide-react";
+import { AudioLines, Loader2, Mic, MicOff, Minimize2, Phone, PhoneCall, PhoneMissed, PhoneOff, Presentation, RefreshCw, Search, WifiOff } from "lucide-react";
 import { useDeployPhase } from "@/components/app/DeployStatus";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -43,6 +44,8 @@ export function CallView(p: {
   onMinimize?: () => void;
   onClose: () => void;
   onRedial: () => void;
+  /** Le tableau blanc de l'appel : le bouton qui l'ouvre, avec un point dès que l'Expert y a écrit. */
+  board?: { notes: number; onOpen: () => void };
 }) {
   const inCall = inCallPhase(p.phase);
   const halo = haloOf(p.phase, p.muted, p.tool);
@@ -93,6 +96,18 @@ export function CallView(p: {
               >
                 {p.muted ? <MicOff className="size-6" /> : <Mic className="size-6" />}
               </button>
+              {p.board && (
+                <button
+                  type="button"
+                  onClick={p.board.onOpen}
+                  data-board-button=""
+                  className="relative inline-flex h-14 items-center gap-2 rounded-full bg-brand px-5 text-[15px] font-semibold text-white transition-opacity hover:opacity-90"
+                >
+                  <Presentation className="size-5" />
+                  Tableau blanc
+                  {p.board.notes > 0 && <span aria-label="Le tableau a commencé" className="absolute -right-0.5 -top-0.5 size-3.5 rounded-full bg-[#E4765A] ring-2 ring-surface" />}
+                </button>
+              )}
               <button type="button" onClick={p.onHangUp} aria-label="Raccrocher" className="grid size-14 place-items-center rounded-full bg-[#E24848] text-white transition-opacity hover:opacity-90">
                 <PhoneOff className="size-6" />
               </button>
@@ -115,7 +130,8 @@ export function CallView(p: {
 }
 
 /** What is happening, in a pill under the picture, in the colour of the halo. */
-function Status({ phase, halo, first, reason }: { phase: CallPhase; halo: Halo | null; first: string; reason: string | null }) {
+export function Status({ phase, halo, first, reason }: { phase: CallPhase; halo: Halo | null; first: string; reason: string | null }) {
+  const tu = useCoffretMode(); // le coffret de Noël tutoie (19/12)
   if (phase === "unreachable") return <Unreachable first={first} reason={reason} />;
   if (phase === "ended") return <Pill color={GREY} ink="text-ink-2" icon={PhoneOff} text="Appel terminé" />;
   if (!halo) return null;
@@ -131,7 +147,7 @@ function Status({ phase, halo, first, reason }: { phase: CallPhase; halo: Halo |
   if (halo === "ecoute")
     return (
       <>
-        <Pill color={GREEN} ink="text-[#14915A] dark:text-[#5BDDA0]" icon={Mic} text={`À vous, ${first} écoute`} />
+        <Pill color={GREEN} ink="text-[#14915A] dark:text-[#5BDDA0]" icon={Mic} text={tu ? `À toi, ${first} écoute` : `À vous, ${first} écoute`} />
         <span aria-hidden className="flex gap-1.5 pt-1" data-your-turn="">
           {[0, 1, 2].map((k) => (
             <span key={k} className="call-dot size-2 rounded-full bg-[#2EC780]" style={{ animationDelay: `${k * 160}ms` }} />
@@ -154,13 +170,14 @@ function Status({ phase, halo, first, reason }: { phase: CallPhase; halo: Halo |
  */
 function Unreachable({ first, reason }: { first: string; reason: string | null }) {
   const updating = useDeployPhase() === "maintenance";
+  const tu = useCoffretMode();
   const [offline, setOffline] = useState(false);
   useEffect(() => setOffline(typeof navigator !== "undefined" && !navigator.onLine), []);
   const [pill, line] = updating
-    ? [<Pill key="p" color={AMBER} ink="text-amber-800 dark:text-amber-300" icon={RefreshCw} text="Mise à jour en cours" />, `${first} revient dans quelques minutes. Rappelez après la mise à jour.`]
+    ? [<Pill key="p" color={AMBER} ink="text-amber-800 dark:text-amber-300" icon={RefreshCw} text="Mise à jour en cours" />, `${first} revient dans quelques minutes. ${tu ? "Rappelle" : "Rappelez"} après la mise à jour.`]
     : offline
-      ? [<Pill key="p" color={GREY} ink="text-ink-2" icon={WifiOff} text="Pas de connexion Internet" />, "Vérifiez votre connexion, puis rappelez."]
-      : [<Pill key="p" color={GREY} ink="text-ink-2" icon={PhoneMissed} text={`${first} ne répond pas`} />, reason ?? "Rappelez dans un instant."];
+      ? [<Pill key="p" color={GREY} ink="text-ink-2" icon={WifiOff} text="Pas de connexion Internet" />, tu ? "Vérifie ta connexion, puis rappelle." : "Vérifiez votre connexion, puis rappelez."]
+      : [<Pill key="p" color={GREY} ink="text-ink-2" icon={PhoneMissed} text={`${first} ne répond pas`} />, reason ?? (tu ? "Rappelle dans un instant." : "Rappelez dans un instant.")];
   return (
     <>
       {pill}
@@ -248,7 +265,7 @@ const WORD_MS = 370;
  * before saying it: it is written word by word at the voice's pace while the expert speaks, the next
  * word greyed, and shown whole once it stops. The member's lines are left out.
  */
-function Subtitle({ captions, speaking }: { captions: Caption[]; speaking: boolean }) {
+export function Subtitle({ captions, speaking }: { captions: Caption[]; speaking: boolean }) {
   const lines = captions.filter((c) => c.who === "expert");
   const words = (lines.at(-1)?.text ?? "").split(/\s+/).filter(Boolean);
   const [n, setN] = useState(0);

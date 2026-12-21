@@ -1,4 +1,5 @@
 import "server-only";
+import { INTERRUPTED } from "./auto-send";
 import { branding } from "@/config/branding";
 import { ApiError } from "@/lib/http";
 import { companyContacts, recipientsOf, type CompanyDirectory, type SendOptions, type SendRequest } from "./audience";
@@ -22,9 +23,12 @@ export interface SendPorts {
 
 type ChosenSender = { kind: "expert"; expert: ExpertMailbox } | { kind: "connected"; account: ConnectedMailbox };
 
-const INTERRUPTED = "L’envoi a été interrompu. Vérifiez la boîte d’envoi avant de renvoyer.";
 
-const failed = (record: MeetingRecord, reason: string, at: string): MeetingRecord => ({ ...record, pending: null, lastFailure: { at, reason } });
+const failed = (record: MeetingRecord, reason: string, at: string): MeetingRecord => ({
+  ...record,
+  pending: null,
+  lastFailure: { at, reason, tries: (record.lastFailure?.tries ?? (record.lastFailure ? 1 : 0)) + 1 },
+});
 
 function chosenSender(request: SendRequest, options: SenderOptions): ChosenSender {
   if (request.sender.kind === "expert") {
@@ -60,7 +64,7 @@ export async function sendMinutes(scope: MeetingScope, id: string, request: Send
   const participants = minutes.contacts.map((c) => c.email);
   const recipients = recipientsOf(request.audience, {
     me: ports.me,
-    company: request.audience.company ? companyContacts(participants, await ports.company()) : [],
+    company: request.audience.company || request.audience.externals ? companyContacts(participants, await ports.company()) : [],
     participants,
   });
   if (!recipients.ok) {
@@ -69,11 +73,9 @@ export async function sendMinutes(scope: MeetingScope, id: string, request: Send
       : new ApiError(400, "too_many", "Cinquante destinataires au plus par envoi.");
   }
 
-  if (!stored.frame) throw new ApiError(409, "not_published", "La page du compte rendu n’est pas encore publiée.");
   const email: MinutesEmail = {
-    ...minutesEmail(minutes, stored.byline, stored.frame.url),
+    ...minutesEmail(minutes, stored.byline),
     html: minutesEmailHtml(minutes, stored, {
-      link: stored.frame.url,
       origin: ports.origin,
       timeZone: request.timeZone,
       appName: branding.appName,

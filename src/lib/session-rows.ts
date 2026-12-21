@@ -1,10 +1,10 @@
 import type { ChatSession } from "../components/chat/types.ts";
 import type { RoutineSession } from "./activity.ts";
 import { DEFAULT_PROFILE, isProfileId } from "./profile-id.ts";
-import { kanbanWork } from "./kanban-notice.ts";
+import { kanbanTaskOpening, kanbanWork } from "./kanban-notice.ts";
 import { isMemoryRun, routineOfSession, type RunOutcome } from "./routines.ts";
 import { sessionTitle } from "./session-title.ts";
-import { isSystemSession } from "./system-sessions.ts";
+import { isEmptySession, isSystemSession } from "./system-sessions.ts";
 import type { SessionSummary } from "./types.ts";
 import { callStartOf, callTitle, isCallSession, isVoiceSession } from "./voice-sessions.ts";
 
@@ -17,24 +17,45 @@ export type Outcomes = ReadonlyMap<string, RunOutcome>;
 const activeAt = (s: SessionSummary) => s.last_active ?? s.started_at ?? 0;
 
 export const BACKGROUND_LABEL = "Tâche de fond";
+/** A task another Expert (Djénéba, most often) handed over: a conversation of its own. */
+export const HANDED_LABEL = "Tâche confiée";
 
-/** Whether a conversation is the one Hermes opens to run a background task (« work kanban task t_… »). */
+/** Whether a conversation is the one Hermes opens to run a background task (« work kanban task t_… », or one that
+ * opens on the task's sheet « # Kanban task t_…: titre », Leslie 07/12 : « on comprend pas que c'est une tâche »). */
 export function isBackgroundSession(s: Pick<SessionSummary, "preview" | "title">): boolean {
-  return kanbanWork(s.preview ?? "") !== null || kanbanWork(s.title ?? "") !== null;
+  return kanbanWork(s.preview ?? "") !== null || kanbanWork(s.title ?? "") !== null || kanbanTaskOpening(s.preview ?? "") !== null;
 }
 
-// Its name: the title Hermes gave it when it reads as words, else « Tâche de fond ».
+// Its name: the title Hermes gave it when it reads as words, else the task's own title from its sheet, else
+// « Tâche de fond » (07/12 : « la convo n'a pas de nom »).
 function backgroundName(s: SessionSummary): string {
   const t = (s.title ?? "").trim();
-  return t && kanbanWork(t) === null ? `${BACKGROUND_LABEL} : ${t}` : BACKGROUND_LABEL;
+  if (t && kanbanWork(t) === null && kanbanTaskOpening(t) === null) return `${BACKGROUND_LABEL} : ${t}`;
+  const sheet = kanbanTaskOpening(s.preview ?? "")?.title;
+  return sheet ? `${BACKGROUND_LABEL} : ${sheet}` : BACKGROUND_LABEL;
 }
 
-/** The rail: a routine run is a conversation only once it is known to have delivered; a background task's sits with the routines. */
+const taskOf = (s: SessionSummary) => kanbanWork(s.preview ?? "") ?? kanbanWork(s.title ?? "") ?? kanbanTaskOpening(s.preview ?? "")?.taskId ?? null;
+
+/** The rail: a routine run is a conversation only once it is known to have delivered. A task handed over by another
+ * Expert is a conversation of its own, its latest run only, named « Tâche confiée : … »; its earlier runs sit
+ * with the routines, as before (a new conversation at each update was noise). */
 export function railOf(data: readonly SessionSummary[], outcomes: Outcomes): ChatSession[] {
+  const latest = new Map<string, SessionSummary>();
+  for (const s of data) {
+    const task = isBackgroundSession(s) ? taskOf(s) : null;
+    if (task && activeAt(s) >= activeAt(latest.get(task) ?? s)) latest.set(task, s);
+  }
   return data
-    .filter((s) => (isCallSession(s.preview) || !isVoiceSession(s.preview)) && !isMemoryRun(s) && !isSystemSession(s))
+    .filter((s) => (isCallSession(s.preview) || !isVoiceSession(s.preview, s.title)) && !isMemoryRun(s) && !isSystemSession(s) && !isEmptySession(s))
     .filter((s) => routineOfSession(s) === null || outcomes.get(s.id) === "sent")
-    .map((s) => isBackgroundSession(s) ? { session_id: s.id, title: s.title ?? null, last_active: activeAt(s), routine: backgroundName(s), background: true } : ({
+    .map((s) => isBackgroundSession(s) ? (() => {
+      const task = taskOf(s);
+      const name = backgroundName(s);
+      return task && latest.get(task) === s
+        ? { session_id: s.id, title: name.replace(BACKGROUND_LABEL, HANDED_LABEL), last_active: activeAt(s), routine: null, handed: true }
+        : { session_id: s.id, title: s.title ?? null, last_active: activeAt(s), routine: name, background: true };
+    })() : ({
       session_id: s.id,
       // A call's conversation is named by its date, not by its transcript's first words.
       title: isCallSession(s.preview) ? callTitle(callStartOf(s.preview) ?? (s.started_at ? s.started_at * (s.started_at < 1e12 ? 1000 : 1) : null)) : sessionTitle(s.title, s.preview),
@@ -46,9 +67,13 @@ export function railOf(data: readonly SessionSummary[], outcomes: Outcomes): Cha
 
 /** The latest routine runs, newest first; a run whose outcome is not read yet is `pending`. */
 export function runsOf(data: readonly SessionSummary[], outcomes: Outcomes, max = RUNS_PER_PROFILE): RoutineSession[] {
+  // A task handed over rings like a routine's run: a dot on the Expert, a pop-up, a notification.
+  const handed = new Map(railOf(data, outcomes).filter((r) => r.handed).map((r) => [r.session_id, r.title ?? HANDED_LABEL]));
   return data
     .filter((s) => !isMemoryRun(s) && !isSystemSession(s))
     .flatMap((s) => {
+      const task = handed.get(s.id);
+      if (task) return [{ session_id: s.id, routine: task, last_active: activeAt(s), message_count: s.message_count ?? null, silent: false }];
       const routine = routineOfSession(s);
       if (routine === null) return [];
       const o = outcomes.get(s.id);

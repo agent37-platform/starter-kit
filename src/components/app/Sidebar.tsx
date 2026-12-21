@@ -1,5 +1,6 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -9,6 +10,7 @@ import {
   ArrowRight,
   Blocks,
   ChevronDown,
+  Inbox,
   Lock,
   MessagesSquare,
   PanelLeftClose,
@@ -22,6 +24,7 @@ import { useWorkspace } from "@/components/WorkspaceProvider";
 import { EnterpriseSidebar } from "@/components/enterprise/EnterpriseSidebar";
 import { usePublicConfig } from "@/components/PublicConfigProvider";
 import { useSalonsOpen } from "@/components/app/useSalonsOpen";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import { AccountMenu } from "@/components/AccountMenu";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { ExpertItem } from "@/components/experts/ExpertItem";
@@ -37,6 +40,8 @@ import type { Expert } from "@/lib/types";
 import { cycleKind, expertRank, isDjeneba } from "@/lib/expert-cycle";
 import { cn } from "@/lib/utils";
 import { expertPath } from "@/lib/expert-tabs";
+import { useATraiter } from "@/components/a-traiter/ATraiterProvider";
+import { badgeText } from "@/lib/a-traiter";
 
 // Le haut du menu : « Nouvelle conversation » (l'accueil et sa barre de chat), en couleur, puis
 // Rechercher (Ctrl K) et Intégrations. Recruter n'est plus au menu (Leslie, 23/10) ; sa page reste à
@@ -52,7 +57,9 @@ export function Sidebar(props: SidebarProps) {
 
 function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
   const pathname = usePathname();
-  const salons = useSalonsOpen(usePublicConfig().echanges);
+  // Un coffret de Noël ne montre personne d'autre : ni salons, ni équipe.
+  const coffret = useCoffretMode();
+  const salons = useSalonsOpen() && !coffret;
   // Lit at the click, before the next page is there.
   const here = useShownPath();
   const { current } = useWorkspace();
@@ -64,8 +71,11 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
   // Djénéba heads « Mes Experts », always in sight; the others follow the catalogue, cycle by cycle.
   const experts = [...installed].sort((a, b) => expertRank(a) - expertRank(b));
   const ownAgentId = useOwnAgentId();
+  const toHandle = badgeText(useATraiter().inbox.count);
   // The first Experts as the menu shows them are read ahead: page, conversations and models.
-  const shown = groupByCycle(experts).flatMap((g) => g.experts);
+  // Un coffret de Noël : les Experts en une seule liste, sans titres de cycles (Leslie, 14/12).
+  const groups = coffret ? [{ cycle: null, experts }] : groupByCycle(experts);
+  const shown = groups.flatMap((g) => g.experts);
   const ahead = new Set(shown.slice(0, READ_AHEAD).map((e) => `${e.agentId}:${e.profileId}`));
   useReadAhead(shown);
   useWarmMenu(ownAgentId, shown);
@@ -105,6 +115,9 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
             // sa case, avec une petite marge, menu ouvert ou replié.
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logoUrl} alt="" className="size-10 shrink-0 rounded-xl bg-surface object-contain p-0.5" />
+          ) : coffret ? (
+            // Coffret de Noël sans logo connu : le Y de Yelema plutôt qu'une initiale (Leslie, 15/12, option B).
+            <Image src="/yelema_y_violet.svg" alt="" width={40} height={40} className="size-10 shrink-0" />
           ) : (
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand font-display text-lg font-bold text-on-brand">
               {(current?.name?.trim()[0] ?? "?").toUpperCase()}
@@ -113,7 +126,11 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
           {!collapsed && (
             <span className="min-w-0">
               <b className="block truncate text-[15px] text-ink">{current?.name ?? "…"}</b>
-              <span className="block text-[11px] text-ink-3">Espace de travail</span>
+              {coffret ? (
+                <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#B8892A] dark:text-[#E8C766]">Coffret de Noël</span>
+              ) : (
+                <span className="block text-[11px] text-ink-3">Espace de travail</span>
+              )}
             </span>
           )}
         </Link>
@@ -130,6 +147,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
       <Link
         href="/"
         onClick={onNavigate}
+        data-tour="nav-new"
         title="Nouvelle conversation"
         className={cn(
           "mb-1.5 flex min-h-11 items-center gap-2.5 rounded-xl bg-brand px-3 text-sm font-semibold text-on-brand transition-opacity hover:opacity-90",
@@ -144,6 +162,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
         onClick={openSearch}
         onPointerEnter={warmSearch}
         onFocus={warmSearch}
+        data-tour="nav-search"
         title="Rechercher (Ctrl K)"
         className={cn("flex min-h-10 items-center gap-2.5 rounded-[11px] px-2.5 text-sm font-semibold transition-colors text-ink-2 hover:bg-soft", collapsed && RAIL_SQUARE)}
       >
@@ -155,9 +174,36 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
           </>
         )}
       </button>
-      <Link
+      {!coffret && (
+        <Link
+          href="/a-traiter"
+          onClick={onNavigate}
+          title={toHandle ? `À traiter (${toHandle})` : "À traiter"}
+          className={cn(
+            "relative flex min-h-10 items-center gap-2.5 rounded-[11px] px-2.5 text-sm font-semibold transition-colors",
+            here.startsWith("/a-traiter") ? "bg-soft-2 text-ink" : "text-ink-2 hover:bg-soft",
+            collapsed && RAIL_SQUARE
+          )}
+        >
+          <Inbox className="size-5 shrink-0" strokeWidth={1.9} />
+          {!collapsed && "À traiter"}
+          {toHandle && (
+            <span
+              aria-label={`${toHandle} à traiter`}
+              className={cn(
+                "grid h-5 min-w-5 place-items-center rounded-full bg-orange-600 px-1.5 text-[11.5px] font-bold text-white",
+                collapsed ? "absolute -right-0.5 -top-0.5" : "ml-auto"
+              )}
+            >
+              {toHandle}
+            </span>
+          )}
+        </Link>
+      )}
+      {(!coffret || current?.role === "admin") && <Link
         href="/integrations"
         onClick={onNavigate}
+        data-tour="nav-integrations"
         className={cn(
           "flex min-h-10 items-center gap-2.5 rounded-[11px] px-2.5 text-sm font-semibold transition-colors",
           here.startsWith("/integrations") ? "bg-soft-2 text-ink" : "text-ink-2 hover:bg-soft",
@@ -166,11 +212,12 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
       >
         <Blocks className="size-5 shrink-0" strokeWidth={1.9} />
         {!collapsed && "Intégrations"}
-      </Link>
+      </Link>}
       {salons && (
         <Link
           href="/echanges"
           onClick={onNavigate}
+          data-tour="nav-salons"
           className={cn(
             "flex min-h-10 items-center gap-2.5 rounded-[11px] px-2.5 text-sm font-semibold transition-colors",
             here.startsWith("/echanges") ? "bg-soft-2 text-ink" : "text-ink-2 hover:bg-soft",
@@ -181,10 +228,11 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
           {!collapsed && "Salons"}
         </Link>
       )}
-      {current?.access === "equipe" && (
+      {current?.access === "equipe" && !coffret && (
         <Link
           href="/equipe"
           onClick={onNavigate}
+          data-tour="nav-equipe"
           className={cn(
             "flex min-h-10 items-center gap-2.5 rounded-[11px] px-2.5 text-sm font-semibold transition-colors",
             here.startsWith("/equipe") ? "bg-soft-2 text-ink" : "text-ink-2 hover:bg-soft",
@@ -201,10 +249,10 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
       {/* An employee with the company chat only has no Experts: no empty heading then. */}
       {collapsed && experts.length > 0 && <div className="my-2 h-px w-8 shrink-0 bg-line" aria-hidden />}
       {!collapsed && experts.length > 0 && (
-        <div className="px-2.5 pt-4 pb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-3">Mes Experts</div>
+        <div data-tour="nav-experts" className="px-2.5 pt-4 pb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-3">Mes Experts</div>
       )}
 
-      {groupByCycle(experts).map((g) => {
+      {groups.map((g) => {
         const folded =
           !collapsed && g.cycle !== null && (cycleChoice[g.cycle.key] ?? (experts.length > FOLD_FROM && !g.experts.some(isActive)));
         // Folded, a cycle shows the faces of its Experts instead of a count (Leslie, 02/11, option C).
@@ -251,7 +299,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
                   onNavigate={onNavigate}
                   readAhead={ahead.has(`${e.agentId}:${e.profileId}`)}
                   className={g.cycle && !collapsed ? "pl-4" : undefined}
-                  showCycle={!g.cycle}
+                  showCycle={!g.cycle && !coffret}
                 />
               ))}
           </div>
@@ -265,12 +313,14 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
         </p>
       )}
 
-      {!collapsed && ownAgentId && <CompanyChats agentId={ownAgentId} pathname={pathname} onNavigate={onNavigate} />}
+      {/* Le coffret n'a pas de chat d'entreprise (Leslie, 14/12). */}
+      {!collapsed && ownAgentId && !coffret && <CompanyChats agentId={ownAgentId} pathname={pathname} onNavigate={onNavigate} />}
 
       {!collapsed && (
         <Link
           href="/conversations"
           onClick={onNavigate}
+          data-tour="nav-conversations"
           className={cn(
             "mt-3 flex min-h-10 items-center gap-1.5 rounded-[11px] px-2.5 text-sm font-semibold transition-colors",
             here.startsWith("/conversations") ? "bg-soft-2 text-ink" : "text-ink-2 hover:bg-soft"
@@ -364,10 +414,10 @@ function CompanyChats({ agentId, pathname, onNavigate }: { agentId: string; path
           key={s.session_id}
           href={`${home}?session=${encodeURIComponent(s.session_id)}`}
           onClick={onNavigate}
-          title={s.title || "Nouvelle conversation"}
+          title={renamed(s.title) || "Nouvelle conversation"}
           className="flex min-h-9 items-center gap-1.5 rounded-[11px] px-2.5 text-[13px] font-medium text-ink-2 hover:bg-soft"
         >
-          <span className="truncate">{s.title || "Nouvelle conversation"}</span>
+          <span className="truncate">{renamed(s.title) || "Nouvelle conversation"}</span>
           {pinnedIds.has(s.session_id) && <Pin className="ml-auto size-3.5 shrink-0 text-ink-3" aria-label="Épinglée" />}
         </Link>
           ))}

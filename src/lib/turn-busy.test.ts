@@ -15,9 +15,8 @@ describe("turn busy", () => {
   });
 
   it("joins as send does: text steers into the turn, files or a waiting queue go after it", () => {
-    assert.equal(joinMode(true, 0, 0), "steer");
-    assert.equal(joinMode(true, 1, 0), "queue");
-    assert.equal(joinMode(true, 0, 1), "queue");
-    assert.equal(joinMode(false, 0, 0), "queue");
+    assert.equal(joinMode(0, 0), "steer");
+    assert.equal(joinMode(1, 0), "queue");
+    assert.equal(joinMode(0, 1), "queue");
   });
 });

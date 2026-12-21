@@ -9,13 +9,15 @@ import { useWorkspace } from "@/components/WorkspaceProvider";
 import { COMPOSIO_LOGOS_ORIGIN } from "@/lib/integration-catalog";
 import { cn } from "@/lib/utils";
 
+// In Leslie's order (05/12): what gives the experts tools first (Connecteurs, MCP, Accès aux sites), then where they
+// are reached (Canaux, E-mails), then the model they run on.
 const TABS = [
   { href: "/integrations/connecteurs", label: "Connecteurs", exact: false, adminOnly: false },
+  { href: "/integrations/mcp", label: "MCP", exact: false, adminOnly: false },
+  { href: "/integrations/identifiants", label: "Accès aux sites", exact: false, adminOnly: false, backoffice: true },
   { href: "/integrations/canaux", label: "Canaux", exact: false, adminOnly: false },
   { href: "/integrations/emails", label: "E-mails", exact: false, adminOnly: true, backoffice: true },
   { href: "/integrations/modeles", label: "Modèles", exact: false, adminOnly: false, backoffice: true },
-  { href: "/integrations/mcp", label: "MCP", exact: false, adminOnly: false },
-  { href: "/integrations/identifiants", label: "Accès aux sites", exact: false, adminOnly: false, backoffice: true },
 ];
 
 // Le cadre des intégrations : ce qui se branche sur les experts. Aperçu n'a plus d'onglet (ses chiffres iront dans
@@ -69,6 +71,7 @@ export default function IntegrationsLayout({ children }: { children: React.React
               <Link
                 key={tab.href}
                 href={tab.href}
+                data-tour={`int-tab-${tab.href.split("/").pop()}`}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "-mb-px shrink-0 border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors",

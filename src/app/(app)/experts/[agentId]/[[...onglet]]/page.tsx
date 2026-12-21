@@ -5,6 +5,7 @@ import { openConversation } from "@/lib/conversation-token";
 import { movedTabPath, parseAgentRoute, resolveProfile } from "@/lib/expert-tabs";
 import { movedExpertPath } from "@/lib/instance-moves";
 import { AgentWorkspace } from "@/components/AgentWorkspace";
+import { ExpertRetry } from "@/components/experts/ExpertRetry";
 import { initialThread } from "@/lib/first-screen-server";
 
 // A thread id as it rides `?session=` (Agent37 or Hermes): anything else is never sent to the instance.
@@ -28,14 +29,16 @@ export default async function AgentWorkspacePage({
   if (moved) redirect(moved);
 
   // One grammar, shared with the client SPA: an unknown tab or extra segments 404 here.
+  // An address this grammar does not know opens the Expert's chat rather than a dead end (Leslie, 30/11).
   const route = parseAgentRoute(onglet);
-  if (route === null) notFound();
+  if (route === null) redirect(`/experts/${encodeURIComponent(agentId)}`);
 
   // Through the back office the page is its member's own instance or nothing: its answer for the
   // caller's instance says so, without another round of "who is this".
   if (authViaBackoffice()) {
     const row = await backofficeAgentRow();
-    if (!row) notFound();
+    // Back office late on this load: asked again, then home; never « Page introuvable » (Leslie, 30/11).
+    if (!row) return <ExpertRetry />;
     // The member's instance was switched: the old address (open tab, bookmark) leads to the new one.
     if (row.agent37_id !== agentId) redirect(movedExpertPath(row.agent37_id, onglet, await searchParams));
     const profileId = route.profileId && (resolveProfile(route.profileId, row.profiles ?? []) ?? route.profileId);

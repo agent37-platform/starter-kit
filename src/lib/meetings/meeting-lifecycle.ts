@@ -6,7 +6,6 @@ import { CONTENT_TYPES, meetingsRoot, writeText, type MeetingScope } from "./dri
 import { bylineOf, consentMessage, identityOf, runTurn, type MeetingRequester } from "./expert-turns";
 import { parseMeetingLink } from "./link";
 import { logFailure } from "./log";
-import { preparePage, singlePublish } from "./meeting-page";
 import { createRecord, newId, readRecord, updateRecord, writtenMeeting } from "./meeting-store";
 import { ownsBot, phaseOf, processingSettled } from "./phase";
 import { minutesInstruction } from "./prompt";
@@ -150,7 +149,6 @@ export function createLifecycle(bots: MeetingBots) {
   async function rewrite(scope: MeetingScope, id: string, defer: Defer): Promise<MeetingView> {
     const { folder, record, minutes } = await writtenMeeting(scope, id);
     if (meetingStatus(record, minutes, Date.now()) !== "stalled") throw new ApiError(409, "not_stalled", "Le compte rendu est déjà en cours de rédaction.");
-    if (minutes) return meetingView(await preparePage(scope, folder, record, minutes, defer, singlePublish(), true), minutes, Date.now());
     const now = new Date().toISOString();
     const claim = await updateRecord(scope, folder, (r) => (r.phase === "writing" ? { ...r, sessionId: r.sessionId ?? newId(), askedAt: now, askFailed: false } : null));
     if (!claim?.changed) throw new ApiError(409, "not_stalled", "Le compte rendu est déjà en cours de rédaction.");

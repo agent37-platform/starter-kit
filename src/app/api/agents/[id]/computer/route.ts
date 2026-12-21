@@ -14,9 +14,9 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(_request: Request, { params }: Ctx) {
   try {
     const { id } = await params;
-    await requireAgentAccess(id);
+    // The access check and the member's instance are read together, not one after the other (two back-office trips).
+    const [, instance] = await Promise.all([requireAgentAccess(id), currentInstance().catch(() => null)]);
     // A member of a team instance never sees the shared desktop: their own experts' tabs, streamed.
-    const instance = await currentInstance().catch(() => null);
     if (instance?.id === id && instance.seat?.includes("u-")) return json(await agent37.screen(id));
     const signed = new URL((await agent37.signedUrl(id, 6901, 60)).url);
     return json({ ws: `wss://${signed.host}/websockify?a37_token=${encodeURIComponent(signed.searchParams.get("a37_token") ?? "")}`, kind: "vnc" });

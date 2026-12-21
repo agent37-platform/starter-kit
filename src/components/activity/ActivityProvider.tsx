@@ -1,9 +1,16 @@
 "use client";
 
+import { HANDED_LABEL } from "@/lib/session-rows";
+import { firstTime } from "@/lib/announced-once";
+import { proposalBody, proposalLabel, proposalLine, proposalTitle } from "@/lib/proposals";
+import { lastAnswer } from "@/components/chat/thread-peek";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
+import { useChatMarks } from "@/components/conversations/useChatMarks";
+import { noteHome, teamProposalTitle, updatesHost, type NoteRef } from "@/lib/team-updates";
+import { UPDATES_SESSION } from "@/lib/updates";
 import { readNotifyPrefs } from "@/lib/notify-prefs";
 import {
   EMPTY_ACTIVITY,
@@ -21,7 +28,6 @@ import {
   parsePersisted,
   persistedFor,
   remember,
-  routineDoneTitle,
   routineFinished,
   startTurn,
   view,
@@ -41,13 +47,17 @@ import { useRoutinePoll } from "./useRoutinePoll";
 import { useTurnWatch } from "./useTurnWatch";
 import { alertInTab } from "./DeliverableWatcher";
 import { responsePath } from "@/lib/api-paths";
-import { answerOutcome } from "@/lib/approval";
-import { addPending, dropPending, openPending, pendingLine, type PendingApproval } from "@/lib/pending-approvals";
+import { answerOutcome, type ApprovalChoice } from "@/lib/approval";
+import { keepAccord } from "@/components/approvals/useAccords";
+import { addPending, dropPending, openPending, pendingLine, replaceHeld, type PendingApproval } from "@/lib/pending-approvals";
 import { systemNotify } from "./system-notify";
+import { parkedAfterRun } from "./parked-sends";
 
 const STORAGE_PREFIX = "yelema.activity.";
 const GROUP_TOAST = "activity";
 const GROUP_MS = 6000;
+// « Plus tard » under a proposal, quieter than « Voir ».
+const LATER_STYLE = { background: "transparent", color: "var(--ink-2)", boxShadow: "inset 0 0 0 1px var(--line)" };
 
 export interface ChatPresence {
   open: (sessionId: string) => void;
@@ -69,12 +79,14 @@ export interface ActivityActions {
   asked: (p: PendingApproval, shown: boolean) => void;
   /** Answered, refused or past its time, wherever it was. */
   settled: (requestId: string) => void;
+  /** The sends one expert parked and that still wait, as just read: said in the bell and the rail, no pop-up. */
+  held: (agentId: string, profile: string | null, items: PendingApproval[]) => void;
 }
 
 /** The agreements waiting, for the bell: answered from it, wherever the member is (Leslie, 26/11). */
 export interface PendingApprovals {
   items: PendingApproval[];
-  answer: (p: PendingApproval, choice: "once" | "deny") => Promise<void>;
+  answer: (p: PendingApproval, choice: ApprovalChoice) => Promise<void>;
   open: (p: PendingApproval) => void;
 }
 
@@ -120,6 +132,11 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const loadedRef = useRef(new Set<string>());
   const presenceRef = useRef(new Map<string, ChatPresence>());
   const expertsRef = useRef(experts);
+  // With Djénéba installed, a proposal not taken up yet opens her Updates, from the bell and from its pop-up (Leslie, 14/12).
+  const { marks } = useChatMarks();
+  const host = useMemo(() => updatesHost(experts), [experts]);
+  const homeRef = useRef<(n: NoteRef) => ReturnType<typeof noteHome>>((n) => noteHome(n, null, undefined));
+  homeRef.current = (n: NoteRef) => noteHome(n, host, marks.dug);
   expertsRef.current = experts;
   // Not kept across reloads: past a few minutes the instance has refused by itself.
   const [pending, setPending] = useState<PendingApproval[]>([]);
@@ -207,14 +224,16 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     (n: Notice, text: string, routine?: string) => {
       const expert = expertsRef.current.find((e) => expertKey(e.agentId, e.profileId) === expertKey(n.agentId, n.profile));
       const name = expert?.displayName ?? (n.profile ? expertDisplayName(n.profile) : "Votre Expert");
+      const home = homeRef.current(n);
       const title =
-        n.kind === "routine" ? `${routineDoneTitle(routine)} (${name})` : n.kind === "failed"
+        n.kind === "routine" ? (home.updates ? teamProposalTitle(name, routine) : proposalTitle(name, routine)) : n.kind === "failed"
             ? isAccountToTopUp(text)
               ? "Votre compte d’IA est à recharger"
               : `${name} : la réponse a échoué`
             : `${name} a répondu`;
-      const body = n.kind === "reply" || isAccountToTopUp(text) ? excerpt(text) || undefined : undefined;
-      const open = () => openConversation(n.agentId, n.profile, n.sessionId);
+      // A proposal says what it brings up (else its routine), a reply its first words.
+      const body = n.kind === "routine" ? (home.updates ? text || undefined : proposalBody(name, text, routine) || undefined) : n.kind === "reply" || isAccountToTopUp(text) ? excerpt(text) || undefined : undefined;
+      const open = () => (home.updates ? openConversation(home.agentId, home.profile, UPDATES_SESSION) : openConversation(n.agentId, n.profile, n.sessionId));
       // A kind the user switched off in Paramètres stays in the bell but no longer pops up.
       if (!readNotifyPrefs()[n.kind]) return;
       if (n.toast && n.kind === "failed") {
@@ -228,7 +247,13 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           // The expert's face stands in for the icon of a reply or a routine.
           // eslint-disable-next-line @next/next/no-img-element
           const icon = expert?.photoUrl ? <img src={expert.photoUrl} alt="" className="toast-face" /> : undefined;
-          toast(title, { ...ends, description: body, icon, action: { label: "Ouvrir", onClick: open } });
+          toast(title, {
+            ...ends,
+            description: body,
+            icon,
+            action: { label: n.kind === "routine" ? "Voir" : "Ouvrir", onClick: open },
+            ...(n.kind === "routine" ? { cancel: { label: "Plus tard", onClick: () => undefined }, cancelButtonStyle: LATER_STYLE, className: "toast-proposal", duration: Math.max(GROUP_MS, 12000) } : {}),
+          });
         } else {
           toast(`${count} nouvelles notifications`, {
             ...ends,
@@ -243,6 +268,14 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     [openConversation]
   );
 
+  // A turn that ended or was stopped waits for nothing any more: its requests leave the bell with it.
+  const unask = useCallback((responseId: string | null | undefined) => {
+    if (responseId) setPending((l) => (l.some((p) => p.responseId === responseId) ? l.filter((p) => p.responseId !== responseId) : l));
+  }, []);
+
+  // A routine's run may set a send aside for the member (plan routines-envois-autorises R7): bell + announcement.
+  const announcedRef = useRef(new Set<string>());
+  const actionsRef = useRef<ActivityActions | null>(null);
   const actions = useMemo<ActivityActions>(
     () => ({
       start: (t) => {
@@ -254,9 +287,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         // A turn that ended may have written deliverables (unless the stream says so itself).
         const agentId = stateRef.current.turns[id]?.agentId;
         if (agentId && !instanceEvents.heard(agentId, "files.changed")) driveChanged(agentId);
-        // A turn that ended waits for nothing any more.
-        const responseId = stateRef.current.turns[id]?.responseId;
-        if (responseId) setPending((l) => (l.some((p) => p.responseId === responseId) ? l.filter((p) => p.responseId !== responseId) : l));
+        unask(stateRef.current.turns[id]?.responseId);
         const text = cleanReply(raw);
         const now = Date.now();
         const r = finishTurn(stateRef.current, id, outcome, source, visible(), now);
@@ -264,7 +295,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         if (r.notice) announce(r.notice, text);
       },
       detach: (id) => commit(detachTurn(stateRef.current, id)),
-      drop: (id) => commit(dropTurn(stateRef.current, id)),
+      drop: (id) => {
+        unask(stateRef.current.turns[id]?.responseId);
+        commit(dropTurn(stateRef.current, id));
+      },
       view: (key, previous) => {
         // An unmounting chat clears the view only if a newer one has not claimed it already.
         if (key === null && previous !== undefined && stateRef.current.viewing !== previous) return;
@@ -298,19 +332,44 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         setPending((l) => dropPending(l, requestId));
         toast.dismiss(`accord-${requestId}`);
       },
+      held: (agentId, profile, items) => setPending((l) => replaceHeld(l, agentId, profile, items)),
       routineDone: (key, routine, sessionId, at, loud, silent = false) => {
         const ref = parseConvKey(key);
+        // A task handed over goes on being read while it works and when the member answers: announced once.
+        if (routine.startsWith(HANDED_LABEL) && !firstTime(typeof localStorage === "undefined" ? null : localStorage, "yelema.handed-announced", `${key}:${sessionId}`)) return;
+        if (ref) {
+          void parkedAfterRun(ref.agentId, ref.profile, announcedRef.current).then((r) => {
+            if (!r) return;
+            setPending((l) => replaceHeld(l, ref.agentId, ref.profile, r.held));
+            r.fresh.forEach((p) => actionsRef.current?.asked(p, false));
+          });
+        }
         // Nothing to report: a line in the bell, no conversation and no pop-up (Leslie, 28/10: « juste une notif »).
         if (ref && !silent && !instanceEvents.heard(ref.agentId, "files.changed")) driveChanged(ref.agentId);
-        if (ref && !silent) presenceRef.current.get(expertKey(ref.agentId, ref.profile))?.addSession({ session_id: sessionId, title: routine, last_active: at, routine });
+        // A task handed over is a conversation of the rail, never a routine's run (it would read as a proposal).
+        const handed = routine.startsWith(HANDED_LABEL);
+        if (ref && !silent) presenceRef.current.get(expertKey(ref.agentId, ref.profile))?.addSession(handed ? { session_id: sessionId, title: routine, last_active: at, routine: null, handed } : { session_id: sessionId, title: routine, last_active: at, routine });
         const now = Date.now();
         const r = routineFinished(stateRef.current, key, visible(), now, silent);
         commit(r.notice ? remember(r.state, r.notice, "", routine, now, silent) : r.state);
-        if (r.notice && loud && !silent) announce(r.notice, "", routine);
+        const notice = r.notice;
+        if (!notice || silent) return;
+        // What it proposes, read from its answer (that read also prepares its opening); unread, the routine's name.
+        // Its subject (the name the engine gave the run) titles the notification, as on a phone (Leslie, 06/12).
+        const say = (line: string, subject = routine) => {
+          if (line) commit(remember(stateRef.current, notice, line, subject, now));
+          if (loud) announce(notice, line, subject);
+        };
+        if (!ref) return say("");
+        lastAnswer(ref.agentId, ref.profile, sessionId).then(
+          ({ text, title }) => say(proposalLine(cleanReply(text)), proposalLabel({ title, routine })),
+          () => say("")
+        );
       },
     }),
-    [announce, commit, load, openConversation]
+    [announce, commit, load, openConversation, unask]
   );
+  actionsRef.current = actions;
 
   // Past their time, they leave the bell on their own.
   useEffect(() => {
@@ -337,6 +396,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           return;
         }
         actions.settled(p.requestId);
+        if (outcome === "answered") void keepAccord(p.agentId, p.profile, p.message, choice);
         if (outcome === "expired") toast("Cette demande n’attendait plus : l’Expert n’a rien fait.");
       },
       open: (p) => p.sessionId && openConversation(p.agentId, p.profile, p.sessionId),
@@ -350,7 +410,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       open: (item) => {
         commit(markRead(stateRef.current, [item.key]));
         // A run with nothing to report is no conversation (Leslie, 29/10): its line has nothing to open.
-        if (!item.silent) openConversation(item.agentId, item.profile, item.sessionId);
+        if (item.silent) return;
+        const home = homeRef.current(item);
+        if (home.updates) openConversation(home.agentId, home.profile, UPDATES_SESSION);
+        else openConversation(item.agentId, item.profile, item.sessionId);
       },
       markAllRead: () => commit(markRead(stateRef.current, null)),
       markRead: (keys) => commit(markRead(stateRef.current, keys)),

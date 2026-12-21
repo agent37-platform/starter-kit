@@ -54,15 +54,15 @@ function blocks(text: string): Block[] {
   return out;
 }
 
-/** Le libellé d'un lien nu : ce qu'il ouvre, jamais l'adresse entière. */
-export function linkLabel(href: string): string {
+/** Ce qu'ouvre un lien connu (« Ouvrir le tableur », « Ouvrir dans Gmail »), sinon null. */
+export function knownLinkLabel(href: string): string | null {
   let u: URL;
   try {
     u = new URL(href);
   } catch {
-    return href;
+    return null;
   }
-  const host = u.hostname.replace(/^www\./, '');
+  const host = u.hostname.replace(/^www\./, '').toLowerCase();
   const path = u.pathname;
   if (host === 'docs.google.com') {
     if (path.startsWith('/presentation')) return 'Ouvrir la présentation';
@@ -73,6 +73,25 @@ export function linkLabel(href: string): string {
   if (host === 'drive.google.com') return path.includes('/folders/') ? 'Ouvrir le dossier' : 'Ouvrir le fichier';
   if (/(^|\.)(zoom\.us|meet\.google\.com|teams\.microsoft\.com)$/.test(host)) return 'Rejoindre la réunion';
   if (/(^|\.)calendly\.com$/.test(host)) return 'Choisir un créneau';
+  // Un brouillon ou un mail cité par l'Expert (BYD, 14/12 : « mail.google.com » seul ne disait pas ce qu'on ouvrait).
+  if (host === 'mail.google.com') return 'Ouvrir dans Gmail';
+  if (/^outlook\.(office|office365|live)\.com$/.test(host)) return 'Ouvrir dans Outlook';
+  if (host.endsWith('.github.io')) return 'Ouvrir la page';
+  return null;
+}
+
+/** Le libellé d'un lien nu : ce qu'il ouvre, jamais l'adresse entière. */
+export function linkLabel(href: string): string {
+  const known = knownLinkLabel(href);
+  if (known) return known;
+  let u: URL;
+  try {
+    u = new URL(href);
+  } catch {
+    return href;
+  }
+  const host = u.hostname.replace(/^www\./, '');
+  const path = u.pathname;
   const rest = path === '/' ? '' : path.length > 24 ? path.slice(0, 22) + '…' : path;
   return host + rest;
 }

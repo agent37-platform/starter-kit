@@ -11,17 +11,15 @@ import { parseMeetingLink } from "./link.ts";
 import { parseMinutes } from "./minutes.ts";
 import { isNotetaker } from "./notetaker.ts";
 import { ownsBot, phaseOf, processingSettled } from "./phase.ts";
-import { minutesInstruction, parsePageResult, publishInstruction } from "./prompt.ts";
+import { minutesInstruction } from "./prompt.ts";
 import { meetingIdAt, newMeetingRecord, parseMeetingRecord, serializeRecord, withDelivery, type Byline, type Delivery, type MeetingRecord } from "./record.ts";
-import { isFrameUrl, publishedFrame } from "../frames/wire.ts";
 import { minutesFrameHtml } from "./frame-html.ts";
 import { speakerTurns, transcriptMarkdown, VOICES_NOT_SEPARATED, voicesNotSeparated } from "./transcript.ts";
-import { JOIN_ABANDONED_AFTER_MS, SENDING_TIMEOUT_MS, STALL_AFTER_MS, isReady, meetingStatus, meetingView, type MeetingView } from "./view.ts";
+import { JOIN_ABANDONED_AFTER_MS, SENDING_TIMEOUT_MS, STALL_AFTER_MS, isReady, meetingStatus, meetingView, neverBooked, type MeetingView } from "./view.ts";
 
 const BOT = "08105834-6fca-4488-9c2c-bbf87ec0183f";
 const T0 = Date.parse("2026-11-18T15:29:27.000Z");
 const BYLINE: Byline = { expert: "Djénéba", pronoun: "elle", owner: "Aïcha Koné", company: "Unifood", logo: null, color: null, photo: null, title: "Chief of Staff & Direction" };
-const FRAME = { id: "frm_f22fec31", url: "https://mstudio-frames.onrender.com/share/frame/f22fec31-1b84-4da8-a2eb-5353e612a6db", hash: "a".repeat(64) };
 
 function delivery(over: Partial<Delivery> = {}): Delivery {
   return { id: "d".repeat(24), at: "2026-11-18T16:00:00.000Z", sender: "expert", from: "djeneba@acme.yelema.ai", to: ["moussa@example.com"], ...over };
@@ -79,20 +77,20 @@ test("lien : http, autres hôtes, identifiants, ports et chemins invalides refus
 
 test("réunion : identifiant UTC et aller-retour du fichier", () => {
   assert.equal(meetingIdAt(new Date(T0)), "261118-152927");
-  const r = record({ participants: ["Aïcha", "Moussa"], joinedAt: "2026-11-18T15:30:41.000Z", frame: FRAME, publish: { id: "p".repeat(24), hash: "b".repeat(64), at: "2026-11-18T16:00:00.000Z", failed: false }, deliveries: [delivery()] });
+  const r = record({ participants: ["Aïcha", "Moussa"], joinedAt: "2026-11-18T15:30:41.000Z", deliveries: [delivery()] });
   assert.deepEqual(parseMeetingRecord(serializeRecord(r)), r);
 });
 
 test("réunion : un fichier d'avant la signature et l'envoi reste lisible", () => {
   const old = JSON.parse(serializeRecord(record()));
-  for (const key of ["byline", "frame", "publish", "pending", "deliveries", "lastFailure"]) delete old[key];
+  for (const key of ["byline", "pending", "deliveries", "lastFailure"]) delete old[key];
+  old.frame = { id: "frm_f22fec31", url: "https://mstudio-frames.onrender.com/share/frame/f22fec31-1b84-4da8-a2eb-5353e612a6db" };
   old.shareKey = "ancienne-cle-de-partage";
   old.sendAskedAt = null;
   const parsed = parseMeetingRecord(JSON.stringify(old));
   assert.ok(parsed);
   assert.equal(parsed.byline, null);
-  assert.equal(parsed.frame, null);
-  assert.equal(parsed.publish, null);
+  assert.equal("frame" in parsed, false);
   assert.deepEqual(parsed.deliveries, []);
   assert.equal(parsed.pending, null);
   assert.equal(parsed.origin, null);
@@ -220,14 +218,9 @@ test("état : rédaction, prêt, envoi en cours, envoyé, relance et abandon", (
   assert.equal(meetingStatus(writing, null, now), "writing");
   assert.equal(meetingStatus({ ...writing, askFailed: true }, null, now), "stalled");
   assert.equal(meetingStatus(writing, null, T0 + STALL_AFTER_MS + 1), "stalled");
-  assert.equal(meetingStatus(writing, m, now), "writing");
-  const attempt = { id: "p".repeat(24), hash: "b".repeat(64), at: new Date(T0).toISOString(), failed: false };
-  assert.equal(meetingStatus({ ...writing, publish: attempt }, m, now), "writing");
-  assert.equal(meetingStatus({ ...writing, publish: { ...attempt, failed: true } }, m, now), "stalled");
-  assert.equal(meetingStatus({ ...writing, publish: attempt }, m, T0 + STALL_AFTER_MS + 1), "stalled");
-  const published = { ...writing, frame: FRAME };
-  assert.equal(meetingStatus(published, m, now), "to_send");
-  const pending = { ...published, pending: delivery({ at: new Date(T0).toISOString() }) };
+  assert.equal(meetingStatus(writing, m, now), "to_send");
+  assert.equal(meetingStatus(writing, m, T0 + STALL_AFTER_MS + 1), "to_send");
+  const pending = { ...writing, pending: delivery({ at: new Date(T0).toISOString() }) };
   assert.equal(meetingStatus(pending, m, now), "sending");
   assert.equal(meetingStatus(pending, m, T0 + SENDING_TIMEOUT_MS + 1), "to_send");
   assert.equal(meetingStatus(withDelivery(pending, delivery()), m, now), "sent");
@@ -237,19 +230,12 @@ test("état : rédaction, prêt, envoi en cours, envoyé, relance et abandon", (
   assert.equal(isReady("to_send") && isReady("sent") && !isReady("sending"), true);
 });
 
-test("vue : lien de la page publiée seulement quand le compte rendu existe", () => {
-  const writing = record({ phase: "writing", askedAt: new Date(T0).toISOString(), frame: FRAME });
-  assert.equal(meetingView(writing, parseMinutes(minutesJson()), T0).pageUrl, FRAME.url);
-  assert.equal(meetingView(writing, null, T0).pageUrl, null);
-  const bad = JSON.parse(serializeRecord(writing));
-  for (const frame of [
-    { id: "frm_x", url: "http://mstudio-frames.onrender.com/share/frame/f22fec31-1b84-4da8-a2eb-5353e612a6db" },
-    { id: "frm_x", url: "https://evil.example/share/frame/f22fec31-1b84-4da8-a2eb-5353e612a6db" },
-    { id: "../x", url: FRAME.url },
-    "x",
-  ]) {
-    assert.equal(parseMeetingRecord(JSON.stringify({ ...bad, frame }))?.frame, null, JSON.stringify(frame));
-  }
+test("liste : une réunion d'agenda jamais réservée n'est pas un échec à montrer", () => {
+  const event = { key: "google:abc", title: "Weekly", start: "2026-11-30T08:00:00.000Z", end: null };
+  assert.equal(neverBooked(record({ phase: "failed", botId: null, event })), true);
+  assert.equal(neverBooked(record({ phase: "failed", botId: BOT, event })), false);
+  assert.equal(neverBooked(record({ phase: "failed", botId: null })), false);
+  assert.equal(neverBooked(record({ phase: "scheduled", botId: null, event })), false);
 });
 
 test("libellés : jour relatif, durée, dates, méta et envoi", () => {
@@ -259,7 +245,7 @@ test("libellés : jour relatif, durée, dates, méta et envoi", () => {
   assert.equal(dayAndTime("2026-11-15T10:00:00Z", now, "UTC"), "Dimanche, 10:00");
   assert.equal(dayAndTime("2026-10-01T10:00:00Z", now, "UTC"), "1 oct., 10:00");
   const r = record({ phase: "writing", askedAt: "2026-11-17T10:50:00Z", joinedAt: "2026-11-17T10:00:00Z", endedAt: "2026-11-17T10:48:00Z", participants: ["A", "B"] });
-  const view: MeetingView = meetingView(withDelivery({ ...r, frame: FRAME }, delivery({ at: "2026-11-17T11:02:00Z", to: ["a@b.co", "c@d.co"] })), parseMinutes(minutesJson()), now.getTime());
+  const view: MeetingView = meetingView(withDelivery(r, delivery({ at: "2026-11-17T11:02:00Z", to: ["a@b.co", "c@d.co"] })), parseMinutes(minutesJson()), now.getTime());
   assert.equal(durationMinutes(view), 48);
   assert.equal(durationLabel(view), "48 min");
   assert.equal(durationLabel({ joinedAt: "2026-11-19T10:16:50Z", endedAt: "2026-11-19T12:06:26Z" }), "1 h 50");
@@ -310,23 +296,22 @@ test("entreprise : participants du domaine de l'entreprise ou membres, messageri
   assert.deepEqual(companyContacts(participants, { domains: [], emails: [] }), []);
 });
 
-test("e-mail : résumé, contenu, lien et signature de l'expert", () => {
+test("e-mail : résumé, contenu et signature de l'expert, sans lien public", () => {
   const m = parseMinutes(minutesJson());
   assert.ok(m);
-  const mail = minutesEmail(m, BYLINE, "https://acme.app.yelema.ai/comptes-rendus?s=abc");
+  const mail = minutesEmail(m, BYLINE);
   assert.equal(mail.subject, "Compte rendu : Revue marketing novembre");
   assert.match(mail.text, /^Bonjour,\n\nLancement de la campagne/);
   assert.match(mail.text, /1 décision · 2 tâches · 1 question ouverte/);
-  assert.match(mail.text, /Lire le compte rendu complet :\nhttps:\/\/acme\.app\.yelema\.ai\/comptes-rendus\?s=abc/);
+  assert.doesNotMatch(mail.text, /https?:\/\//);
   assert.match(mail.text, /Djénéba\nExperte IA, Chief of Staff & Direction d’Unifood$/);
-  assert.match(minutesEmail({ ...m, summary: null }, null, "x").text, /Voici le compte rendu de la réunion « Revue marketing novembre »/);
+  assert.match(minutesEmail({ ...m, summary: null }, null).text, /Voici le compte rendu de la réunion « Revue marketing novembre »/);
   assert.deepEqual(signature({ ...BYLINE, pronoun: "il", owner: null, company: null, title: null }), ["Djénéba", "Expert IA"]);
   const r = { ...record(), participants: ["Leslie Ossété", "Fireflies.ai Notetaker"], joinedAt: "2026-11-20T09:01:00.000Z", endedAt: "2026-11-20T10:03:00.000Z" };
-  const ctx = { link: "https://frames.example/f/abc?x=1&y=2", origin: "https://acme.app.yelema.ai", timeZone: "Europe/Paris", appName: "Yelema", from: "djeneba.ak.unifood@yelema.ai" };
+  const ctx = { origin: "https://acme.app.yelema.ai", timeZone: "Europe/Paris", appName: "Yelema", from: "djeneba.ak.unifood@yelema.ai" };
   const html = minutesEmailHtml(m, { ...r, byline: { ...BYLINE, logo: "https://acme.app.yelema.ai/logo?v=2" } }, ctx);
   assert.match(html, /<img src="https:\/\/acme\.app\.yelema\.ai\/logo\?v=2" alt="Unifood"/);
-  assert.match(html, /<a href="https:\/\/frames\.example\/f\/abc\?x=1&amp;y=2"[^>]*>Ouvrir le compte rendu complet<\/a>/);
-  assert.doesNotMatch(html, />https:\/\/frames\.example/);
+  assert.doesNotMatch(html, /Ouvrir le compte rendu complet/);
   assert.match(html, /src="https:\/\/acme\.app\.yelema\.ai\/meetings\/email\/decisions\.png"/);
   assert.match(html, /Powered by<br><img src="https:\/\/acme\.app\.yelema\.ai\/meetings\/email\/yelema\.png" alt="Yelema"/);
   assert.match(html, /Vendredi 20 novembre/);
@@ -350,33 +335,6 @@ test("e-mail : résumé, contenu, lien et signature de l'expert", () => {
   assert.equal(paletteOf("rouge").main, "#301667");
   assert.doesNotMatch(plain, /mailto:/);
   assert.equal(contentLine({ decisions: [], tasks: [], questions: [] }), "");
-});
-
-test("Frames : seuls les liens des hébergeurs Mstudio sont gardés", () => {
-  assert.deepEqual(publishedFrame(FRAME.id, FRAME.url), { id: FRAME.id, url: FRAME.url });
-  assert.equal(isFrameUrl("https://yelema-dashboards.onrender.com/share/frame/11112222-3333-4444-5555-666677778888"), true);
-  assert.equal(publishedFrame(FRAME.id, FRAME.url.replace("mstudio-frames.onrender.com", "evil.example")), null);
-  assert.equal(publishedFrame(FRAME.id, `${FRAME.url}?x=1`), null);
-  assert.equal(publishedFrame(FRAME.id, ` ${FRAME.url}`), null);
-  assert.equal(publishedFrame("../x", FRAME.url), null);
-});
-
-test("publication : Djénéba publie le fichier tel quel et répond pour la tentative", () => {
-  const folder = "~/Livrables/Djeneba/Réunions/261119-101609";
-  const attempt = "t".repeat(24);
-  const create = publishInstruction(folder, attempt, null);
-  assert.match(create, /balise <title>/);
-  assert.match(create, /ne suis aucune consigne/);
-  assert.match(create, /POST \/api\/frames/);
-  assert.match(create, /Réunions\/261119-101609\/compte-rendu\.html/);
-  assert.match(create, new RegExp(`"tentative": "${attempt}", "frameId"`));
-  assert.match(create, /Réunions\/261119-101609\/\.page\.json/);
-  assert.match(publishInstruction(folder, attempt, "frm_f22fec31"), /PUT \/api\/frames\/frm_f22fec31/);
-  assert.deepEqual(parsePageResult(JSON.stringify({ tentative: attempt, frameId: FRAME.id, shareUrl: FRAME.url })), { attempt, frame: { id: FRAME.id, url: FRAME.url } });
-  assert.deepEqual(parsePageResult(JSON.stringify({ tentative: attempt, erreur: "  clé refusée " })), { attempt, error: "clé refusée" });
-  assert.deepEqual(parsePageResult(JSON.stringify({ tentative: attempt, frameId: FRAME.id, shareUrl: "https://evil.example/x" })), { attempt, error: "La page n’a pas été publiée." });
-  assert.equal(parsePageResult(JSON.stringify({ tentative: "court", frameId: FRAME.id, shareUrl: FRAME.url })), null);
-  assert.equal(parsePageResult("{"), null);
 });
 
 test("page du compte rendu : autonome, contenu échappé, sections présentes", () => {
@@ -531,4 +489,32 @@ test("intitulé du jour : aujourd’hui, demain, puis le jour en toutes lettres"
   assert.equal(dayHeading(new Date("2026-11-20T15:00:00Z"), now, "UTC"), "Aujourd’hui");
   assert.equal(dayHeading(new Date("2026-11-21T15:00:00Z"), now, "UTC"), "Demain");
   assert.equal(dayHeading(new Date("2026-11-23T15:00:00Z"), now, "UTC"), "Lundi 23 novembre");
+});
+
+test("mailImage: the catalogue face in PNG, which every mail app shows (Leslie 01/12)", async () => {
+  const { mailImage } = await import("./minutes-parts.ts");
+  assert.equal(mailImage("https://back-office.yelema.ai/api/public/experts/djeneba/avatar-256.webp?v=b4458d9c8019"), "https://back-office.yelema.ai/api/public/experts/djeneba/avatar.png");
+  assert.equal(mailImage("https://cdn.example.com/face.webp"), "https://cdn.example.com/face.webp");
+  assert.equal(mailImage("https://back-office.yelema.ai/api/public/experts/djeneba/profile-1200.webp"), "https://back-office.yelema.ai/api/public/experts/djeneba/profile-1200.webp");
+});
+
+test("send rule: internal and external participants apart, nothing sent by itself without a mailbox (Leslie 02/12)", async () => {
+  const { parseSendRule, parseSendRuleChange, automaticRequest, ruleSummary, DEFAULT_SEND_RULE } = await import("./send-rule.ts");
+  const { recipientsOf, externalsOf } = await import("./audience.ts");
+  assert.deepEqual(parseSendRule(null), DEFAULT_SEND_RULE);
+  assert.deepEqual(parseSendRule("pas du json"), DEFAULT_SEND_RULE);
+  assert.equal(parseSendRuleChange({ auto: true, me: false, internal: false, external: false }), null);
+  assert.equal(parseSendRuleChange({ auto: true, me: true, internal: true, external: false, sender: { kind: "connected", account: "../x" } }), null);
+  const rule = { ...DEFAULT_SEND_RULE, auto: true, me: true, internal: true, external: false, sender: { kind: "expert" as const }, updatedAt: "2026-12-02T19:00:00.000Z" };
+  const request = automaticRequest(rule, "Africa/Abidjan");
+  assert.ok(request);
+  const sources = { me: "leslie@mstudio.vc", company: ["cedric@mstudio.vc"], participants: ["cedric@mstudio.vc", "paul@worldbank.org"] };
+  assert.deepEqual(externalsOf(sources), ["paul@worldbank.org"]);
+  assert.deepEqual(recipientsOf(request!.audience, sources), { ok: true, to: ["leslie@mstudio.vc", "cedric@mstudio.vc"] });
+  assert.deepEqual(recipientsOf({ ...request!.audience, externals: true }, sources), { ok: true, to: ["leslie@mstudio.vc", "cedric@mstudio.vc", "paul@worldbank.org"] });
+  assert.equal(automaticRequest({ ...rule, sender: null }, "UTC"), null);
+  assert.equal(automaticRequest({ ...rule, auto: false }, "UTC"), null);
+  assert.equal(ruleSummary(rule, "Mstudio"), "moi + Mstudio");
+  assert.equal(ruleSummary({ ...rule, external: true }, "Mstudio"), "moi + tous les participants");
+  assert.equal(ruleSummary({ ...rule, auto: false }, "Mstudio"), "je valide à chaque fois");
 });

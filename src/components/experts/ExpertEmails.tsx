@@ -2,27 +2,28 @@
 
 import { BackButton } from "@/components/ui/back-button";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Check, Copy, Inbox, Loader2, Mail, Paperclip, Plus, RefreshCw, Send, Trash2, TriangleAlert, X } from "lucide-react";
+import { Check, Copy, Inbox, Loader2, Mail, Paperclip, Plus, RefreshCw, Repeat, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { apiFetch, ApiFetchError } from "@/lib/api";
-import type { ExpertLook } from "@/lib/backoffice";
-import { EXPERT_NAME_MAX, EXPERT_NAME_RULE, expertName as cleanExpertName } from "@/lib/expert-looks";
-import { INBOX_LIMIT_CODE, moreInboxesHref, bareAddress, hasRemoteImages, isSent, parseRecipients, sandboxedMail, sanitizeInboxDisplayName, type CreateMailInboxInput, type MailDetail, type MailInbox, type MailOutgoingAttachment, type MailSummary } from "@/lib/mail";
+import { apiFetch } from "@/lib/api";
+import { bareAddress, hasRemoteImages, isSent, parseRecipients, sandboxedMail, type CreateMailInboxInput, type MailDetail, type MailInbox, type MailOutgoingAttachment, type MailSummary } from "@/lib/mail";
 import { MAX_UPLOAD_BYTES } from "@/lib/upload-limit";
 import { mailMessagePath } from "@/lib/api-paths";
 import { cn } from "@/lib/utils";
+import { failReason, filterMails, hasRoutineReads, isCompanyInbox, mailStatus, MAIL_STATUS_LABELS, PROVIDER_LABELS, routineName, rowPerson, shortWhen, type MailFilter, type MailStatus } from "@/lib/mail-rows";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { useExpertsContext } from "@/components/experts/ExpertsProvider";
+import { AssignInboxDialog, ProviderLogo, type AssignTab } from "@/components/experts/AssignInboxDialog";
+import { useAssignInbox } from "@/components/experts/useAssignInbox";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 // The expert's own inbox: what it received, what it sent, and writing from it. Everything is read
 // from the back office, which holds the mailbox and allows or refuses each sending; a refusal comes
 // back as a sentence and is shown as it is. Screen adapted from Christelle Ebou's first version.
 
-type Filter = "all" | "received" | "sent";
+type Filter = MailFilter;
 type Page = { items: MailSummary[]; nextPageToken: string | null };
 type Compose = { replyTo: MailDetail | null };
 
@@ -30,7 +31,14 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Tous" },
   { id: "received", label: "Reçus" },
   { id: "sent", label: "Envoyés" },
+  { id: "routines", label: "Lus par ses routines" },
 ];
+
+const STATUS_TONE: Record<MailStatus, string> = {
+  sent: "bg-ok-pale text-ok",
+  draft: "bg-soft-2 text-ink-2",
+  failed: "bg-ko-pale text-ko",
+};
 
 const moment = (iso: string) => {
   const at = new Date(iso);
@@ -53,17 +61,22 @@ export function ExpertEmails({
   expertKey = null,
   expertName,
   loaded,
+  agentId,
   onCreateInbox,
+  onAssignCompanyInbox,
   onDeleteInbox,
 }: {
   inbox: MailInbox | null;
   expertKey?: string | null;
   expertName: string;
   loaded: boolean;
+  /** The instance whose connected Gmail and Outlook accounts can serve as the expert's box. */
+  agentId?: string;
   onCreateInbox?: (input: Omit<CreateMailInboxInput, "agentId">) => Promise<MailInbox>;
+  onAssignCompanyInbox?: (expert: string, connectedAccountId: string) => Promise<MailInbox>;
   onDeleteInbox?: (expert: string) => Promise<void>;
 }) {
-  const { reload: reloadExperts, applyLook } = useExpertsContext();
+  const assign = useAssignInbox();
   const expert = inbox?.expert ?? null;
   const [page, setPage] = useState<Page | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,18 +87,12 @@ export function ExpertEmails({
   const [open, setOpen] = useState<{ id: string; message: MailDetail | null } | null>(null);
   const [compose, setCompose] = useState<Compose | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [chosenName, setChosenName] = useState(expertName);
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [noneLeft, setNoneLeft] = useState(false);
+  const [assignTab, setAssignTab] = useState<AssignTab>("yelema");
+  // A routine chip clicked: only that routine's mails, until cleared.
+  const [routineId, setRoutineId] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   // An answer for an expert the screen has left is dropped.
   const asked = useRef<string | null>(null);
-
-  useEffect(() => {
-    setChosenName(expertName);
-    setCreateError(null);
-  }, [expertKey, expertName]);
 
   const load = useCallback(async () => {
     if (!expert) return;
@@ -105,6 +112,7 @@ export function ExpertEmails({
 
   useEffect(() => {
     setPage(null);
+    setRoutineId(null);
     void load();
   }, [load]);
 
@@ -141,39 +149,6 @@ export function ExpertEmails({
     });
   }
 
-  const cleanedName = cleanExpertName(chosenName);
-
-  async function activateInbox(e: React.FormEvent) {
-    e.preventDefault();
-    if (!expertKey || !onCreateInbox || creating) return;
-    if (!cleanedName) {
-      setCreateError(EXPERT_NAME_RULE);
-      return;
-    }
-    setCreateError(null);
-    setCreating(true);
-    try {
-      // Un nom modifié renomme d'abord l'expert ; l'adresse n'est créée que si le renommage a réussi.
-      if (cleanedName !== expertName) {
-        const updated = await apiFetch<ExpertLook>(`/api/experts/${encodeURIComponent(expertKey)}`, {
-          method: "PATCH",
-          body: JSON.stringify({ displayName: cleanedName }),
-        });
-        applyLook(updated);
-        reloadExperts();
-      }
-      const displayName = sanitizeInboxDisplayName(cleanedName);
-      const created = await onCreateInbox(displayName ? { expert: expertKey, displayName } : { expert: expertKey });
-      setCreateOpen(false);
-      toast.success(`Adresse attribuée : ${created.address}`);
-    } catch (err) {
-      setCreateError((err as Error).message);
-      setNoneLeft(err instanceof ApiFetchError && err.code === INBOX_LIMIT_CODE);
-    } finally {
-      setCreating(false);
-    }
-  }
-
   if (!inbox) {
     if (!loaded) {
       return (
@@ -202,14 +177,7 @@ export function ExpertEmails({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <Button
-                type="button"
-                onClick={() => {
-                  setChosenName(expertName);
-                  setCreateError(null);
-                  setCreateOpen(true);
-                }}
-              >
+              <Button type="button" onClick={() => setCreateOpen(true)} data-tour="expert-mail-create">
                 <Mail />
                 Attribuer une adresse e-mail
               </Button>
@@ -226,61 +194,14 @@ export function ExpertEmails({
             </p>
           </div>
 
-          <Dialog open={createOpen} onOpenChange={(next) => !creating && setCreateOpen(next)}>
-            <DialogContent className="max-w-md">
-              <DialogHeader>
-                <DialogTitle>Attribuer une adresse e-mail</DialogTitle>
-                <DialogDescription asChild>
-                  <div role="alert" className="mt-3 flex gap-2.5 rounded-xl border border-coral/60 bg-coral/20 px-3.5 py-2.5 text-left text-coral-ink">
-                    <TriangleAlert className="mt-px h-4 w-4 shrink-0" aria-hidden />
-                    <div className="space-y-0.5 text-xs leading-relaxed">
-                      <p className="font-bold">Attention : ce nom renomme aussi l’expert.</p>
-                      <p>Si vous modifiez le nom ci-dessous, l’expert est renommé et son adresse e-mail est créée avec ce même nom.</p>
-                    </div>
-                  </div>
-                </DialogDescription>
-              </DialogHeader>
-              <form onSubmit={(e) => void activateInbox(e)} className="space-y-4">
-                <div>
-                  <Label htmlFor="inbox-expert-name">Nom de l’expert</Label>
-                  <Input
-                    id="inbox-expert-name"
-                    value={chosenName}
-                    onChange={(e) => {
-                      setChosenName(e.target.value);
-                      if (createError) setCreateError(null);
-                    }}
-                    placeholder={expertName}
-                    maxLength={EXPERT_NAME_MAX}
-                    disabled={creating}
-                    className="mt-1.5"
-                  />
-                </div>
-
-                {createError && (
-                  <div className="rounded-xl bg-ko-pale px-4 py-3 text-sm text-ko">
-                    <p>{createError}</p>
-                    {noneLeft && (
-                      <a href={moreInboxesHref(null, cleanedName || expertName)} className="mt-2 inline-flex items-center gap-1.5 font-semibold underline underline-offset-2">
-                        <Mail className="size-4" />
-                        Contacter Yelema
-                      </a>
-                    )}
-                  </div>
-                )}
-
-                <DialogFooter>
-                  <Button type="button" variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>
-                    Annuler
-                  </Button>
-                  <Button type="submit" disabled={creating || !cleanedName}>
-                    {creating ? <Loader2 className="animate-spin" /> : <Mail />}
-                    {creating ? "Attribution…" : "Confirmer et attribuer"}
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
+          <AssignInboxDialog
+            open={createOpen}
+            onOpenChange={setCreateOpen}
+            expertName={expertName}
+            onAssign={(name) => assign({ expert: expertKey, currentName: expertName, name, create: onCreateInbox })}
+            agentId={agentId}
+            onAssignCompany={onAssignCompanyInbox ? (id) => onAssignCompanyInbox(expertKey, id) : undefined}
+          />
         </div>
       );
     }
@@ -296,10 +217,62 @@ export function ExpertEmails({
     );
   }
 
-  const messages = (page?.items ?? []).filter((m) => filter === "all" || (filter === "sent") === isSent(m.labels));
+  const all = page?.items ?? [];
+  const company = isCompanyInbox(inbox);
+  const filters = FILTERS.filter((f) => f.id !== "routines" || hasRoutineReads(all));
+  const shownFilter: Filter = filters.some((f) => f.id === filter) ? filter : "all";
+  const messages = filterMails(all, shownFilter, routineId);
+  const routineLabel = routineId ? routineName(all, routineId) : null;
+  const provider = inbox.provider ?? "gmail";
+  const canChange = Boolean(company && onAssignCompanyInbox && agentId);
 
   return (
     <div className="space-y-5">
+      {company ? (
+        <header className="flex flex-col gap-4 rounded-[22px] border border-line bg-surface p-4 sm:flex-row sm:items-center sm:p-5" data-mail-box="company">
+          <div className="flex min-w-0 flex-1 items-center gap-3.5">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-soft">
+              <ProviderLogo provider={provider} className="size-6" />
+            </span>
+            <div className="min-w-0">
+              <p className="break-all text-base font-bold text-ink">{inbox.address}</p>
+              <p className="mt-0.5 text-xs text-ink-3">Boîte de l’entreprise · {PROVIDER_LABELS[provider]}</p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-ok-pale px-2.5 text-xs font-semibold text-ok">
+              <span className="size-1.5 rounded-full bg-ok" aria-hidden />
+              Connectée
+            </span>
+            <Button variant="outline" size="icon" onClick={() => void load()} disabled={loading} aria-label="Actualiser" className="max-sm:size-11">
+              <RefreshCw className={cn(loading && "animate-spin")} />
+            </Button>
+            {canChange && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setAssignTab("company");
+                  setCreateOpen(true);
+                }}
+                className="max-sm:h-11"
+              >
+                Changer
+              </Button>
+            )}
+            {onDeleteInbox && (
+              <Button variant="outline" size="icon" onClick={() => setDeleteOpen(true)} title="Retirer cette boîte" aria-label="Retirer cette boîte" className="text-ko hover:bg-ko-pale hover:text-ko max-sm:size-11">
+                <Trash2 />
+              </Button>
+            )}
+            {inbox.canSend && (
+              <Button onClick={() => setCompose({ replyTo: null })} disabled={!inbox.canSend} data-tour="expert-mail-new" className="max-sm:h-11">
+                <Plus />
+                Nouveau message
+              </Button>
+            )}
+          </div>
+        </header>
+      ) : (
       <header className="flex flex-col items-start justify-between gap-4 rounded-[22px] border border-line bg-surface p-5 sm:flex-row sm:items-center sm:p-6">
         <div className="flex min-w-0 items-start gap-4">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-tint text-brand">
@@ -341,25 +314,37 @@ export function ExpertEmails({
               <Trash2 />
             </Button>
           )}
-          <Button onClick={() => setCompose({ replyTo: null })} disabled={!inbox.canSend}>
+          <Button onClick={() => setCompose({ replyTo: null })} disabled={!inbox.canSend} data-tour="expert-mail-new">
             <Plus />
             Nouveau message
           </Button>
         </div>
       </header>
+      )}
 
-      <div className="flex w-fit items-center gap-1.5 rounded-full border border-line bg-surface p-1">
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => setFilter(f.id)}
-            aria-pressed={filter === f.id}
-            className={cn("rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors max-sm:py-2.5", filter === f.id ? "bg-brand text-on-brand" : "text-ink-2 hover:bg-soft")}
-          >
-            {f.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-line bg-surface p-1">
+          {filters.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setFilter(f.id)}
+              aria-pressed={shownFilter === f.id}
+              className={cn("shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors max-sm:min-h-11 max-sm:px-3", shownFilter === f.id ? "bg-brand text-on-brand" : "text-ink-2 hover:bg-soft")}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        {routineId && (
+          <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-tint pl-3 text-xs font-semibold text-brand-ink" data-routine-filter>
+            <Repeat className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{routineLabel ?? "Routine"}</span>
+            <button type="button" onClick={() => setRoutineId(null)} aria-label="Retirer le filtre de routine" className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-soft max-sm:size-11">
+              <X className="size-3.5" />
+            </button>
+          </span>
+        )}
       </div>
 
       {error && <p className="max-w-xl rounded-xl bg-ko-pale px-4 py-3 text-sm text-ko">{error}</p>}
@@ -371,39 +356,19 @@ export function ExpertEmails({
       ) : messages.length === 0 && !error ? (
         <div className="rounded-[22px] border border-line bg-surface p-10 text-center">
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-soft text-ink-3"><Inbox className="h-6 w-6" /></span>
-          <h2 className="mt-3 text-base font-semibold text-ink">Aucun e-mail ici</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-3">Les e-mails envoyés à {inbox.address}, et ceux que {expertName} envoie, apparaissent ici.</p>
+          <h2 className="mt-3 text-base font-semibold text-ink">{company ? "Boîte prête" : "Aucun e-mail ici"}</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-3">
+            {company ? `${expertName} écrit et lit ses e-mails dans ${inbox.address}. Retrouvez-les dans ${PROVIDER_LABELS[provider]}.` : `Les e-mails envoyés à ${inbox.address}, et ceux que ${expertName} envoie, apparaissent ici.`}
+          </p>
         </div>
       ) : (
-        <ul className="space-y-2.5">
-          {messages.map((m) => {
-            const sent = isSent(m.labels);
-            return (
-              <li key={m.id}>
-                <button
-                  type="button"
-                  onClick={() => void read(m.id)}
-                  className="flex w-full flex-col items-start justify-between gap-3 rounded-[18px] border border-line bg-surface p-4 text-left transition-colors hover:border-brand/40 sm:flex-row sm:items-center"
-                >
-                  <span className="flex min-w-0 flex-1 items-start gap-3">
-                    <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-xl", sent ? "bg-soft-2 text-ink-2" : "bg-ok-pale text-ok")}>
-                      {sent ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownLeft className="h-4 w-4" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-ink">{sent ? `À : ${m.to.join(", ")}` : `De : ${m.from}`}</span>
-                      <span className="mt-0.5 block truncate text-sm font-medium text-ink-2">{m.subject || "(Sans objet)"}</span>
-                      <span className="mt-0.5 block truncate text-xs text-ink-3">{m.preview}</span>
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-2 text-xs text-ink-3">
-                    {m.attachments > 0 && <Paperclip className="h-3.5 w-3.5" aria-label={`${m.attachments} pièce(s) jointe(s)`} />}
-                    {moment(m.at)}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <TooltipProvider delayDuration={150}>
+          <ul className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-surface" data-mail-list>
+            {messages.map((m) => (
+              <MailRow key={m.id} mail={m} onOpen={() => void read(m.id)} onRoutine={(id) => setRoutineId(id)} />
+            ))}
+          </ul>
+        </TooltipProvider>
       )}
 
       {page?.nextPageToken && (
@@ -420,7 +385,7 @@ export function ExpertEmails({
               key={open.message.id}
               expert={inbox.expert}
               message={open.message}
-              canReply={inbox.canSend && !isSent(open.message.labels)}
+              canReply={inbox.canSend && !isSent(open.message.labels) && !open.message.status}
               onBack={() => setOpen(null)}
               onReply={() => {
                 setCompose({ replyTo: open.message });
@@ -453,17 +418,96 @@ export function ExpertEmails({
         <ConfirmDialog
           open={deleteOpen}
           onOpenChange={setDeleteOpen}
-          title={`Retirer l’adresse e-mail de ${expertName} ?`}
-          description={`L’adresse ${inbox.address} ne recevra et n’enverra plus rien. Sa boîte est supprimée définitivement dans 30 jours ; d’ici là, l’attribuer de nouveau la rouvre telle quelle.`}
-          confirmText="Retirer l’adresse"
+          title={company ? `Retirer cette boîte à ${expertName} ?` : `Retirer l’adresse e-mail de ${expertName} ?`}
+          description={
+            company
+              ? `${expertName} n’écrira plus depuis ${inbox.address} et ses routines n’y liront plus rien. La boîte de l’entreprise reste telle quelle.`
+              : `L’adresse ${inbox.address} ne recevra et n’enverra plus rien. Sa boîte est supprimée définitivement dans 30 jours ; d’ici là, l’attribuer de nouveau la rouvre telle quelle.`
+          }
+          confirmText={company ? "Retirer la boîte" : "Retirer l’adresse"}
           destructive
           onConfirm={async () => {
             await onDeleteInbox(inbox.expert);
-            toast.success("Adresse e-mail retirée.");
+            toast.success(company ? "Boîte retirée." : "Adresse e-mail retirée.");
           }}
         />
       )}
+
+      {canChange && expertKey && onCreateInbox && (
+        <AssignInboxDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          expertName={expertName}
+          onAssign={(name) => assign({ expert: expertKey, currentName: expertName, name, create: onCreateInbox })}
+          agentId={agentId}
+          onAssignCompany={(id) => onAssignCompanyInbox!(inbox.expert, id)}
+          initialTab={assignTab}
+          currentAccountId={inbox.connectedAccountId ?? null}
+          closingAddress={company ? null : inbox.address}
+        />
+      )}
     </div>
+  );
+}
+
+// One mail of the list (Leslie, option A): who, the routine it came from, subject and start of the text,
+// where it stands at once (« Pas parti » says why: a tooltip on a computer, a second line on a phone),
+// attachments and when. The whole row opens the mail; the routine chip filters on that routine.
+function MailRow({ mail: m, onOpen, onRoutine }: { mail: MailSummary; onOpen: () => void; onRoutine: (id: string) => void }) {
+  const status = mailStatus(m);
+  const reason = failReason(m);
+  const pill = status && (
+    <span className={cn("inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-[11px] font-semibold", STATUS_TONE[status])} data-mail-status={status}>
+      {MAIL_STATUS_LABELS[status]}
+    </span>
+  );
+  return (
+    <li className="relative" data-mail-row>
+      <button type="button" onClick={onOpen} aria-label={`Ouvrir : ${m.subject || "(Sans objet)"}`} className="absolute inset-0 z-0 h-full w-full transition-colors hover:bg-soft/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/30" />
+      <div className="pointer-events-none relative z-[1] grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-4 py-3 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-center sm:py-3.5">
+        <span className="truncate text-sm font-semibold text-ink">{rowPerson(m)}</span>
+        <span className="flex items-center justify-end gap-2 text-xs text-ink-3 sm:order-3">
+          {m.attachments > 0 && <Paperclip className="size-3.5" aria-label={`${m.attachments} pièce(s) jointe(s)`} />}
+          {status &&
+            (reason ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span tabIndex={0} className="pointer-events-auto max-sm:hidden">{pill}</span>
+                </TooltipTrigger>
+                <TooltipContent side="top">{reason}</TooltipContent>
+              </Tooltip>
+            ) : (
+              <span className="max-sm:hidden">{pill}</span>
+            ))}
+          <span className="tabular-nums">{shortWhen(m.at)}</span>
+        </span>
+        <span className="col-span-2 flex min-w-0 items-center gap-2 sm:order-2 sm:col-span-1">
+          {m.routine && (
+            <button
+              type="button"
+              onClick={() => onRoutine(m.routine!.id)}
+              title={`Voir les mails de « ${m.routine.name} »`}
+              className="pointer-events-auto relative inline-flex h-6 max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-soft px-2 text-[11px] font-semibold text-ink-2 hover:bg-soft-2 max-sm:after:absolute max-sm:after:-inset-y-2.5 max-sm:after:inset-x-0"
+              data-routine-chip
+            >
+              <Repeat className="size-3 shrink-0" aria-hidden />
+              <span className="truncate">{m.routine.name}</span>
+            </button>
+          )}
+          <span className="min-w-0 truncate text-sm">
+            <span className="text-ink">{m.subject || "(Sans objet)"}</span>
+            {m.preview && <span className="ml-2 text-ink-3 max-sm:hidden">{m.preview}</span>}
+          </span>
+        </span>
+        {m.preview && <span className="col-span-2 truncate text-xs text-ink-3 sm:hidden">{m.preview}</span>}
+        {status && (
+          <span className="col-span-2 flex min-w-0 items-center gap-2 sm:hidden">
+            {pill}
+            {reason && <span className="min-w-0 text-xs text-ko">{reason}</span>}
+          </span>
+        )}
+      </div>
+    </li>
   );
 }
 

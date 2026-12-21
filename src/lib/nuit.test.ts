@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nightCounts, nightOf, nightStart, nightSummary } from "./nuit.ts";
+import { nightCounts, nightOf, nightStart, nightSummary, blockReason, STOPPED_REASON } from "./nuit.ts";
 
 const NOW = Date.UTC(2026, 10, 21, 7, 30); // samedi 21/11, 7 h 30 à Abidjan
 const s = (h: number) => Math.floor((NOW + h * 3_600_000) / 1000);
@@ -32,4 +32,23 @@ test("tasks and routines of the night, each with its state", () => {
   assert.equal(items.find((i) => i.id === "t1")?.session, "c1");
   assert.equal(nightSummary(nightCounts(items)), "2 faits, 1 bloqué, 1 pas parti, 1 en cours");
   assert.equal(nightSummary(nightCounts([])), "");
+});
+
+test("un blocage technique se lit en une phrase simple", () => {
+  const raw = "pid 32255 exited with code 1 [managed worker lost: managed_worker_failed] Worker's last output: 'Session: local-0f3f076fdef40df0a6d17e972418cb15cff87d84502f169d8f0d9c97a154e08d Kanban owner refused: Kanban execution unknown";
+  assert.equal(blockReason(raw), STOPPED_REASON);
+  assert.equal(blockReason("En attente du fichier des tarifs de Hyper Lagune."), "En attente du fichier des tarifs de Hyper Lagune.");
+  assert.equal(blockReason(null), "Raison non donnée.");
+  // An Expert's own reason, even with a file name, a bracket or an English word, is kept as written.
+  for (const own of [
+    "J'attends le fichier budget_2027_v2.xlsx d'Aïcha pour finir.",
+    "Il manque l'accord de Konan sur le devis (sauf exception).",
+    "Le site emploi.ci ne répond pas (timeout), je réessaie demain.",
+    "Accès refusé au tableau Kanban de l'équipe marketing.",
+    "Le PDF est protégé par un mot de passe [demandé à Konan].",
+    "Le site renvoie HTTP 404 sur la page tarifs, je réessaie demain.",
+  ])
+    assert.equal(blockReason(own), own);
+  for (const raw of ["Kanban owner refused: Kanban execution unknown", "managed_worker_failed", `${"x".repeat(215)} pid 123 exited with code 1`, "Traceback (most recent call last): File x.py", "ECONNREFUSED 127.0.0.1:8642", "HTTP 502 from gateway", "status 500 on /v1/runs"])
+    assert.equal(blockReason(raw), STOPPED_REASON);
 });

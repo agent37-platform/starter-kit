@@ -38,7 +38,6 @@ export interface MeetingView {
   origin: MeetingOrigin | null;
   deliveries: Delivery[];
   lastFailure: DeliveryFailure | null;
-  pageUrl: string | null;
 }
 
 export interface MeetingPage {
@@ -59,14 +58,16 @@ const olderThan = (iso: string | null, ms: number, now: number) => iso === null 
 
 export const pendingExpired = (record: MeetingRecord, now: number): boolean => record.pending !== null && olderThan(record.pending.at, SENDING_TIMEOUT_MS, now);
 
+// An agenda meeting whose bot was never booked (MeetStream unreachable, no key) never had the expert in it: not a failure to show.
+export const neverBooked = (record: MeetingRecord): boolean => record.phase === "failed" && !record.botId && record.event !== null;
+
 export function meetingStatus(record: MeetingRecord, minutes: MeetingMinutes | null, now: number): MeetingStatus {
   if (record.phase === "joining" && !record.botId && olderThan(record.createdAt, JOIN_ABANDONED_AFTER_MS, now)) return "failed";
   if (record.phase !== "writing") return record.phase;
-  if (minutes && record.frame) {
+  if (minutes) {
     if (record.pending && !pendingExpired(record, now)) return "sending";
     return record.deliveries.length ? "sent" : "to_send";
   }
-  if (minutes) return record.publish && (record.publish.failed || olderThan(record.publish.at, STALL_AFTER_MS, now)) ? "stalled" : "writing";
   return record.askFailed || olderThan(record.askedAt, STALL_AFTER_MS, now) ? "stalled" : "writing";
 }
 
@@ -86,6 +87,5 @@ export function meetingView(record: MeetingRecord, minutes: MeetingMinutes | nul
     origin: record.origin,
     deliveries: record.deliveries,
     lastFailure: record.lastFailure,
-    pageUrl: minutes ? (record.frame?.url ?? null) : null,
   };
 }

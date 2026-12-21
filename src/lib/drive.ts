@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/http";
-import { DRIVE_ROOT, drivePathFault } from "@/lib/drive-paths";
+import { DRIVE_ROOT, drivePathFault, readsWorkDoc } from "@/lib/drive-paths";
 
 export { ATTACHMENTS_DIR, DRIVE_ABS, DRIVE_ROOT, isDriveRoot } from "@/lib/drive-paths";
 
@@ -13,4 +13,12 @@ export function assertInDrive(raw: string | null | undefined): string {
   if (fault === "invalid") throw new ApiError(400, "invalid_path", "Chemin invalide");
   if (fault) throw new ApiError(403, "forbidden_path", "Ce dossier n’est pas accessible");
   return path;
+}
+
+/** For reading one file (content, thumbnail): the drive, or a document the Expert cites from its working folder
+ *  (`readsWorkDoc`). Listing and writing stay in the drive. */
+export function assertReadable(raw: string | null | undefined, ownInstance: boolean): string {
+  const path = (raw ?? "").trim();
+  if (path && readsWorkDoc(path, ownInstance)) return path;
+  return assertInDrive(path);
 }

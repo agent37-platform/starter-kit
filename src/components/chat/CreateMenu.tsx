@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FileText, Globe, Hand, LayoutDashboard, MonitorPlay, PenLine, RefreshCw, Smartphone, Sparkles, type LucideIcon } from "lucide-react";
+import { Dumbbell, FileText, Globe, Hand, LayoutDashboard, MonitorPlay, PenLine, Plus, RefreshCw, Smartphone, Sparkles, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CREATION_TYPE_LABEL, isOnDemand, type CreationModel, type CreationType } from "@/lib/creations";
+import { DECORS, type TrainingScenario } from "@/lib/training";
 
 const ICON: Record<CreationType, LucideIcon> = {
   suivi: LayoutDashboard,
@@ -15,20 +16,26 @@ const ICON: Record<CreationType, LucideIcon> = {
 
 /**
  * « Créer » in the composer (maquette validated by Leslie, 19/11): the Expert's models, those that
- * keep themselves up to date first, then those made on request, and « Décrire autre chose ».
+ * keep themselves up to date first, then those made on request, and « Décrire autre chose ». A second tab,
+ * « S'entraîner » (Leslie, 02/12 : un seul bouton, deux onglets), lists the Expert's scenarios and « Autre ».
  */
 export function CreateMenu({
   name,
   models,
   onPick,
   onOther,
+  training,
+  onOpen,
 }: {
   name: string;
   models: CreationModel[];
   onPick: (m: CreationModel) => void;
   onOther: () => void;
+  training?: { scenarios: TrainingScenario[]; onPick: (id: string) => void };
+  onOpen?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<"creer" | "entrainer">(models.length ? "creer" : "entrainer");
   const wrapRef = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(520);
 
@@ -88,7 +95,10 @@ export function CreateMenu({
     <div ref={wrapRef} className="relative shrink-0">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open) onOpen?.();
+          setOpen((o) => !o);
+        }}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Créer avec ${name}`}
@@ -109,6 +119,63 @@ export function CreateMenu({
           className="absolute bottom-[calc(100%+12px)] left-0 z-30 flex w-[440px] max-w-[calc(100vw-48px)] flex-col overflow-hidden rounded-[18px] border border-line bg-surface p-2 shadow-[0_18px_48px_rgb(23_17_43_/_0.14)]"
           style={{ maxHeight: room }}
         >
+          {training && models.length > 0 && (
+            <div role="tablist" className="mb-1.5 grid grid-cols-2 gap-1 rounded-xl bg-soft p-1">
+              {(
+                [
+                  ["creer", Sparkles, "Créer"],
+                  ["entrainer", Dumbbell, "S’entraîner"],
+                ] as const
+              ).map(([id, Icon, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === id}
+                  onClick={() => setTab(id)}
+                  className={cn("inline-flex h-9 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold", tab === id ? "bg-surface text-brand-ink shadow-sm" : "text-ink-2 hover:text-ink")}
+                >
+                  <Icon className="size-4" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === "entrainer" && training ? (
+            <div className="min-h-0 overflow-y-auto">
+              {training.scenarios.map((x) => (
+                <button
+                  key={x.id}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    training.onPick(x.id);
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-soft focus-visible:bg-soft focus-visible:outline-none"
+                >
+                  <span className="size-10 shrink-0 rounded-lg bg-cover" style={{ backgroundImage: `url(${DECORS[x.persona.decor].src})`, backgroundPosition: DECORS[x.persona.decor].focus }} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-ink">{x.label}</span>
+                    <span className="block truncate text-xs text-ink-3">{[x.persona.name, x.persona.role].filter(Boolean).join(", ")}</span>
+                  </span>
+                </button>
+              ))}
+              <hr className="mx-1 my-1.5 border-line" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  training.onPick("autre");
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left text-sm font-medium text-ink hover:bg-soft"
+              >
+                <Plus className="size-4 text-ink-2" /> Autre situation
+              </button>
+            </div>
+          ) : (
+          <>
           <div className="min-h-0 overflow-y-auto">
             {self.length > 0 && head(RefreshCw, "Se met à jour seul")}
             {self.map(row)}
@@ -128,6 +195,8 @@ export function CreateMenu({
           >
             <PenLine className="size-4 text-ink-2" /> Décrire autre chose
           </button>
+          </>
+          )}
         </div>
       )}
     </div>

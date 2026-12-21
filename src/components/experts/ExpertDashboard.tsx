@@ -89,6 +89,17 @@ export function DashboardMenuFace({ generating = false, onSelect }: { generating
   );
 }
 
+// While the dashboard is off (features.ts): the line stays, greyed with « Bientôt », and does nothing (Leslie B, 30/11).
+export function DashboardSoonFace() {
+  return (
+    <DropdownMenuItem disabled className="min-h-11 gap-2.5 rounded-[10px] px-2.5 text-sm">
+      <BarChart3 className="h-4 w-4" />
+      Tableau de bord
+      <span className="ml-auto rounded-full bg-soft-2 px-2 py-0.5 text-[11px] font-semibold text-ink-2">Bientôt</span>
+    </DropdownMenuItem>
+  );
+}
+
 // Opens the dashboard once the chat is up, as a click on its button would: after the provider's own mount reset.
 export function OpenDashboardOnMount({ onDone }: { onDone: () => void }) {
   const toggle = useToggleDashboard();

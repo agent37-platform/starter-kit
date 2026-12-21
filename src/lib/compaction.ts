@@ -1,5 +1,6 @@
 // A long conversation is compacted by its runtime: the summary it writes for itself is never a message, and
-// each compaction shows as one marker line. No imports, for `node --test`.
+// each compaction shows as one marker line. Pure, for `node --test`.
+import { isOpeningMessage } from "./coffret.ts";
 
 // The last alternative is the task list Hermes re-injects as a user row after compacting: for the expert only.
 const NOTE = String.raw`(\[(CONTEXT COMPACTION|PRIOR CONTEXT|CONTEXT SUMMARY)\b|This session is being continued from a previous conversation|\[Your active task list was preserved across context compression\])`;
@@ -24,12 +25,12 @@ const sameUserMessage = (a: { role: string; content: string; created_at?: string
   (a.content ?? "").trim() === (b.content ?? "").trim() &&
   (a.created_at ?? null) === (b.created_at ?? null);
 
-/** The rows a thread shows: summaries out, back-to-back markers folded into one, a long reply never twice, a member's message saved twice at once shown once. */
+/** The rows a thread shows: summaries and a coffret's opening message out, back-to-back markers folded into one, a long reply never twice, a member's message saved twice at once shown once. */
 export function visibleHistory<T extends { role: string; content: string; created_at?: string | number | null }>(rows: readonly T[]): T[] {
   const out: T[] = [];
   const said = new Set<string>();
   for (let row of rows) {
-    if (isCompactionSummary(row.content ?? "")) continue;
+    if (isCompactionSummary(row.content ?? "") || isOpeningMessage(row)) continue;
     const content = withoutCompactionNote(row.content ?? "");
     if (content !== (row.content ?? "").trimEnd()) row = { ...row, content };
     if (row.role === "system" && out.at(-1)?.role === "system") continue;

@@ -123,3 +123,16 @@ test("cards: no pattern, no font, and no picture beside a delivered document (Le
   // Pictures alone are the deliverable, each name once.
   assert.deepEqual(turnDocs("", [], ["Livrables/Fatima/post.png", "Livrables/Fatima/copie/post.png"]).map((d) => d.name), ["post.png"]);
 });
+
+test("un dossier cité se lit sous le dossier de l'Expert, jamais avec son prénom d'origine (SACRI, 12/12)", async () => {
+  const { folderLabel } = await import("./drive-links.ts");
+  assert.equal(folderLabel("~/Livrables/Koffi/Campagnes/2026"), "Campagnes/2026");
+  assert.equal(folderLabel("/home/node/Livrables/Kouassi/opportunites-perdues/"), "opportunites-perdues");
+  assert.equal(folderLabel("~/Livrables/Djeneba"), "Livrables");
+  assert.equal(folderLabel("~/Livrables"), "Livrables");
+});
+
+test("an image joined by MEDIA beside a PDF keeps its card (robot du coffret, 20/12)", () => {
+  const docs = turnDocs("Voici le site et le logo.", [], ["~/Livrables/Koffi-noel/Schneider/site.pdf"], ["~/Livrables/Koffi-noel/Schneider/logo.png"]);
+  assert.deepEqual(docs.map((d) => d.name).sort(), ["logo.png", "site.pdf"]);
+});

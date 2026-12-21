@@ -98,3 +98,20 @@ export function accountSummary(list: readonly IntegrationConnection[]): string {
   const head = plural(accounts.length, "compte", "comptes");
   return broken ? `${head}, ${broken} à reconnecter` : head;
 }
+
+/**
+ * « Faire le ménage » (Leslie, 30/11, 1A) : for each tool, its accounts that no longer work (refused or disabled), in
+ * the order of the tools given. A sign-in never finished is not counted here: the panel of the tool retires those.
+ */
+export function brokenByTool<T extends { slug: string }>(
+  tools: readonly T[],
+  accounts: ReadonlyMap<string, readonly IntegrationConnection[]>,
+  key: (slug: string) => string
+): { tool: T; total: number; broken: IntegrationConnection[] }[] {
+  return tools
+    .map((tool) => {
+      const kept = splitAccounts(accounts.get(key(tool.slug)) ?? []).accounts;
+      return { tool, total: kept.length, broken: kept.filter(needsReconnect) };
+    })
+    .filter((g) => g.broken.length > 0);
+}

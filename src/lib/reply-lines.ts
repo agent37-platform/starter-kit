@@ -6,8 +6,11 @@
 // are. No imports: tested.
 
 const FENCE = /^\s*(```|~~~)/;
-// Drawn rules only: markdown's own (« --- », « === » under a title) are left to it.
+// Drawn rules (« ──── »). Markdown's own rule (« --- », « === ») glued under a line of text turned the
+// whole paragraph above into a big title (a « setext » heading): an Expert's watch report read as one
+// giant heading (Leslie, 01/12). Experts write titles with « # »: such a line is always a rule.
 const RULE_ONLY = /^\s*[─━═—–]{3,}\s*$/;
+const MD_RULE = /^\s{0,3}(-{3,}|={3,}|\*{3,}|_{3,})\s*$/;
 const RULE_END = /\s*[─━═—]{3,}\s*$/;
 const RULE_START = /^\s*[─━═—]{3,}\s*/;
 const TABLE = /^\s*\|/;
@@ -43,7 +46,7 @@ export function replyLines(text: string): string {
       out.push(line);
       continue;
     }
-    if (RULE_ONLY.test(line)) {
+    if (RULE_ONLY.test(line) || MD_RULE.test(line)) {
       out.push("", "---", "");
       continue;
     }

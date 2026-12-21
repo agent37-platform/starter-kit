@@ -14,6 +14,6 @@ export function busyResponseId(status: number, body: unknown): string | null {
   return code === BUSY_CODE && typeof rid === "string" && RESPONSE_ID.test(rid) ? rid : null;
 }
 
-/** How a message joins a running turn, as `send` does: text into it (steer), anything with files after it. */
-export const joinMode = (hasResponseId: boolean, files: number, queued: number): "steer" | "queue" =>
-  hasResponseId && files === 0 && queued === 0 ? "steer" : "queue";
+/** How a message joins a running turn, as `send` does: text into it (steer), anything with files after it.
+ *  A turn not yet named by the engine (« lit votre message ») takes it too: the steer leaves once named (Leslie, 08/12). */
+export const joinMode = (files: number, queued: number): "steer" | "queue" => (files === 0 && queued === 0 ? "steer" : "queue");

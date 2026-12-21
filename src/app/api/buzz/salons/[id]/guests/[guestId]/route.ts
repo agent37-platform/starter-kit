@@ -1,6 +1,5 @@
 import { backoffice } from "@/lib/backoffice";
 import { handleError, json, readJson } from "@/lib/http";
-import { echangesVisible } from "@/lib/runtime-config";
 import { isGuestDays } from "@/lib/salon-guests";
 import { mailToken as sessionToken, noStore } from "../../../../../mail/_session";
 
@@ -13,7 +12,7 @@ const off = () => json({ error: { code: "not_found", message: "Cette invitation 
 export async function PATCH(request: Request, { params }: Ctx) {
   try {
     const { id, guestId } = await params;
-    if (!echangesVisible() || !SALON.test(id) || !GUEST.test(guestId)) return off();
+    if (!SALON.test(id) || !GUEST.test(guestId)) return off();
     const { days } = await readJson<{ days?: unknown }>(request);
     if (!isGuestDays(days)) return json({ error: { code: "invalid_request", message: "Choisissez une durée d’accès : 30, 90 ou 180 jours." } }, 422);
     return noStore(json(await backoffice.buzzExtendGuest(await sessionToken(), id, guestId, days)));
@@ -25,7 +24,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
 export async function DELETE(_request: Request, { params }: Ctx) {
   try {
     const { id, guestId } = await params;
-    if (!echangesVisible() || !SALON.test(id) || !GUEST.test(guestId)) return off();
+    if (!SALON.test(id) || !GUEST.test(guestId)) return off();
     await backoffice.buzzRemoveGuest(await sessionToken(), id, guestId);
     return noStore(json({ ok: true }));
   } catch (e) {

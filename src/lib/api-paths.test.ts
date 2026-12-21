@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mailMessagePath, responsePath, routinePath, salonPath, sessionPath } from "./api-paths.ts";
+import { mailMessagePath, pendingSendsPath, responsePath, routinePath, salonPath, sessionPath } from "./api-paths.ts";
 
 const resolved = (path: string) => new URL(path, "https://app.invalid").pathname;
 
@@ -22,6 +22,9 @@ test("les identifiants ordinaires gardent l'adresse d'avant", () => {
   assert.equal(sessionPath("a1", "20251124_101010_ab12", "?profile=awa"), "/api/agents/a1/chat/sessions/20251124_101010_ab12?profile=awa");
   assert.equal(sessionPath("a1", "s1", "", "share"), "/api/agents/a1/chat/sessions/s1/share");
   assert.equal(responsePath("a1", "resp_1", "steer"), "/api/agents/a1/chat/responses/resp_1/steer");
+  assert.equal(pendingSendsPath("a1", "?profile=awa"), "/api/agents/a1/chat/pending-approvals?profile=awa");
+  assert.equal(pendingSendsPath("a1", "", "0123456789abcdef"), "/api/agents/a1/chat/pending-approvals/0123456789abcdef");
+  assert.equal(pendingSendsPath("a1", "", "../x?"), "/api/agents/a1/chat/pending-approvals/..%2Fx%3F");
   assert.equal(routinePath("a1", "job-1"), "/api/agents/a1/routines/job-1");
   assert.equal(routinePath("a1", "job-1", "runs"), "/api/agents/a1/routines/job-1/runs");
   assert.equal(mailMessagePath("djeneba", "m_1", "attachments", "a_1"), "/api/mail/djeneba/messages/m_1/attachments/a_1");

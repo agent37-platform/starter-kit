@@ -1,11 +1,12 @@
 import "server-only";
 import { catalogueCycle, catalogueJob } from "@/lib/expert-cycle";
 import { backofficeAgentRow, type DB } from "@/lib/auth";
-import { loadCatalogue, matchCatalogue } from "@/lib/catalogue";
+import { catalogueKeyOf, loadCatalogue, matchCatalogue } from "@/lib/catalogue";
 import { expertDisplayName } from "@/lib/experts";
 import { orderExperts } from "@/lib/expert-order";
 import { authViaBackoffice } from "@/lib/runtime-config";
 import { isCompanionProfile, type Companion } from "@/lib/companion";
+import { coffretBaseKey, coffretCardOf, coffretName, coffretTitle } from "@/lib/coffret";
 import { currentInstallation, currentInstance } from "@/lib/session";
 import { listInstanceProfiles } from "@/lib/hermes-profiles";
 import { ApiError, dbError } from "@/lib/http";
@@ -143,11 +144,22 @@ export async function userExperts(agents: AgentRow[]): Promise<UserExperts> {
   const readable = installing ? agents.filter((a) => Array.isArray(a.profiles) && a.profiles.length > 0) : agents;
   const [{ profiles, unreadable }, catalogue, looks] = await Promise.all([installedProfiles(readable), catalogueRead, memberLooks()]);
 
+  const engineFolder = (profileId: string) => {
+    const k = catalogueKeyOf(profileId);
+    return k.charAt(0).toUpperCase() + k.slice(1);
+  };
   const yele = profiles.find((p) => isCompanionProfile(p.profileId));
   const experts: Expert[] = profiles.filter((p) => !isCompanionProfile(p.profileId)).map((p) => {
     const entry = matchCatalogue(catalogue.experts, p.profileId);
     const look = looks.get(p.profileId);
-    const { displayName, photoUrl } = presented(p.profileId, entry, look);
+    const shown = presented(p.profileId, entry, look);
+    // Un Expert du coffret de Noël : son prénom et son métier propres, et la photo du même Expert hors coffret.
+    const card = coffretCardOf({ catalogueKey: entry?.key ?? null, profileId: p.profileId });
+    const base = card && !shown.photoUrl ? catalogue.experts.find((e) => e.key === coffretBaseKey(card)) : null;
+    const displayName = card ? coffretName(shown.displayName, card) : shown.displayName;
+    // Le Père Noël du coffret n'a pas de photo au catalogue : celle des écrans d'entrée du coffret.
+    const photoUrl = shown.photoUrl || (card ? entry?.portraitUrl || base?.avatarUrl || (card.key === "pere-noel" ? "/noel/pere-noel.jpg" : null) : null) || null;
+    const job = catalogueJob({ catalogueKey: entry?.key ?? null, profileId: p.profileId }, entry?.title ?? null);
     return {
       profileId: p.profileId,
       displayName,
@@ -156,12 +168,15 @@ export async function userExperts(agents: AgentRow[]): Promise<UserExperts> {
       gateway: p.gateway,
       distribution: p.distribution,
       catalogueKey: entry?.key ?? null,
-      role: entry?.role ?? null,
-      title: catalogueJob({ catalogueKey: entry?.key ?? null, profileId: p.profileId }, entry?.title ?? null),
+      role: card ? coffretTitle(card, job) : entry?.role ?? null,
+      title: card ? coffretTitle(card, job) : job,
       tagline: entry?.tagline ?? null,
       suggestions: entry?.suggestions ?? [],
       photoUrl,
-      driveFolder: entry?.driveFolder ?? entry?.name ?? null,
+      defaultName: entry?.name ?? null,
+      // Coffret de Noël (test du 19/12, section Livrables vide) : le moteur range sous Livrables/<profil, initiale en
+      // capitale> (« Koffi-noel », comme `dossier_expert` de yelema-tools), jamais sous le prénom du catalogue.
+      driveFolder: card ? engineFolder(p.profileId) : entry?.driveFolder ?? entry?.name ?? null,
       cycle: catalogueCycle({ catalogueKey: entry?.key ?? null, profileId: p.profileId }, look?.cycle ?? null),
       since: look?.since ?? null,
     };

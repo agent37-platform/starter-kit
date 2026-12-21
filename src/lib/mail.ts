@@ -12,6 +12,14 @@ export interface MailInbox {
   canSend: boolean;
   /** Recipients outside the company are allowed. */
   externalAllowed: boolean;
+  /** « yelema »: an address Yelema made for the expert (missing = this). « company »: a Gmail or Outlook box of the company. */
+  kind?: "yelema" | "company";
+  /** For a company box: whose mail service it is. */
+  provider?: "gmail" | "outlook";
+  /** For a company box: the connected account (Connecteurs) the expert writes and reads through. */
+  connectedAccountId?: string;
+  /** For a company box: the member who connected that account. */
+  connectedBy?: { email: string; name: string | null } | null;
 }
 
 export interface MailSummary {
@@ -25,6 +33,14 @@ export interface MailSummary {
   at: string;
   labels: string[];
   attachments: number;
+  /** Where a mail of the expert stands; missing = read from `labels` (sent or received). */
+  status?: "sent" | "draft" | "failed";
+  /** Why a mail did not leave, in one French sentence (with `status: "failed"`). */
+  failReason?: string;
+  /** The routine that wrote it or read it, when it came from one. */
+  routine?: { id: string; name: string };
+  /** A received mail one of the expert's routines read (a company box lists only those, and what the expert sent). */
+  readByRoutine?: boolean;
 }
 
 export interface MailAttachment {
@@ -75,6 +91,9 @@ export type MailRightsPatch = Partial<Pick<MailRights, "sendEnabled" | "senders"
 export type MailTarget = { agentId: string } | { member: string };
 
 export type CreateMailInboxInput = MailTarget & { expert: string; displayName?: string };
+
+/** The request to have an expert use a mailbox the company already connected (Gmail or Outlook) instead of a Yelema address. */
+export type CompanyInboxInput = MailTarget & { expert: string; connectedAccountId: string; kind: "company" };
 
 const EXPERT_KEY = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const AGENT_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -160,6 +179,31 @@ export function parseCreateMailInboxInput(body: unknown): CreateMailInboxInput |
   if (!target) return null;
   const displayName = sanitizeInboxDisplayName(r.displayName);
   return { expert: r.expert, ...target, ...(displayName !== undefined ? { displayName } : {}) };
+}
+
+const CONNECTED_ACCOUNT_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** The request to give an expert a company box, checked; null when it is not one. */
+export function parseCompanyInboxInput(body: unknown): CompanyInboxInput | null {
+  const r = record(body);
+  if (!r || typeof r.expert !== "string" || !EXPERT_KEY.test(r.expert)) return null;
+  if (typeof r.connectedAccountId !== "string" || !CONNECTED_ACCOUNT_ID.test(r.connectedAccountId)) return null;
+  if (r.kind !== undefined && r.kind !== "company") return null;
+  const target = parseMailTarget(r.agentId, r.member);
+  if (!target) return null;
+  return { expert: r.expert, ...target, connectedAccountId: r.connectedAccountId, kind: "company" };
+}
+
+/** Said when the back office does not give company boxes yet (404, 405 or 501 on its route). */
+export const COMPANY_INBOX_UNAVAILABLE_TEXT = "Pas encore disponible : l’équipe Yelema active cette option.";
+export const COMPANY_INBOX_UNAVAILABLE_CODE = "company_inbox_unavailable";
+
+/** A refusal of a company box, as the member reads it. */
+export function companyInboxRefusal(status: number, code: string | null, message: string): { status: number; code: string; message: string } {
+  // 405: without the route, « company » is read as an Expert's key, whose route has no POST.
+  if (status === 405 || (status === 404 && (!code || code === "not_found" || code === "error")) || status === 501 || code === "not_implemented") return { status: 501, code: COMPANY_INBOX_UNAVAILABLE_CODE, message: COMPANY_INBOX_UNAVAILABLE_TEXT };
+  if (status >= 500 || code === "unavailable") return { status: 503, code: "unavailable", message: MAIL_DOWN_TEXT };
+  return { status, code: code ?? "error", message };
 }
 
 const MAX_SUBJECT_LENGTH = 998;

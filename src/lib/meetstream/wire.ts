@@ -1,4 +1,5 @@
 import type { BotSnapshot, JoinRequest, TranscriptSegment } from "../meetings/bots.ts";
+import { mailImage } from "../meetings/minutes-parts.ts";
 
 export const RETENTION_HOURS = 24;
 export const EVERYONE_LEFT_TIMEOUT_S = 60;
@@ -29,7 +30,8 @@ export function createBotBody(request: JoinRequest): Record<string, unknown> {
     meeting_link: request.link,
     bot_name: botName(request.name),
     bot_message: request.message.slice(0, MAX_MESSAGE),
-    ...(request.imageUrl ? { bot_image_url: request.imageUrl } : {}),
+    // PNG: the catalogue WebP left Djénéba without a face in Google Meet (Leslie, 02/12).
+    ...(request.imageUrl ? { bot_image_url: mailImage(request.imageUrl) } : {}),
     audio_required: true,
     video_required: false,
     custom_attributes: attributes,

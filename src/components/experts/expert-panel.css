@@ -35,6 +35,8 @@
 .yp-t{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:14px;border:1px solid var(--line);border-radius:var(--radius-xl);background:var(--surface);text-align:left;color:var(--ink);transition:background .15s,border-color .15s}
 .yp-t:hover{background:var(--soft)}
 .yp-t .b{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--tint);color:var(--brand-ink)}
+.yp-t.yp-soon{opacity:.5;cursor:default}
+.yp-t.yp-soon:hover{background:var(--surface)}
 .yp-t.c2 .b{background:var(--coral-pale);color:var(--coral-ink)}
 .yp-t.c3 .b{background:var(--ok-pale);color:var(--ok)}
 .yp-t.c4 .b{background:var(--soft-2);color:var(--ink-2)}

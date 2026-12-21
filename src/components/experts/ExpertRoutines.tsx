@@ -1,31 +1,40 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, List, Loader2, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, ApiFetchError } from "@/lib/api";
 import { routineBulkMessage, runPool } from "@/lib/bulk";
-import type { Routine } from "@/lib/routines";
+import { isUpkeep, type Routine } from "@/lib/routines";
+import type { GrantView, PermissionChoice } from "@/lib/routine-sends";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { ExpertTriggers } from "./ExpertTriggers";
 import { RoutineDialog, type RoutineExpert } from "./RoutineDialog";
 import { RoutineHistoryDialog } from "./RoutineHistoryDialog";
-import { RoutineKindDialog } from "./RoutineKindDialog";
+import { RoutineSendDialog } from "./RoutineSendDialog";
+import { EVENT_TRIGGERS, RoutineKindDialog } from "./RoutineKindDialog";
+import { RoutineCard } from "./RoutineCard";
 import { RoutinesList } from "./RoutinesList";
+import { RoutinesWeek, type WeekExpert } from "./RoutinesWeek";
+import { useExpertsContext } from "./ExpertsProvider";
 import { SendDialog } from "./SendDialog";
 import { useRouter } from "next/navigation";
 import { agentTabPath } from "@/lib/expert-tabs";
 import { routinePath } from "@/lib/api-paths";
+import { searchRoutines } from "@/lib/routine-search";
 
 // One screen, two tabs: what runs at a time, what an event sets off. Objectives are gone (Leslie, 16/11:
 // nothing the back office does not serve yet); an automatic sending is written to the expert in its chat.
-const VIEWS = [
+const ALL_VIEWS = [
   { id: "schedule", label: "À une heure" },
   { id: "event", label: "Quand un événement arrive" },
 ] as const;
-type View = (typeof VIEWS)[number]["id"];
+type View = (typeof ALL_VIEWS)[number]["id"];
+// « Quand un événement arrive » is taken out of the app (Leslie, 01/12: « on supprime ça »); the code stays,
+// behind this switch, for the day it comes back.
+const VIEWS = ALL_VIEWS.filter((v) => EVENT_TRIGGERS || v.id !== "event");
 
 export function ExpertRoutines({ agentId, expert, active: shown = true }: { agentId: string; expert: RoutineExpert; active?: boolean }) {
   const expertKey = expert.profileId;
@@ -40,7 +49,58 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
   const [choosing, setChoosing] = useState(false);
   const [newTrigger, setNewTrigger] = useState<number | null>(null);
   const [sendingRoutine, setSendingRoutine] = useState(false);
+  // Each routine's agreement to send on its own; `null`: nothing to show or ask (an instance without it).
+  const [grants, setGrants] = useState<Record<string, GrantView> | null>(null);
+  const [asking, setAsking] = useState<{ routine: Routine; activating: boolean } | null>(null);
+  // The window shows the prompt as last read: a prompt read again (changed elsewhere) replaces it there too.
+  useEffect(() => {
+    setAsking((a) => {
+      const fresh = a && routines?.find((r) => r.id === a.routine.id);
+      return a && fresh && fresh !== a.routine ? { ...a, routine: fresh } : a;
+    });
+  }, [routines]);
   const router = useRouter();
+  // Liste or Semaine (Leslie, 13/12), and in Semaine, this Expert or all of them.
+  const [layout, setLayout] = useState<"liste" | "semaine">("liste");
+  const [scope, setScope] = useState<"un" | "tous">("un");
+  // Search over the list and the week (Leslie, 19/12): name, plain sentence, Expert.
+  const [query, setQuery] = useState("");
+  const { experts: team } = useExpertsContext();
+  const [others, setOthers] = useState<Record<string, Routine[]>>({});
+  // Experts whose routines could not be read: named above the week, read again next time the view opens.
+  const [unread, setUnread] = useState<string[]>([]);
+  useEffect(() => {
+    if (layout !== "semaine" || scope !== "tous") return;
+    let live = true;
+    setUnread([]);
+    for (const e of team) {
+      if (e.profileId === expertKey || others[e.profileId]) continue;
+      apiFetch<{ routines: Routine[] }>(`/api/agents/${e.agentId}/routines?expert=${encodeURIComponent(e.profileId)}`)
+        .then((res) => live && setOthers((o) => ({ ...o, [e.profileId]: res.routines })))
+        .catch(() => live && setUnread((u) => (u.includes(e.displayName) ? u : [...u, e.displayName])));
+    }
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, scope, team, expertKey]);
+  const weekExperts = useMemo<WeekExpert[]>(() => {
+    const color = (i: number) => `var(--chart-${(i % 10) + 1})`;
+    const at = team.findIndex((e) => e.profileId === expertKey);
+    const mine: WeekExpert = { key: expertKey, name: expert.name, photo: team[at]?.photoUrl ?? null, color: color(Math.max(0, at)), routines: routines ?? [] };
+    const all = scope === "un" ? [mine]
+      : team.map((e, i) => (e.profileId === expertKey ? mine : { key: e.profileId, name: e.displayName, photo: e.photoUrl ?? null, color: color(i), routines: others[e.profileId] ?? [] }));
+    return all.map((e) => ({ ...e, routines: searchRoutines(e.routines, query, e.name) }));
+  }, [scope, team, others, routines, expertKey, expert.name, query]);
+
+  // The routine opened from the week, read again from the lists so its switch follows.
+  const [card, setCard] = useState<{ key: string; id: string } | null>(null);
+  const shownCard = useMemo(() => {
+    const e = card && weekExperts.find((x) => x.key === card.key);
+    const routine = e?.routines.find((x) => x.id === card?.id);
+    return e && routine ? { expert: e, routine } : null;
+  }, [card, weekExperts]);
+  const cardOwner = card && card.key !== expertKey ? team.find((t) => t.profileId === card.key) : undefined;
 
   const base = `/api/agents/${agentId}/routines`;
 
@@ -54,21 +114,59 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
     }
   }, [base, expertKey]);
 
+  const loadGrants = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ grants: Record<string, GrantView> | null }>(`${base}/send-permissions?expert=${encodeURIComponent(expertKey)}`);
+      setGrants(res.grants);
+    } catch {
+      setGrants(null);
+    }
+  }, [base, expertKey]);
+
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadGrants();
+  }, [load, loadGrants]);
 
   // The tab stays mounted once opened: read again on each return to it, so a routine the expert set up
   // in the chat or on a call meanwhile is there (Leslie, 29/10).
   const wasShown = useRef(shown);
   useEffect(() => {
-    if (shown && !wasShown.current) void load();
+    if (shown && !wasShown.current) {
+      void load();
+      void loadGrants();
+    }
     wasShown.current = shown;
-  }, [shown, load]);
+  }, [shown, load, loadGrants]);
 
   const replace = (r: Routine) => setRoutines((list) => list && (list.some((x) => x.id === r.id) ? list.map((x) => (x.id === r.id ? r : x)) : [...list, r]));
 
-  async function toggle(r: Routine, enabled: boolean) {
+  // Turning a routine on asks whether it may send on its own, unless it already holds an agreement.
+  function toggle(r: Routine, enabled: boolean) {
+    if (enabled && grants && !isUpkeep(r) && !grants[r.id]) setAsking({ routine: r, activating: true });
+    else void setEnabled(r, enabled);
+  }
+
+  // The agreement is set (or withdrawn) first: a routine is never on with less than the member chose.
+  async function answerSends(r: Routine, choice: PermissionChoice | null, activating: boolean) {
+    const path = routinePath(agentId, r.id, "send-permission");
+    if (choice) {
+      // The hash of the prompt this tab shows: a prompt changed since is refused, and read again.
+      const res = await apiFetch<{ grant: GrantView }>(path, { method: "POST", body: JSON.stringify({ expert: expertKey, consigneSha256: r.promptSha256, ...choice }) }).catch((e: unknown) => {
+        if (e instanceof ApiFetchError && e.code === "consigne_changed") void load();
+        throw e;
+      });
+      setGrants((g) => ({ ...g, [r.id]: res.grant }));
+    } else if (grants?.[r.id] && !activating) {
+      await apiFetch(`${path}?expert=${encodeURIComponent(expertKey)}`, { method: "DELETE" });
+      setGrants((g) => g && Object.fromEntries(Object.entries(g).filter(([k]) => k !== r.id)));
+      toast.success(`« ${r.name} » ne peut plus envoyer seule hors de votre entreprise.`);
+    }
+    if (activating) await setEnabled(r, true);
+    else if (choice) toast.success(`« ${r.name} » peut envoyer seule.`);
+  }
+
+  async function setEnabled(r: Routine, enabled: boolean) {
     setBusyId(r.id);
     try {
       const res = await apiFetch<{ routine: Routine }>(routinePath(agentId, r.id), {
@@ -126,16 +224,21 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
 
   const actions = {
     busyId,
-    onToggle: (r: Routine, enabled: boolean) => void toggle(r, enabled),
+    onToggle: toggle,
+    grants,
+    onSends: (r: Routine) => setAsking({ routine: r, activating: false }),
     onRunNow: (r: Routine) => void runNow(r),
     onHistory: setHistory,
     onEdit: (r: Routine) => setEditing({ routine: r, key: Date.now() }),
     onRemove: setRemoving,
     onBulk: bulk,
     bulkBusy,
+    sheet: { agentId, expertKey, onChanged: replace },
   };
   const active = routines?.filter((r) => !r.suggested) ?? [];
   const suggested = routines?.filter((r) => r.suggested) ?? [];
+  const listed = searchRoutines([...active, ...suggested], query, expert.name);
+  const weekCount = weekExperts.reduce((n, e) => n + e.routines.length, 0);
   const panel = "mt-5 rounded-[22px] border bg-card p-4 sm:p-5";
 
   return (
@@ -147,27 +250,45 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
             Ce que {expert.name} fait sans qu’on le demande. Le résultat arrive dans tous ses canaux.
           </p>
         </div>
-        <Button onClick={() => setChoosing(true)} className="self-start">
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <div className="flex rounded-xl bg-soft p-1" role="tablist" aria-label="Affichage des routines">
+            {([["liste", "Liste", List], ["semaine", "Semaine", CalendarDays]] as const).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={layout === id}
+                onClick={() => setLayout(id)}
+                className={cn("flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[13px] font-semibold", layout === id ? "bg-card text-ink shadow-sm" : "text-ink-2")}
+              >
+                <Icon className="size-4" /> {label}
+              </button>
+            ))}
+          </div>
+        <Button onClick={() => setChoosing(true)} className="self-start" data-tour="routine-new">
           <Plus /> Nouvelle routine
         </Button>
+        </div>
       </div>
 
-      <div className="mt-4 flex w-fit max-w-full overflow-x-auto rounded-xl bg-soft p-1" role="tablist" aria-label="Routines">
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            role="tab"
-            aria-selected={view === v.id}
-            onClick={() => setView(v.id)}
-            className={cn("shrink-0 rounded-[10px] px-3 py-1.5 text-[13px] font-semibold", view === v.id ? "bg-card text-ink shadow-sm" : "text-ink-2")}
-          >
-            {v.label}
-          </button>
-        ))}
-      </div>
+      {VIEWS.length > 1 && (
+        <div className="mt-4 flex w-fit max-w-full overflow-x-auto rounded-xl bg-soft p-1" role="tablist" aria-label="Routines">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              role="tab"
+              aria-selected={view === v.id}
+              onClick={() => setView(v.id)}
+              className={cn("shrink-0 rounded-[10px] px-3 py-1.5 text-[13px] font-semibold", view === v.id ? "bg-card text-ink shadow-sm" : "text-ink-2")}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+      )}
 
-      {view === "event" ? (
+      {EVENT_TRIGGERS && view === "event" ? (
         <ExpertTriggers agentId={agentId} expert={{ profileId: expertKey, name: expert.name }} createKey={newTrigger} />
       ) : !routines ? (
         <div className={cn(panel, "flex flex-col items-center gap-3 py-12 text-center text-sm text-ink-3")}>
@@ -184,12 +305,69 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
             </p>
           )}
         </div>
-      ) : routines.length > 0 ? (
-        <RoutinesList routines={[...active, ...suggested]} expertName={expert.name} {...actions} />
       ) : (
-        <section className={panel}>
-          <p className="text-sm text-ink-3">Aucune routine pour l’instant. Créez la première.</p>
-        </section>
+        <>
+          {active.length + suggested.length > 0 && (
+            <label className="mt-4 flex h-11 w-full items-center gap-2 rounded-xl border border-line bg-surface px-3">
+              <Search className="size-4 shrink-0 text-ink-3" aria-hidden />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Rechercher une routine"
+                aria-label="Rechercher une routine"
+                className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-3 [&::-webkit-search-cancel-button]:hidden"
+              />
+              {query && (
+                <button type="button" onClick={() => setQuery("")} aria-label="Effacer la recherche" className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-soft">
+                  <X className="size-4" />
+                </button>
+              )}
+            </label>
+          )}
+          {layout === "semaine" ? (
+            <>
+              {team.length > 1 && (
+                <div className="mt-4 flex w-fit rounded-xl bg-soft p-1" role="tablist" aria-label="Experts affichés">
+                  {([["un", expert.name], ["tous", "Tous les Experts"]] as const).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={scope === id}
+                      onClick={() => setScope(id)}
+                      className={cn("rounded-[10px] px-3 py-1.5 text-[13px] font-semibold", scope === id ? "bg-card text-ink shadow-sm" : "text-ink-2")}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {scope === "tous" && unread.length > 0 && (
+                <p className="mb-2 text-xs text-ink-3">Routines non lues : {unread.join(", ")}.</p>
+              )}
+              {query.trim() && weekCount === 0 && (
+                <p className="mt-3 text-sm text-ink-3">Aucune routine ne correspond à « {query.trim()} ».</p>
+              )}
+              <RoutinesWeek
+                experts={weekExperts}
+                onOpen={(e, r) => {
+                  setCard({ key: e.key, id: r.id });
+                }}
+              />
+            </>
+          ) : listed.length > 0 ? (
+            <RoutinesList routines={listed} expertName={expert.name} {...actions} />
+          ) : query.trim() && active.length + suggested.length > 0 ? (
+            <section className={panel}>
+              <p className="text-sm text-ink-3">Aucune routine ne correspond à « {query.trim()} ».</p>
+            </section>
+          ) : (
+            <section className={panel}>
+              <p className="text-sm text-ink-3">Aucune routine pour l’instant. Créez la première.</p>
+            </section>
+          )}
+        </>
       )}
 
       {choosing && (
@@ -225,6 +403,29 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
         />
       )}
 
+      {card && shownCard && (
+        <RoutineCard
+          expert={shownCard.expert}
+          routine={shownCard.routine}
+          busy={busyId === card.id}
+          onClose={() => setCard(null)}
+          onEdit={() => {
+            setCard(null);
+            setEditing({ routine: shownCard.routine, key: Date.now() });
+          }}
+          onToggle={() => toggle(shownCard.routine, !shownCard.routine.enabled)}
+          onRunNow={() => void runNow(shownCard.routine)}
+          onVisit={
+            cardOwner
+              ? () => {
+                  setCard(null);
+                  router.push(agentTabPath(cardOwner.agentId, "routines", cardOwner.profileId));
+                }
+              : undefined
+          }
+        />
+      )}
+
       {editing && (
         <RoutineDialog
           key={editing.key}
@@ -237,6 +438,19 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
             replace(r);
             toast.success(editing.routine ? "Routine enregistrée." : `Routine créée : ${r.name}.`);
           }}
+        />
+      )}
+
+      {asking && (
+        <RoutineSendDialog
+          agentId={agentId}
+          profileId={expertKey}
+          routineName={asking.routine.name}
+          routineTask={asking.routine.task}
+          grant={grants?.[asking.routine.id] ?? null}
+          activating={asking.activating}
+          onClose={() => setAsking(null)}
+          onConfirm={(choice) => answerSends(asking.routine, choice, asking.activating)}
         />
       )}
 

@@ -20,7 +20,7 @@ import {
   type AgendaToggle,
   type AgendaView,
 } from "./agenda";
-import type { MeetingBots } from "./bots";
+import { MeetingBotError, type MeetingBots } from "./bots";
 import { AGENDA_HORIZON_DAYS, MAX_EVENTS, type AgendaEvent } from "./calendar";
 import type { ConnectedCalendar } from "./calendars";
 import {
@@ -149,6 +149,17 @@ async function closeMissed(scope: MeetingScope, root: string, record: MeetingRec
   return { record: closed?.record ?? record, changed: closed?.changed ?? false };
 }
 
+// A scheduled bot that failed said nothing: six meetings in a row stayed « failed » with no reason (02/12).
+// The reason shown in the list stays in plain French; the technical detail stays in the logs.
+export function scheduleRefusal(e: unknown, identity: Pick<ExpertIdentity, "name" | "pronoun">): string {
+  const kind = e instanceof MeetingBotError ? e.kind : "unavailable";
+  const name = identity.name;
+  const programmee = identity.pronoun === "il" ? "programmé" : "programmée";
+  if (kind === "busy") return `${name} n’a pas pu être ${programmee} : trop de demandes à la fois. Nouvel essai au prochain passage.`;
+  if (kind === "refused") return `${name} n’a pas pu être ${programmee} : le service de réunion a refusé l’invitation. Vérifiez le lien de la réunion.`;
+  return `${name} n’a pas pu être ${programmee} : le service de réunion ne répond pas. Nouvel essai au prochain passage.`;
+}
+
 export function createAgendaSync(bots: MeetingBots) {
   async function ownedScheduledBot(scope: MeetingScope, record: MeetingRecord): Promise<string | null> {
     if (!record.botId) return null;
@@ -198,7 +209,8 @@ export function createAgendaSync(bots: MeetingBots) {
       });
     } catch (e) {
       logFailure(`schedule ${event.key}`, e);
-      return (await updateRecord(scope, folder, (r) => (r.botId ? null : { ...r, phase: "failed" })))?.record ?? { ...record, phase: "failed" };
+      const lastFailure = { at: new Date().toISOString(), reason: scheduleRefusal(e, identity) };
+      return (await updateRecord(scope, folder, (r) => (r.botId ? null : { ...r, phase: "failed", lastFailure })))?.record ?? { ...record, phase: "failed", lastFailure };
     }
     const cancelOrphan = () => bots.cancelScheduled(botId).catch((e) => logFailure(`cancel orphan ${botId}`, e));
     try {

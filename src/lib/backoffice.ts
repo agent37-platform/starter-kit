@@ -1,3 +1,4 @@
+import type { CompanyChatRequestBody } from "@/lib/company-chat-request";
 import type { AccountDraft, LayoutDraft, LlmAccount } from "@/lib/llm-accounts";
 import type { CheckWrite } from "@/lib/answer-check";
 import type { ModelGroup } from "@/lib/model-options";
@@ -7,10 +8,12 @@ import type { ComposioCall } from "@/lib/composio-usage";
 import { voiceKeyPath, type VoiceKeysOverview } from "@/lib/voice-keys";
 import { isServerId, mcpScopePath, mcpServerPath, type McpOauthQuery, type McpOauthServer, type McpOverview, type McpToolsOverview, type McpToolsReport, type McpServerDraft, type McpWritten } from "@/lib/mcp-servers";
 import type { UnipileAccount, UnipileDraft, UnipileStatus } from "@/lib/unipile";
+import type { TriggerType } from "@/lib/trigger-types";
+import type { MailIndexView } from "@/lib/mail-index";
 import type { TriggersOverview, TriggerWithKey } from "@/lib/triggers";
 import { vaultPath, type VaultDraft, type VaultEntry, type VaultItem, type VaultList, type VaultOverview, type VaultRef, type VaultScope } from "@/lib/vault";
 import { scopePath, type LlmModelChoice, type LlmOverview, type LlmWritten, type SettingScope } from "@/lib/llm";
-import { isExpertKey, mailPath, mailTargetQuery, type CreateMailInboxInput, type MailTarget, type MailDetail, type MailDraft, type MailInbox, type MailRights, type MailRightsPatch, type MailSummary } from "@/lib/mail";
+import { isExpertKey, mailPath, mailTargetQuery, type CompanyInboxInput, type CreateMailInboxInput, type MailTarget, type MailDetail, type MailDraft, type MailInbox, type MailRights, type MailRightsPatch, type MailSummary } from "@/lib/mail";
 import { isPublicId, type MemoryList, type MemoryNote, type MemoryPatch, type OrgAssignmentDraft, type OrgChart, type OrgGrantDraft, type OrgMember, type OrgRole } from "@/lib/memory";
 import { backofficeUrl, resolverToken } from "@/lib/runtime-config";
 import { SIGNALING_METHOD, type CallRecord, type SignalingStep, type VoiceOption } from "@/lib/voice";
@@ -19,7 +22,11 @@ import { requestTailnetClient } from "@/lib/tailnet-client";
 import type { BuzzOverview } from "@/lib/buzz";
 import type { GuestFile, GuestParticipant, GuestSessionView } from "@/lib/guest-access";
 import type { GuestRefusal, SalonGuest } from "@/lib/salon-guests";
+import type { Registration, Returning } from "@/lib/coffret";
 import type { ClaudeAuth, ClaudeAuthStatus, ClaudeLogin, ClaudeUsage } from "@/lib/claude-code-auth";
+import type { TourPrefs, TourUpdate } from "@/lib/tour-state";
+import type { ChatSettings } from "@/components/chat/types";
+import { APPROVE_PATH, PERMISSION_PATH, type permissionBody } from "@/lib/routine-sends";
 
 // The Yelema back office's API for this app (`/api/v1/app/*`, guide: yelema-platform
 // docs/specs/client-api-v1/app.md). It signs users in and says what they may see: their account,
@@ -49,6 +56,8 @@ const AVATAR_GENERATE_TIMEOUT_MS = 120_000;
 const MEMORY_ASK_TIMEOUT_MS = 75_000;
 // A dictation is transcribed in about the time it was spoken (4 minutes at most).
 const DICTATION_TIMEOUT_MS = 95_000;
+// A long answer is read in pieces one after the other: the back office allows itself 120 s.
+const SPEAK_TIMEOUT_MS = 115_000;
 
 export class BackofficeError extends Error {
   status: number;
@@ -75,6 +84,12 @@ export interface BoSession {
   refreshToken: string;
   /** When the access token expires, in epoch seconds. */
   expiresAt: number;
+}
+
+/** `plannedMaintenance`: from 48 h before its start to its end (ISO 8601); absent from older back offices. */
+export interface BoPlatform {
+  maintenance?: boolean;
+  plannedMaintenance?: { startsAt: string; endsAt: string } | null;
 }
 
 /** `voices`: per expert key or `*`, per language, a voice key or `null` back to the default. */
@@ -217,6 +232,8 @@ export interface BoMemberRoom {
 }
 
 export type BoOpenedSession = { session: BoSession } & BoMe;
+/** A coffret entry: the session plus the registrant's first name, for the welcome. */
+export type BoNoelOpened = BoOpenedSession & { firstName?: unknown };
 
 /** The org chart as the back office sends it: an expert's `name` is the member's, or null. */
 export type BackofficeOrgChart = Omit<OrgChart, "members"> & {
@@ -277,7 +294,7 @@ function mfaFactorId(id: string): string {
 }
 
 // A guest's invitation link is a credential: never in a log line.
-const logPath = (path: string): string => path.replace(/\/guest\/invites\/[^/]+/, "/guest/invites/…");
+const logPath = (path: string): string => path.replace(/\/guest\/invites\/[^/]+/, "/guest/invites/…").replace(/^\/noel\/cards\/[^/]+/, "/noel/cards/…");
 
 // The one way out to the back office: its address, the request's workspace, a deadline, and an
 // outage read as one (503, a sentence for the member).
@@ -322,31 +339,48 @@ async function call<T>(path: string, init: { method?: string; token?: string | n
   } catch {
     // A gateway page instead of JSON: treated as an outage below.
   }
-  if (!res.ok) {
-    const err = (data as { error?: { code?: string; message?: string; suggestions?: unknown } } | null)?.error;
-    const retry = Number(res.headers.get("retry-after"));
-    if (!err) console.error(`[backoffice] ${logPath(path)}: ${res.status}`, text.slice(0, 300));
-    throw new BackofficeError(
-      res.status,
-      err?.code ?? (res.status >= 500 ? "unavailable" : "error"),
-      err?.message ?? "Le service est momentanément indisponible. Réessayez dans un instant.",
-      Number.isFinite(retry) && retry > 0 ? retry : null,
-      Array.isArray(err?.suggestions) ? err.suggestions : [],
-      err && typeof err === "object" ? (err as Record<string, unknown>) : {}
-    );
-  }
+  if (!res.ok) throw refusal(res, path, text, data);
   return data as T;
 }
 
+// The back office's refusal, its sentence kept; a body that is not its JSON reads as an outage.
+function refusal(res: Response, path: string, text: string, data: unknown): BackofficeError {
+  const err = (data as { error?: { code?: string; message?: string; suggestions?: unknown } } | null)?.error;
+  const retry = Number(res.headers.get("retry-after"));
+  if (!err) console.error(`[backoffice] ${logPath(path)}: ${res.status}`, text.slice(0, 300));
+  return new BackofficeError(
+    res.status,
+    err?.code ?? (res.status >= 500 ? "unavailable" : "error"),
+    err?.message ?? "Le service est momentanément indisponible. Réessayez dans un instant.",
+    Number.isFinite(retry) && retry > 0 ? retry : null,
+    Array.isArray(err?.suggestions) ? err.suggestions : [],
+    err && typeof err === "object" ? (err as Record<string, unknown>) : {}
+  );
+}
+
+// A JSON POST whose answer is a file (the MP3 of « Écouter »), handed back unread; a refusal as `call` reads it.
+async function postForFile(path: string, token: string, body: unknown, timeoutMs: number): Promise<Response> {
+  const res = await send(path, { method: "POST", timeoutMs, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (res.ok && res.body) return res;
+  const text = await res.text().catch(() => "");
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // Not the back office's JSON: an outage.
+  }
+  throw refusal(res, path, text, data);
+}
+
 // The guest routes take this server's resolver token as their secret; without it, an outage, never a call.
-function guestCall<T>(path: string, init: { ip: string; session?: string; method?: string; body?: unknown; timeoutMs?: number }): Promise<T> {
+function guestCall<T>(path: string, init: { ip: string; session?: string; method?: string; body?: unknown; timeoutMs?: number; headers?: Record<string, string> }): Promise<T> {
   const secret = resolverToken();
   if (!secret) return Promise.reject(new BackofficeError(503, "unavailable", "Le service est momentanément indisponible. Réessayez dans un instant."));
   return call<T>(path, {
     method: init.method,
     body: init.body,
     timeoutMs: init.timeoutMs,
-    headers: { "X-Yelema-Site-Secret": secret, ...(init.ip ? { "X-Yelema-Client-Ip": init.ip } : {}), ...(init.session ? { Authorization: `Guest ${init.session}` } : {}) },
+    headers: { "X-Yelema-Site-Secret": secret, ...(init.ip ? { "X-Yelema-Client-Ip": init.ip } : {}), ...(init.session ? { Authorization: `Guest ${init.session}` } : {}), ...init.headers },
   });
 }
 
@@ -426,8 +460,17 @@ function usageQuery(filter: BoUsageFilter, page?: number): string {
   return query ? `?${query}` : "";
 }
 
-/** `/app/me/preferences` : épinglé, archivé et notifications du membre, gardés par le back-office. */
-export type MemberPrefs = { chatMarks: { pinned: string[]; archived: string[] }; notify: Record<string, boolean> };
+/** `/app/me/preferences` : épinglé, archivé, projets, notifications et modèle du chat du membre, gardés par le back-office. `tour`
+ * and `chatSettings` are absent from an older back office (docs/plans/visite-guidee.md for the tour). */
+// chatMarks also carries the rail's projects (`projects`, `inProject`, src/lib/chat-marks.ts); the back office keeps it as is.
+export type MemberPrefs = {
+  chatMarks: { pinned: string[]; archived: string[]; projects?: { id: string; name: string; color: string; space: string }[]; inProject?: Record<string, string> };
+  notify: Record<string, boolean>;
+  tour?: TourPrefs;
+  chatSettings?: ChatSettings | null;
+};
+/** A `PUT` replaces the sections it carries; `tour` takes `{ done }`, the back office sets the date; `chatSettings: null` resets. */
+export type MemberPrefsPatch = Partial<Pick<MemberPrefs, "chatMarks" | "notify" | "chatSettings">> & { tour?: TourUpdate };
 
 export const backoffice = {
   login: (email: string, password: string) =>
@@ -455,11 +498,18 @@ export const backoffice = {
   mfaRemove: (token: string, factorId: string) => call<{ ok: boolean }>(`/app/me/mfa/${mfaFactorId(factorId)}`, { method: "DELETE", token }),
 
   // Whether Yelema's team is shipping an update right now (switched on before a push, off after).
-  // Public and per workspace; a short timeout: it is asked every minute by every open page.
-  platformStatus: () => call<{ maintenance?: boolean }>("/app/platform-status", { timeoutMs: 4_000 }),
+  // Public and per workspace; with a member's token it adds their client's own maintenances (an older
+  // back office ignores it). A short timeout: it is asked every minute by every open page.
+  platformStatus: (token?: string) => call<BoPlatform>("/app/platform-status", { token, timeoutMs: 4_000 }),
   // The tab's first read in one call (contract §3): each block has the shape of its own route. A back
   // office without it answers 404, and the app asks the routes one by one.
-  bootstrap: (token: string) => call<{ me?: unknown; preferences?: MemberPrefs; platform?: { maintenance?: boolean }; instance?: unknown }>("/app/bootstrap", { token, timeoutMs: 4_000 }),
+  bootstrap: (token: string) => call<{ me?: unknown; preferences?: MemberPrefs; platform?: BoPlatform; instance?: unknown }>("/app/bootstrap", { token, timeoutMs: 4_000 }),
+  // A routine's agreement to send on its own, signed for the member's instance (plan routines-envois-autorises).
+  routineSendPermission: (token: string, body: ReturnType<typeof permissionBody>) => call<unknown>(PERMISSION_PATH, { method: "POST", token, body }),
+  // The member withdraws it: noted first, so the nightly renewal never signs it again.
+  revokeRoutineSendPermission: (token: string, body: { profil: string; job: string }) => call<unknown>(PERMISSION_PATH, { method: "DELETE", token, body }),
+  // « Envoyer cette fois » on a parked send, signed so that the expert cannot approve its own send.
+  approvePendingSend: (token: string, body: { profil: string; id: string; fingerprint: string }) => call<unknown>(APPROVE_PATH, { method: "POST", token, body }),
   me: (token: string) => call<BoMe>("/app/me", { token }),
   updateMe: (token: string, patch: MePatch) => call<BoMe>("/app/me", { method: "PATCH", token, body: patch }),
   // The member's own photo (multipart, field `file`): the back office checks the type and the size,
@@ -467,7 +517,7 @@ export const backoffice = {
   setMyAvatar: (token: string, form: FormData) => call<BoMe>("/app/me/avatar", { method: "PUT", token, form, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
   removeMyAvatar: (token: string) => call<BoMe>("/app/me/avatar", { method: "DELETE", token }),
   preferences: (token: string) => call<MemberPrefs>("/app/me/preferences", { token }),
-  setPreferences: (token: string, body: Partial<MemberPrefs>) => call<MemberPrefs>("/app/me/preferences", { method: "PUT", token, body }),
+  setPreferences: (token: string, body: MemberPrefsPatch) => call<MemberPrefs>("/app/me/preferences", { method: "PUT", token, body }),
   instance: async (token: string): Promise<BoInstanceReading> => {
     const d = await call<{ instance: BoInstance | null; installation?: string; failedExperts?: unknown }>("/app/instance", { token });
     const known = d.installation === "running" || d.installation === "ready" || d.installation === "failed";
@@ -478,6 +528,13 @@ export const backoffice = {
       failedExperts: Array.isArray(d.failedExperts) ? d.failedExperts.filter((k): k is string => typeof k === "string") : [],
     };
   },
+  // Sécurité: each Expert's autonomy per kind of action, the mailboxes the Experts send from (back office keeps,
+  // engine applies). Admins only, checked there again. Contract: docs/plans/securite-et-chat-entreprise.md.
+  security: (token: string) => call<unknown>("/app/security", { token }),
+  saveSecurity: (token: string, body: unknown) => call<unknown>("/app/security", { method: "PUT", token, body }),
+  // An admin asks Yelema to open the company chat (salons), with who would use it (Leslie, 13/12). The back office
+  // records it and tells Yelema's team; nothing opens here.
+  requestCompanyChat: (token: string, body: CompanyChatRequestBody) => call<{ ok: true }>("/app/company-chat/request", { method: "POST", token, body }),
   // A member asks for an expert they do not have. The back office records it and tells Yelema's
   // team; nothing is installed or charged. Asking twice is the same as asking once.
   requestExpert: (token: string, key: string) => {
@@ -552,6 +609,8 @@ export const backoffice = {
   voiceVoices: async (token: string) => (await call<{ items: VoiceOption[] }>("/app/voice/voices", { token })).items,
   // A dictation of the chat (WAV/FLAC/Ogg), transcribed by the back office's speech service.
   voiceTranscribe: (token: string, form: FormData) => call<{ text: string }>("/app/voice/transcribe", { method: "POST", token, form, timeoutMs: DICTATION_TIMEOUT_MS }),
+  // « Écouter » : the answer read aloud by the back office (MP3), with the expert's voice.
+  voiceSpeak: (token: string, body: { text: string; expert: string | null }) => postForFile("/app/voice/speak", token, body, SPEAK_TIMEOUT_MS),
   // A voice note an instance received (Telegram…), relayed with its token by /api/stt.
   voiceNoteTranscribe: (instanceToken: string, workspace: string, form: FormData) =>
     call<{ text: string }>("/app/voice/instance-transcribe", { method: "POST", token: instanceToken, workspace, form, timeoutMs: DICTATION_TIMEOUT_MS }),
@@ -568,6 +627,12 @@ export const backoffice = {
   createMailInbox: (token: string, input: CreateMailInboxInput) => {
     if (!isExpertKey(input.expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
     return call<MailInbox>("/app/mail/inboxes", { method: "POST", token, body: input, timeoutMs: SETTING_WRITE_TIMEOUT_MS });
+  },
+  // The expert uses a Gmail or Outlook box the company already connected (docs/plans/boite-entreprise-expert.md).
+  // A route of its own: a back office that does not know it answers 404, never a Yelema address by mistake.
+  assignCompanyInbox: (token: string, input: CompanyInboxInput) => {
+    if (!isExpertKey(input.expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
+    return call<MailInbox>("/app/mail/inboxes/company", { method: "POST", token, body: input, timeoutMs: SETTING_WRITE_TIMEOUT_MS });
   },
   deleteMailInbox: (token: string, expert: string, target: MailTarget) => {
     if (!isExpertKey(expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
@@ -662,6 +727,7 @@ export const backoffice = {
   reconnectUnipile: (token: string, accountId: string) => call<{ url: string }>("/app/unipile/reconnect", { method: "POST", token, body: { accountId }, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
   // The member's « quand… alors… » triggers; a webhook key comes back once, never kept here.
   triggers: (token: string) => call<TriggersOverview>("/app/triggers", { token }),
+  triggerTypes: (token: string) => call<{ types: TriggerType[] }>("/app/triggers/types", { token }),
   createTrigger: (token: string, body: Record<string, unknown>) => call<TriggerWithKey>("/app/triggers", { method: "POST", token, body, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
   updateTrigger: (token: string, id: string, body: Record<string, unknown>) => call<TriggerWithKey>(`/app/triggers/${encodeURIComponent(id)}`, { method: "PATCH", token, body, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
   deleteTrigger: (token: string, id: string) => call<{ ok: true }>(`/app/triggers/${encodeURIComponent(id)}`, { method: "DELETE", token, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
@@ -713,6 +779,9 @@ export const backoffice = {
     call<BoConnectorAccount>("/app/integrations/connections", { method: "POST", token, body }),
   updateConnectorAccount: (token: string, id: string, body: { label?: string | null; isDefault?: boolean }) =>
     call<{ accounts: BoConnectorAccount[] }>(connectorAccountPath(id), { method: "PATCH", token, body }),
+  // The member's switch for the local index of their e-mails; switched off, the copy is erased from their instance.
+  mailIndex: (token: string) => call<MailIndexView>("/app/integrations/mail-index", { token }),
+  setMailIndex: (token: string, enabled: boolean) => call<MailIndexView>("/app/integrations/mail-index", { method: "PUT", token, body: { enabled } }),
   // In the instance's name: the default account of each tool, pinned in the experts' Composio session.
   appsAccounts: (instanceToken: string, workspace: string, profile?: string) =>
     call<{ user: string | null; defaults: Record<string, string> }>("/app/apps/accounts", { method: "POST", token: instanceToken, workspace, body: profile ? { profile } : {}, timeoutMs: 5_000 }),
@@ -726,6 +795,8 @@ export const backoffice = {
   companyProfile: (token: string) => call<CompanyProfile>("/app/workspace/profile", { token }),
   uploadLogo: (token: string, form: FormData) => call<CompanyProfile>("/app/workspace/logo", { method: "POST", token, form, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
   removeLogo: (token: string) => call<CompanyProfile>("/app/workspace/logo", { method: "DELETE", token }),
+  /** Coffret : le logo de l'entreprise de CE compte, jamais celui de l'espace (partagé par tout le coffret). 1 Mo au plus. */
+  uploadCoffretLogo: (token: string, form: FormData) => call<{ data: { name: string; logoUrl: string | null; brandColor: string | null } }>("/app/noel/logo", { method: "POST", token, form, timeoutMs: SETTING_WRITE_TIMEOUT_MS }).then((r) => r.data),
   // Several images of the logo, where the back office keeps them (`logos` in the profile): one more
   // image, the main one (shown in the bar, `logoUrl`), one removed. Each answers the profile.
   addLogo: (token: string, form: FormData) => call<CompanyProfile>("/app/workspace/logos", { method: "POST", token, form, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
@@ -761,6 +832,19 @@ export const backoffice = {
     guestCall<{ data: { url: string } }>(`/guest/salon/file?${new URLSearchParams({ p: drivePath }).toString()}`, { ip, session, timeoutMs: 30_000 }),
   guestParticipants: (session: string, ip: string) => guestCall<{ data: GuestParticipant[] }>("/guest/salon/participants", { ip, session }),
   guestLogout: (session: string, ip: string) => guestCall<unknown>("/guest/logout", { ip, session, method: "POST" }),
+  // Le coffret de Noël : la carte (QR) est la preuve ; `member` = la session de ce navigateur, si elle existe.
+  noelCard: (card: string, ip: string) => guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}`, { ip }),
+  noelActivate: (card: string, ip: string) => guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}/activate`, { ip, method: "POST", body: {}, timeoutMs: 30_000 }),
+  noelSession: (card: string, ip: string) => guestCall<BoOpenedSession>(`/noel/cards/${encodeURIComponent(card)}/session`, { ip, method: "POST" }),
+  // Le nom de l'entreprise, seul droit d'entrée d'une entreprise préparée par l'équipe Yelema (choix produit).
+  noelJoin: (body: Registration, ip: string) => guestCall<BoNoelOpened>("/noel/join", { ip, method: "POST", body, timeoutMs: 30_000 }),
+  noelLink: (token: string, ip: string) => guestCall<BoNoelOpened>("/noel/link", { ip, method: "POST", body: { token } }),
+  noelEnter: (body: Returning, ip: string) => guestCall<BoNoelOpened>("/noel/enter", { ip, method: "POST", body }),
+  noelConfirm: (token: string, ip: string) => guestCall<unknown>("/noel/register/confirm", { ip, method: "POST", body: { token }, timeoutMs: 30_000 }),
+  noelSignIn: (email: string, ip: string) => guestCall<{ ok: true }>("/noel/signin", { ip, method: "POST", body: { email } }),
+  noelVerify: (tokenHash: string, type: string, ip: string) => guestCall<BoOpenedSession>("/noel/signin/verify", { ip, method: "POST", body: { tokenHash, type } }),
+  noelCards: (token: string) => call<unknown>("/app/noel/cards", { token }),
+  noelOpening: (token: string, profile: string) => call<{ input?: unknown }>("/app/noel/opening", { method: "POST", token, body: { profile } }),
   // `ajout`: the recipients were just added to the salon `salon` (named `nom`), to be told so.
   buzzSent: (token: string, sent: { kind: string; recipients: string[]; salon?: string; nom?: string }) => call<{ ok: true }>("/app/buzz/outbox", { method: "POST", token, body: sent }),
   memoryItems: (token: string) => call<MemoryList>("/app/memory/items", { token }),
@@ -834,3 +918,5 @@ async function stream(path: string, token: string): Promise<Response> {
   console.error(`[backoffice] ${path}: ${res.status}`, text.slice(0, 300));
   throw unavailable();
 }
+
+

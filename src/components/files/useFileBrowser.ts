@@ -6,6 +6,7 @@ import { apiFetch, readApiError } from "@/lib/api";
 import { runPool } from "@/lib/bulk";
 import { optimistic } from "@/lib/optimistic";
 import { DRIVE_ABS, DRIVE_ROOT, fileLabel, isDriveRoot } from "@/lib/drive-paths";
+import { afterFailedRead, type LoadMode, type LoadRequest } from "@/lib/drive-load";
 import { driveChanged } from "@/lib/drive-store";
 import { isDriveClutter, matchesDriveQuery, sortDriveEntries, type DriveSort } from "@/lib/drive-order";
 import { shrinkPicture } from "@/lib/shrink-image";
@@ -82,9 +83,10 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
   // Load one directory level. `target` undefined loads the agent's default workspace dir (first
   // mount); on success the resolved abs path replaces whatever we asked for. A folder already read
   // shows at once from the cache, then the fresh listing replaces it.
-  // `orRoot`: a folder that cannot be opened falls back to the drive's root instead of an error.
+  // `orRoot`: what a folder that cannot be opened gives instead (`LoadMode`, lib/drive-load.ts).
+  const failed = useRef<LoadRequest | null>(null);
   const load = useCallback(
-    async (target?: string, orRoot = false, fresh = false): Promise<void> => {
+    async (target?: string, orRoot: LoadMode = false, fresh = false): Promise<void> => {
       const seq = ++loadSeq.current;
       const known = fresh ? undefined : cache.current.get(target ?? "");
       if (known) show(known);
@@ -97,8 +99,13 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
         show(res);
       } catch (e) {
         if (seq !== loadSeq.current) return;
-        if (orRoot && target) return load();
-        setError((e as Error).message || "Ce dossier n’a pas pu être ouvert.");
+        // Only a 404 on an Expert's own folder reads as « nothing made yet »; any other failure says so, with Réessayer.
+        const next = await afterFailedRead(e, { target, mode: orRoot }, (p) => fetchList(p));
+        if (seq !== loadSeq.current) return;
+        if (next.kind === "show") return show(next.res);
+        if (next.kind === "root") return load();
+        failed.current = next.retry;
+        setError(next.message);
       } finally {
         if (seq === loadSeq.current) {
           setLoading(false);
@@ -148,11 +155,10 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
   );
 
   // Initial load: the drive's root, or the folder the caller starts in (an expert's own). A
-  // starting folder that does not exist yet falls back to the root instead of an error screen.
+  // starting folder that does not exist yet shows empty, never the root.
   const initialPathRef = useRef(initialPath);
   useEffect(() => {
-    // One reading: the folder itself, the root only if it cannot be opened.
-    void load(initialPathRef.current, true);
+    void load(initialPathRef.current, "home");
   }, [agentId, load]);
 
   // The search is the folder's: opening another one starts it again.
@@ -166,6 +172,11 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
   const refresh = useCallback(() => {
     if (path) cache.current.delete(path);
     return load(path ?? undefined);
+  }, [load, path]);
+  // After a failed reading: that same reading again, in the mode it was asked.
+  const retry = useCallback(() => {
+    const req = failed.current ?? { target: path ?? undefined, mode: false };
+    return load(req.target, req.mode, true);
   }, [load, path]);
   // The drive's root has nothing above it that a member may open.
   const atRoot = path === null || isDriveRoot(path);
@@ -381,6 +392,7 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
     truncated,
     loading,
     error,
+    retry,
     showHidden,
     setShowHidden,
     sortBy,
@@ -406,3 +418,4 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
 }
 
 export type FileBrowser = ReturnType<typeof useFileBrowser>;
+

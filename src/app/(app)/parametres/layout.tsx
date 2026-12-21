@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { usePublicConfig } from "@/components/PublicConfigProvider";
 import { useWorkspace } from "@/components/WorkspaceProvider";
 import { SETTINGS_GROUPS, settingsEntry } from "@/components/settings/settings-nav";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import { cn } from "@/lib/utils";
 
 // Paramètres : la liste à gauche (Personnel, puis Entreprise pour l'admin), la page à droite. Sur
@@ -15,10 +16,11 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const { current } = useWorkspace();
   const { authVia } = usePublicConfig();
   const admin = current?.role === "admin";
+  const coffret = useCoffretMode();
   const active = settingsEntry(pathname);
   const groups = SETTINGS_GROUPS.map((g) => ({
     ...g,
-    entries: g.entries.filter((e) => (!e.adminOnly || admin) && (!e.backoffice || authVia === "backoffice")),
+    entries: g.entries.filter((e) => (!e.adminOnly || admin) && (!e.backoffice || authVia === "backoffice") && !(coffret && (e.company || e.noCoffret))),
   })).filter((g) => g.entries.length > 0);
 
   const nav = useRef<HTMLElement>(null);

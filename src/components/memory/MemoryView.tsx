@@ -2,10 +2,11 @@
 
 import { Picker } from "@/components/ui/picker";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileText, Globe, Loader2, NotebookPen, Palette, Plus, X } from "lucide-react";
+import { FileSpreadsheet, FileText, Globe, Loader2, NotebookPen, Palette, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, readApiError, errorText } from "@/lib/api";
 import type { MemoryItem, MemoryList } from "@/lib/memory";
+import { fileText, isListFile, needsReading, oldOffice, parseSites, readableDocument, sameDocument, sameSite, siteKey } from "@/lib/memory-input";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { HiddenFileInput } from "@/components/HiddenFileInput";
 import { Button } from "@/components/ui/button";
@@ -77,6 +78,7 @@ export function MemoryView({
   const picker = useRef<HTMLInputElement>(null);
   const chartePicker = useRef<HTMLInputElement>(null);
   const versionPicker = useRef<HTMLInputElement>(null);
+  const listPicker = useRef<HTMLInputElement>(null);
   const [versionOf, setVersionOf] = useState<MemoryItem | null>(null);
 
   const load = useCallback(
@@ -178,13 +180,60 @@ export function MemoryView({
     await load();
   }
 
-  const siteUrl = (v: string) => (/^https?:\/\//i.test(v) ? v : `https://${v}`);
-  // A typed address becomes a site to add; several sites may go at once.
+  // Typed, pasted (a list from a sheet, a mail…) or read from a file: every site found is added at once, the
+  // ones already in memory or already in the window are left out and said (Leslie, 02/12).
+  function addSites(found: string[], from?: string) {
+    const items = list?.items ?? [];
+    const known = new Set(sites.map(siteKey));
+    const fresh: string[] = [];
+    const already: string[] = [];
+    for (const url of found) {
+      if (sameSite(items, url)) already.push(url.replace(/^https?:\/\//, ""));
+      else if (!known.has(siteKey(url))) {
+        known.add(siteKey(url));
+        fresh.push(url);
+      }
+    }
+    if (fresh.length) setSites((s) => [...s, ...fresh]);
+    if (already.length === 1) toast.info(`${already[0]} est déjà dans la mémoire.`);
+    else if (already.length > 1) toast.info(`${already.length} sites sont déjà dans la mémoire : ils ne sont pas ajoutés une deuxième fois.`);
+    if (from && found.length === 0) toast.error(`Aucune adresse de site trouvée dans ${from}.`);
+    else if (from && fresh.length) toast.success(fresh.length === 1 ? "1 site trouvé." : `${fresh.length} sites trouvés.`);
+    return fresh.length + already.length;
+  }
+
   function addSite() {
-    const v = site.trim();
-    if (!v) return;
-    if (!sites.includes(siteUrl(v))) setSites([...sites, siteUrl(v)]);
+    const found = parseSites(site);
+    if (!site.trim()) return;
+    if (found.length === 0) return void toast.error("Ce n’est pas une adresse de site (exemple : unifood.ci).");
+    addSites(found);
     setSite("");
+  }
+
+  async function importList(file: File) {
+    if (!isListFile(file)) return void toast.error("Choisissez un fichier Excel (.xlsx), CSV ou texte.");
+    try {
+      addSites(parseSites(await fileText(file)), `« ${file.name} »`);
+    } catch {
+      toast.error(`« ${file.name} » n’a pas pu être lu.`);
+    }
+  }
+
+  // Documents picked: one already in memory under the same name is left out, with the way to replace it.
+  function pickDocuments(picked: File[]) {
+    const items = list?.items ?? [];
+    const names = new Set(files.map((f) => f.name.toLowerCase()));
+    const kept: File[] = [];
+    for (const f of picked) {
+      const twin = sameDocument(items, f.name);
+      if (twin) toast.info(`« ${f.name} » est déjà dans la mémoire. Pour le remplacer : « … » puis « Déposer une nouvelle version ».`);
+      else if (!names.has(f.name.toLowerCase())) {
+        names.add(f.name.toLowerCase());
+        kept.push(f);
+      }
+    }
+    setFiles((now) => [...now, ...kept]);
+    return kept.length;
   }
 
   // One kind at a time, from the « Ajouter » window: a note, documents (each on its own, a document takes
@@ -195,8 +244,8 @@ export function MemoryView({
     const unitId = target === ALL ? null : target;
     try {
       if (kind === "site") {
-        const typed = site.trim() ? [siteUrl(site.trim())] : [];
-        for (const url of [...new Set([...sites, ...typed])]) {
+        const typed = parseSites(site).filter((u) => !sameSite(list?.items ?? [], u) && !sites.some((x) => siteKey(x) === siteKey(u)));
+        for (const url of [...sites, ...typed]) {
           await apiFetch("/api/memory/items", { method: "POST", body: JSON.stringify({ title: new URL(url).hostname.replace(/^www\./, ""), url, unit: unitId }) });
         }
         setSites([]);
@@ -211,22 +260,28 @@ export function MemoryView({
       }
       if (kind === "documents") {
         // Three documents at a time; the ones refused stay in the window, in their order.
-        const sent = await runPool(files, 3, async (file) => {
+        const sent = await runPool(files, 3, async (picked) => {
+          if (oldOffice(picked)) {
+            toast.error(`${picked.name} : ce format ancien ne s’ouvre pas ici. Enregistrez-le en ${/\.xls$/i.test(picked.name) ? ".xlsx" : ".pptx"} ou en PDF, puis déposez-le.`);
+            return false;
+          }
+          // PowerPoint, Excel, page web : their text, under the same title (the back office reads PDF, Word, text).
+          const file = needsReading(picked) ? await readableDocument(picked) : picked;
           if (tooLargeDocument(file)) {
             toast.error(`${file.name} : ${tooBig("ce document").replace(/^ce/, "Ce").replace("Réduisez-la", "Réduisez-le")}`);
             return false;
           }
           if (needsParts(file)) {
-            const refused = await sendLarge(file, { kind: "memory", title: file.name, unit: unitId }, "Ce document");
-            if (refused) toast.error(`${file.name} : ${refused.replace("Réduisez-la", "Réduisez-le")}`);
+            const refused = await sendLarge(file, { kind: "memory", title: picked.name, unit: unitId }, "Ce document");
+            if (refused) toast.error(`${picked.name} : ${refused.replace("Réduisez-la", "Réduisez-le")}`);
             return !refused;
           }
           const form = new FormData();
-          form.set("title", file.name);
+          form.set("title", picked.name);
           if (unitId) form.set("unit", unitId);
           form.set("file", file);
           const res = await fetch("/api/memory/items", { method: "POST", body: form });
-          if (!res.ok) toast.error(`${file.name} : ${res.status === 413 ? `il dépasse ${LIMIT_MB} Mo, la taille maximale d’un envoi.` : await readApiError(res, "Le document n’a pas pu être déposé")}`);
+          if (!res.ok) toast.error(`${picked.name} : ${res.status === 413 ? `il dépasse ${LIMIT_MB} Mo, la taille maximale d’un envoi.` : await readApiError(res, "Le document n’a pas pu être déposé")}`);
           return res.ok;
         });
         sent.forEach((r, i) => {
@@ -346,10 +401,11 @@ export function MemoryView({
 
       {error && <p className="mt-4 max-w-xl rounded-xl bg-ko-pale px-4 py-3 text-sm text-ko">{error}</p>}
       {!list && !error && <Loader2 className="mt-6 h-5 w-5 animate-spin text-ink-3" aria-label="Chargement" />}
-      <HiddenFileInput inputRef={picker} onFiles={(picked) => setFiles([...files, ...Array.from(picked)])} />
+      <HiddenFileInput inputRef={picker} onFiles={(picked) => void pickDocuments(Array.from(picked))} />
+      <HiddenFileInput inputRef={listPicker} onFiles={(picked) => picked[0] && void importList(picked[0])} />
 
       <Dialog open={adding !== null} onOpenChange={(open) => !open && !busy && setAdding(null)}>
-        <DialogContent className="max-w-lg" aria-busy={busy}>
+        <DialogContent className="max-w-lg grid-cols-[minmax(0,1fr)]" aria-busy={busy}>
           <DialogTitle>{adding ? ADD_TITLE[adding] : ""}</DialogTitle>
           {adding === "note" && (
             <div className="grid gap-3">
@@ -380,9 +436,14 @@ export function MemoryView({
           )}
           {adding === "site" && (
             <div>
-              <p className="text-[13px] text-ink-3">Relu chaque semaine par vos Experts.</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[13px] text-ink-3">Relu chaque semaine par vos Experts.</p>
+                <Button type="button" variant="ghost" size="sm" className="-mr-2 text-brand-ink" onClick={() => listPicker.current?.click()}>
+                  <FileSpreadsheet className="h-4 w-4" /> Importer une liste
+                </Button>
+              </div>
               {sites.length > 0 && (
-                <ul className="mt-2 flex flex-wrap gap-1.5">
+                <ul className="mt-2 flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
                   {sites.map((u) => (
                     <li key={u} className="inline-flex max-w-full items-center gap-1 rounded-full bg-soft py-1 pl-3 pr-1 text-sm text-ink-2">
                       <Globe className="h-3.5 w-3.5 shrink-0 text-ink-3" />
@@ -397,9 +458,17 @@ export function MemoryView({
               <div className="mt-2 flex gap-2">
                 <Input
                   value={site}
-                  placeholder="unifood.ci"
+                  placeholder="unifood.ci, ou collez une liste"
                   aria-label="Adresse d’un site web"
                   onChange={(e) => setSite(e.target.value)}
+                  onPaste={(e) => {
+                    // Several addresses pasted at once: each becomes a site, nothing to type again.
+                    const found = parseSites(e.clipboardData.getData("text"));
+                    if (found.length > 1) {
+                      e.preventDefault();
+                      addSites(found);
+                    }
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
@@ -431,7 +500,7 @@ export function MemoryView({
               }
               onClick={() => adding && void deposit(adding)}
             >
-              {busy ? "Ajout en cours…" : "Ajouter"}
+              {busy ? "Ajout en cours…" : adding === "site" && sites.length > 1 ? `Ajouter ${sites.length} sites` : "Ajouter"}
             </Button>
           </div>
         </DialogContent>

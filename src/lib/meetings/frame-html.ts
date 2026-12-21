@@ -1,6 +1,6 @@
 import { PLATFORM_LABELS, durationLabel, initials } from "./labels.ts";
 import type { MeetingMinutes, MeetingTask } from "./minutes.ts";
-import { GREETING, attendees, esc, meetingDate, meetingTime, plural, roleLine, type FrameMeeting } from "./minutes-parts.ts";
+import { GREETING, attendees, esc, mailImage, meetingDate, meetingTime, plural, roleLine, type FrameMeeting } from "./minutes-parts.ts";
 import { paletteOf, type MinutesPalette } from "./minutes-palette.ts";
 import type { Byline } from "./record.ts";
 
@@ -34,7 +34,7 @@ const section = (name: IconName, title: string, count: number | null, body: stri
 
 function face(byline: Byline | null, size: "s" | "l"): string {
   if (!byline) return "";
-  if (byline.photo) return `<img class="face ${size}" src="${esc(byline.photo)}" alt="${esc(byline.expert)}" width="${size === "l" ? 52 : 40}" height="${size === "l" ? 52 : 40}">`;
+  if (byline.photo) return `<img class="face ${size}" src="${esc(mailImage(byline.photo))}" alt="${esc(byline.expert)}" width="${size === "l" ? 52 : 40}" height="${size === "l" ? 52 : 40}">`;
   return `<span class="face ${size} initials">${esc(initials(byline.expert))}</span>`;
 }
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { UserPlus } from "lucide-react";
+import { MessagesSquare, UserPlus } from "lucide-react";
+import { CompanyChatRequestDialog } from "@/components/CompanyChatRequestDialog";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useWorkspace } from "@/components/WorkspaceProvider";
@@ -46,6 +47,8 @@ export function MembersView({ initial = null }: { initial?: Loaded | null }) {
   const [loading, setLoading] = useState(!initial);
   const [inviting, setInviting] = useState(false);
   const [removing, setRemoving] = useState<WorkspaceMember | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [asked, setAsked] = useState(false);
 
   const load = useCallback(async () => {
     if (!current) return;
@@ -86,7 +89,8 @@ export function MembersView({ initial = null }: { initial?: Loaded | null }) {
             </p>
           )}
         </div>
-        {room && (
+        {/* Not open yet: the banner below asks for it, an invite button would only say no. */}
+        {room?.enterpriseOpen && (
           <div className="flex flex-col items-end gap-1">
             <Button onClick={() => setInviting(true)} disabled={blocked != null}>
               <UserPlus className="mr-1.5 h-4 w-4" /> Inviter au chat d’entreprise
@@ -95,6 +99,32 @@ export function MembersView({ initial = null }: { initial?: Loaded | null }) {
           </div>
         )}
       </div>
+
+      {/* The company chat not open yet: the admin asks for it with choices (Leslie, 13/12). */}
+      {room && !room.enterpriseOpen && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-card px-4 py-3.5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-tint text-brand-ink">
+            <MessagesSquare className="size-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-ink">Chat d’entreprise</p>
+            <p className="text-[13px] text-ink-3">
+              {asked ? "Demande envoyée. L’équipe Yelema revient vers vous." : "Vos collègues sans Expert échangent avec l’équipe et vos Experts."}
+            </p>
+          </div>
+          {!asked && <Button onClick={() => setAsking(true)}>Demander l’ouverture</Button>}
+        </div>
+      )}
+      {asking && (
+        <CompanyChatRequestDialog
+          company={current.name}
+          onClose={() => setAsking(false)}
+          onSent={() => {
+            setAsking(false);
+            setAsked(true);
+          }}
+        />
+      )}
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Chargement…</p>

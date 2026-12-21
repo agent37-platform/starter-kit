@@ -1,5 +1,6 @@
 import type { DriveTree } from "./drive-paths.ts";
 import type { MemberPrefs } from "./backoffice.ts";
+import type { DeployStatus } from "./deploy-status.ts";
 import type { SpaceData } from "./sessions-store.ts";
 import { within } from "./first-screen.ts";
 
@@ -9,7 +10,7 @@ import { within } from "./first-screen.ts";
 export interface Bootstrap {
   agentId: string | null;
   preferences: MemberPrefs | null;
-  deploy: { version: string; maintenance: boolean } | null;
+  deploy: DeployStatus | null;
   spaces: Record<string, SpaceData> | null;
   tree: DriveTree | null;
 }

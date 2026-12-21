@@ -2,8 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { conversationStatus, convKey, expertActivity, type ConversationStatus, type Outcome } from "@/lib/activity";
+import type { ApprovalChoice } from "@/lib/approval";
 import type { ChatSession } from "@/components/chat/types";
 import { useActivityActions, useActivityState } from "./ActivityProvider";
+import { useExpertsIfAny } from "@/components/experts/ExpertsProvider";
+import { useChatMarks } from "@/components/conversations/useChatMarks";
+import { noteHome, updatesHost, type NoteRef } from "@/lib/team-updates";
 
 /** What the tracker reads off a chat run; matches useChat's LiveRun without importing it. */
 export interface ReportedRun {
@@ -45,7 +49,7 @@ export function useTurnReporter(agentId: string, profile: string | null) {
         if (id) actions?.detach(id);
       },
       // An agreement the expert waits for, for the bell; `shown` when its card is on screen where it was asked.
-      asked(run: ReportedRun, a: { requestId: string; message: string; expiresAt: number }, shown: boolean) {
+      asked(run: ReportedRun, a: { requestId: string; message: string; expiresAt: number; choices?: readonly ApprovalChoice[] }, shown: boolean) {
         if (!actions || !run.responseId) return;
         actions.asked({ ...a, agentId: where.current.agentId, profile: where.current.profile, sessionId: run.sessionId, responseId: run.responseId, askedAt: Date.now() }, shown);
       },
@@ -91,7 +95,23 @@ export function useConversationStatus(agentId: string, profile: string | null): 
   return useCallback((sessionId: string) => conversationStatus(state, convKey(agentId, profile, sessionId)), [state, agentId, profile]);
 }
 
+/**
+ * Where a notification counts and opens: with Djénéba installed, a proposal not taken up yet goes to her Updates
+ * (Leslie, 14/12, option A); null without her (each Expert keeps its own, as before).
+ */
+export function useNoteHome(): ((n: NoteRef) => ReturnType<typeof noteHome>) | null {
+  const experts = useExpertsIfAny();
+  const { marks } = useChatMarks();
+  const host = useMemo(() => updatesHost(experts), [experts]);
+  const dug = marks.dug;
+  return useMemo(() => (host ? (n: NoteRef) => noteHome(n, host, dug) : null), [host, dug]);
+}
+
 export function useExpertActivity(agentId: string, profile: string | null) {
   const state = useActivityState();
-  return useMemo(() => expertActivity(state, agentId, profile), [state, agentId, profile]);
+  const homeOf = useNoteHome();
+  return useMemo(() => {
+    const a = expertActivity(state, agentId, profile, homeOf ?? undefined);
+    return { ...a, updates: Boolean(a.waiting && homeOf?.(a.waiting).updates) };
+  }, [state, agentId, profile, homeOf]);
 }

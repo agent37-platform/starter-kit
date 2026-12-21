@@ -3,6 +3,7 @@ import { asMember } from "@/lib/agent37";
 import { gatewayFetch, runtimeGateway } from "@/lib/runtime-gateway";
 import { ApiError } from "@/lib/http";
 import type { RoutineFields } from "@/lib/hermes-cron";
+import { isRetiredOffer } from "@/lib/routine-about";
 import { jobsToRoutines, newJob, patchJob, type ClaudeJob, type JobRuns } from "@/lib/claude-jobs";
 import type { Routine } from "@/lib/routines";
 
@@ -54,7 +55,7 @@ async function edit(agentId: string, profile: string, expertName: string, id: st
 export const claudeCron = {
   list: async (agentId: string, profile: string, expertName: string): Promise<Routine[]> => {
     const [jobs, runs] = await Promise.all([readJobs(agentId, profile), readRuns(agentId)]);
-    return jobsToRoutines(jobs, profile, expertName, runs);
+    return jobsToRoutines(jobs, profile, expertName, runs).filter((r) => !isRetiredOffer(r));
   },
 
   create: async (agentId: string, profile: string, expertName: string, fields: RoutineFields): Promise<Routine> => {

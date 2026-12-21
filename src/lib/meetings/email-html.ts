@@ -1,12 +1,11 @@
-import { iconUrl, yelemaMarkUrl, type EmailIcon } from "./email-icons.ts";
+import { iconUrl, mailPhotoUrl, yelemaMarkUrl, type EmailIcon } from "./email-icons.ts";
 import { PLATFORM_LABELS, durationLabel, initials } from "./labels.ts";
 import type { MeetingMinutes, MeetingTask } from "./minutes.ts";
-import { GREETING, attendees, esc, meetingDate, meetingTime, plural, roleLine, type FrameMeeting } from "./minutes-parts.ts";
+import { GREETING, attendees, esc, mailImage, meetingDate, meetingTime, plural, roleLine, type FrameMeeting } from "./minutes-parts.ts";
 import { paletteOf, type MinutesPalette } from "./minutes-palette.ts";
 import type { Byline } from "./record.ts";
 
 export interface MinutesEmailContext {
-  link: string;
   origin: string;
   timeZone: string;
   appName: string;
@@ -30,10 +29,10 @@ function renderer(origin: string, C: MinutesPalette) {
   return { src, ico, section };
 }
 
-function face(byline: Byline, size: number, C: MinutesPalette): string {
+function face(byline: Byline, size: number, C: MinutesPalette, origin: string): string {
   const radius = size / 2;
   if (byline.photo) {
-    return `<img src="${esc(byline.photo)}" alt="${esc(byline.expert)}" width="${size}" height="${size}" style="display:block;width:${size}px;height:${size}px;border-radius:${radius}px;border:0;">`;
+    return `<img src="${esc(mailPhotoUrl(origin, mailImage(byline.photo), initials(byline.expert), C.main))}" alt="${esc(byline.expert)}" width="${size}" height="${size}" style="display:block;width:${size}px;height:${size}px;border-radius:${radius}px;border:0;">`;
   }
   return `<div style="width:${size}px;height:${size}px;line-height:${size}px;border-radius:${radius}px;background:${C.pale};color:${C.main};text-align:center;${F}font-size:${Math.round(size * 0.36)}px;font-weight:700;">${esc(initials(byline.expert))}</div>`;
 }
@@ -114,7 +113,7 @@ export function minutesEmailHtml(minutes: MeetingMinutes, meeting: FrameMeeting,
   const signature = byline
     ? `<tr><td style="padding:24px 32px 24px 32px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${C.line};"><tr>
-      <td valign="middle" style="padding-top:20px;" width="60">${face(byline, 52, C)}</td>
+      <td valign="middle" style="padding-top:20px;" width="60">${face(byline, 52, C, ctx.origin)}</td>
       <td valign="middle" style="padding:20px 0 0 4px;${F}">
         <div style="font-size:15px;font-weight:700;color:${C.text};">${esc(byline.expert)}</div>
         <div style="font-size:13px;color:${C.muted};">${esc(roleLine(byline))}</div>
@@ -142,7 +141,7 @@ export function minutesEmailHtml(minutes: MeetingMinutes, meeting: FrameMeeting,
   </td></tr>
   <tr><td style="padding:22px 32px 0 32px;">
     <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-      ${byline ? `<td width="44" valign="top">${face(byline, 40, C)}</td>` : ""}
+      ${byline ? `<td width="44" valign="top">${face(byline, 40, C, ctx.origin)}</td>` : ""}
       <td valign="top" style="${F}font-size:15px;line-height:22px;color:${C.text};padding-left:8px;">${GREETING.opening}<br>${GREETING.line}</td>
     </tr></table></td></tr>
   <tr><td style="padding:16px 28px 0 28px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${stats}</tr></table></td></tr>
@@ -156,9 +155,6 @@ export function minutesEmailHtml(minutes: MeetingMinutes, meeting: FrameMeeting,
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table></td></tr>`
       : ""
   }
-  <tr><td align="center" style="padding:20px 32px 8px 32px;">
-    <a href="${esc(ctx.link)}" style="display:inline-block;background:${C.main};color:#ffffff;${F}font-size:15px;font-weight:600;text-decoration:none;padding:13px 26px;border-radius:999px;">Ouvrir le compte rendu complet</a>
-  </td></tr>
   ${signature}
 </table>
 </td></tr></table>

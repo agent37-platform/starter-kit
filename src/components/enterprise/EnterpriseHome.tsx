@@ -1,5 +1,6 @@
 "use client";
 
+import { AiNotice } from "@/components/chat/AiNotice";
 import { useState, type KeyboardEvent } from "react";
 import { CalendarDays, ChevronDown, FileText, ListChecks, Loader2, Lock, Mail, Mic, ReceiptText, Send, Sheet, Sun } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -17,6 +18,7 @@ import { agentTabPath } from "@/lib/expert-tabs";
 import { useChatHandoff } from "@/components/home/useChatHandoff";
 import type { Expert } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { helloName } from "@/lib/coffret";
 
 // Four openers that suit any company, whoever the message goes to. A click puts the start of the
 // request in the field, to finish before sending.
@@ -101,7 +103,7 @@ export function EnterpriseHome() {
   const [picked, setPicked] = useState<"entreprise" | "djeneba">("entreprise");
   const [text, setText] = useState("");
   const to = picked === "djeneba" && djeneba ? djeneba : null;
-  const hello = userFirstName || userEmail.split("@")[0];
+  const hello = helloName(userFirstName, userEmail);
 
   // The microphone of the chat, here too: what is said lands in the field, sent with Envoyer.
   const canDictate = useVoices().length > 0;
@@ -133,7 +135,7 @@ export function EnterpriseHome() {
         style={{ mask: "url(/fleur.svg) center / contain no-repeat", WebkitMask: "url(/fleur.svg) center / contain no-repeat" }}
       />
     <div className="relative mx-auto w-full max-w-[880px] px-4 pb-24 pt-10 sm:px-8 sm:pt-16">
-      <h1 className="text-center font-display text-[34px] font-bold tracking-tight text-ink sm:text-[44px]">Bonjour {hello}</h1>
+      <h1 className="text-center font-display text-[34px] font-bold tracking-tight text-ink sm:text-[44px]">{hello ? `Bonjour ${hello}` : "Bonjour"}</h1>
       <CompanyProfileCard />
 
       {ownAgentId && (
@@ -200,6 +202,7 @@ export function EnterpriseHome() {
               </div>
             )}
           </section>
+          <AiNotice name={to?.displayName} />
 
           <div className="mt-3 flex flex-wrap justify-center gap-2 [scrollbar-width:none] max-sm:-mx-4 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:px-4 [&::-webkit-scrollbar]:hidden">
             {(to ? SHORTCUTS : CHAT_SHORTCUTS).map(({ label, icon: Icon }) => (

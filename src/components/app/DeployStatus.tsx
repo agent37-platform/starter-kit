@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { apiFetch } from "@/lib/api";
 import { bootstrap } from "@/lib/bootstrap-client";
 import { usePoll } from "@/components/usePoll";
-import { DEPLOY_POLL_MS, deployPhase, parseDeployStatus, type DeployPhase, type DeployStatus } from "@/lib/deploy-status";
+import { DEPLOY_POLL_MS, deployPhase, parseDeployStatus, plannedNotice, type DeployPhase, type DeployStatus, type PlannedMaintenance } from "@/lib/deploy-status";
 import { cn } from "@/lib/utils";
 import { MIGRATING_EVENT, MIGRATING_HOLD_MS, MIGRATING_TEXT } from "@/lib/instance-moves";
 
@@ -19,6 +19,24 @@ export const useDeployPhase = () => useContext(DeployContext);
 const CloseContext = createContext<() => void>(() => {});
 // The member's own instance is being switched (`migrating` from an API call): the update strip, its own words.
 const MigratingContext = createContext(false);
+const PlannedContext = createContext<PlannedMaintenance | null>(null);
+
+// The last planned maintenance the member closed, by its start: a new one shows again.
+const DISMISSED_KEY = "yelema.maintenance-prevue.fermee";
+function readDismissed(): string | null {
+  try {
+    return localStorage.getItem(DISMISSED_KEY);
+  } catch {
+    return null;
+  }
+}
+function writeDismissed(key: string): void {
+  try {
+    localStorage.setItem(DISMISSED_KEY, key);
+  } catch {
+    // Private window or blocked storage: closed for this page only.
+  }
+}
 
 // Demo and screenshots: `?mise-a-jour=en-cours` or `?mise-a-jour=terminee` on any page.
 function forcedPhase(): DeployPhase | null {
@@ -81,7 +99,9 @@ export function DeployStatusProvider({ children }: { children: React.ReactNode }
   return (
     <DeployContext.Provider value={phase}>
       <MigratingContext.Provider value={migrating && !forced}>
-        <CloseContext.Provider value={close}>{children}</CloseContext.Provider>
+        <CloseContext.Provider value={close}>
+          <PlannedContext.Provider value={status?.planned ?? null}>{children}</PlannedContext.Provider>
+        </CloseContext.Provider>
       </MigratingContext.Provider>
     </DeployContext.Provider>
   );
@@ -121,11 +141,33 @@ export function UpdateStrip() {
         </button>
       </div>
     );
+  if (phase === "idle") return <PlannedStrip />;
   if (phase !== "maintenance") return null;
   return (
     <div role="status" className="flex items-center gap-2.5 border-b border-amber-200 bg-amber-50 px-4 py-2 text-[13px] font-semibold leading-snug text-amber-800 md:px-8 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
       <UpdateSpinner />
       <span>{migrating ? MIGRATING_TEXT : UPDATE_TEXT}</span>
+    </div>
+  );
+}
+
+/** A maintenance ahead or under way, once the update strip has nothing to say; closed per maintenance. */
+function PlannedStrip() {
+  const notice = plannedNotice(useContext(PlannedContext), Date.now());
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  useEffect(() => setDismissed(readDismissed()), []);
+  if (!notice || dismissed === notice.key) return null;
+  const close = () => {
+    writeDismissed(notice.key);
+    setDismissed(notice.key);
+  };
+  return (
+    <div role="status" className="flex items-center gap-2.5 border-b border-line bg-surface px-4 py-1.5 text-[13px] leading-snug text-ink md:px-8">
+      <span aria-hidden className="size-2 shrink-0 rounded-full bg-amber-500" />
+      <span className="min-w-0 flex-1">{notice.text}</span>
+      <button type="button" onClick={close} aria-label="Masquer l’annonce de maintenance" className="inline-flex h-8 shrink-0 items-center rounded-lg px-2 text-[12.5px] font-semibold text-ink-2 hover:text-ink pointer-coarse:h-10">
+        Masquer
+      </button>
     </div>
   );
 }

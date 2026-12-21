@@ -1,5 +1,6 @@
 "use client";
 
+import { worthListing } from "@/lib/call-filter";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, Loader2, Mail, MessageCircle, PhoneCall, RefreshCw, Search, Share2, X } from "lucide-react";
@@ -13,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BackButton } from "@/components/ui/back-button";
 import { CallButton } from "./CallButton";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 
 // The "Appels" tab of an expert: the member's calls with it, newest first, as a list across the page;
 // a call opens its own page (as in Fireflies): a compact header (« ‹ Appels », title, Rappeler), then
@@ -38,13 +40,14 @@ const metaOf = (c: CallRecord) =>
   [when(c.startedAt), c.durationSeconds != null ? callDuration(c.durationSeconds) : "", c.language === "en" ? "en anglais" : ""].filter(Boolean).join(" · ");
 
 export function ExpertCalls({ expert }: { expert: Expert }) {
+  const tu = useCoffretMode(); // le coffret tutoie (robot, 20/12)
   const [calls, setCalls] = useState<CallRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The call whose page is open rides the URL (?appel=<id>), so the browser's Back returns to the
   // list and a call's page can be reloaded or shared. « Voir le résumé » at the end of a call lands
   // with ?appel=dernier: the newest call.
   const wanted = useSearchParams().get("appel");
-  const openId = wanted === "dernier" ? (calls?.[0]?.id ?? null) : wanted;
+  const openId = wanted === "dernier" ? (calls?.find(worthListing)?.id ?? null) : wanted;
   const setOpenId = (id: string | null) => {
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("appel", id);
@@ -71,6 +74,8 @@ export function ExpertCalls({ expert }: { expert: Expert }) {
   usePoll(load, { everyMs: PENDING_POLL_MS, immediate: false, enabled: pending, live: true, wake: { types: ["job.done"], kind: "voice" } });
 
   const shown = calls?.find((c) => c.id === openId) ?? null;
+  // The list leaves out a call of a few seconds that left nothing (Leslie, 30/11); opened by its link, it still shows.
+  const listed = calls?.filter(worthListing) ?? null;
   if (shown) return <CallPage call={shown} expert={expert} onBack={() => setOpenId(null)} />;
 
   return (
@@ -78,7 +83,7 @@ export function ExpertCalls({ expert }: { expert: Expert }) {
       <div className="flex flex-wrap items-center gap-2">
         {/* « Appeler » heads the page already: one button, not two. */}
         <h2 className="sr-only">Appels avec {expert.name}</h2>
-        {calls?.length !== 0 && (
+        {listed?.length !== 0 && (
           <>
             <p className="mr-auto text-sm text-ink-3">Le résumé et la transcription de chaque appel avec {expert.name}.</p>
             <Button variant="ghost" size="sm" onClick={() => void load()} aria-label="Actualiser">
@@ -95,16 +100,16 @@ export function ExpertCalls({ expert }: { expert: Expert }) {
         </p>
       )}
       {/* No call yet: the call itself, in the middle, not only at the top of the page (Leslie, 27/10). */}
-      {calls?.length === 0 && (
+      {listed?.length === 0 && (
         <div className="flex flex-col items-center gap-1 rounded-2xl border border-line bg-surface px-6 py-9 text-center">
-          <p className="text-[15px] font-semibold text-ink">Parlez à {expert.name} de vive voix</p>
+          <p className="text-[15px] font-semibold text-ink">{tu ? "Parle" : "Parlez"} à {expert.name} de vive voix</p>
           <p className="mb-4 text-sm text-ink-3">Le résumé de l’appel arrive ici.</p>
           <CallButton expert={expert} label={`Appeler ${expert.name}`} primary />
         </div>
       )}
-      {calls && calls.length > 0 && (
+      {listed && listed.length > 0 && (
         <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface" aria-label="Appels">
-          {calls.map((c) => (
+          {listed.map((c) => (
             <li key={c.id}>
               <button type="button" onClick={() => setOpenId(c.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-soft">
                 <PhoneCall className="h-4 w-4 shrink-0 text-ink-3" />

@@ -4,9 +4,11 @@ import { assertInDrive } from "@/lib/drive";
 import { ApiError, apiError, handleError, readJson } from "@/lib/http";
 import { DEFAULT_PROFILE, resolveProfile } from "@/lib/profiles";
 import { busyResponseId, BUSY_CODE } from "@/lib/turn-busy";
+import { CONVERSATION_CLOSED, EXPERT_STARTING, isConversationClosed, isExpertStarting, retryAfterSeconds } from "@/lib/coffret";
 import { messageKeyOf } from "@/lib/turn-idempotency";
 import { FILES_ONLY_PROMPT } from "@/lib/types";
 import { upstreamErrorMessage } from "../../_helpers";
+import { SPACE_RESTARTING, TURN_FAILED } from "@/lib/chat-errors";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -28,6 +30,8 @@ interface ResponsesBody {
   model?: string | null;
   provider?: string | null;
   reasoning_effort?: string | null;
+  /** Model picked in the menu for this turn: the worker keeps it as is (yelema-hermes A1). */
+  yelemaModelExplicit?: boolean;
   files?: string[];
   // Sent again after a cut, the same key makes the gateway join the turn it already started.
   client_message_id?: string;
@@ -61,13 +65,16 @@ export async function POST(request: Request, { params }: Ctx) {
 
     // Forward only what the Agents API expects; omit null/empty so the agent's own defaults
     // apply (model/provider/effort). provider only rides along when a model is chosen.
-    const payload: Record<string, unknown> = { input: finalInput, stream: true };
+    // `yelema_stream` (image I28): the text as it is written, word by word like ChatGPT and Claude (Leslie, 30/11);
+    // the instance's final answer (French, masked) replaces it on `response.completed`.
+    const payload: Record<string, unknown> = { input: finalInput, stream: true, metadata: { yelema_stream: true } };
     // The profile is per request on the instance, not remembered by the session: send it every turn.
     if (profile !== DEFAULT_PROFILE) payload.profile = profile;
     if (body.session_id) payload.session_id = body.session_id;
     if (body.model) {
       payload.model = body.model;
       if (body.provider) payload.provider = body.provider;
+      if (body.yelemaModelExplicit === true) payload.yelemaModelExplicit = true;
     }
     if (body.reasoning_effort) payload.reasoning_effort = body.reasoning_effort;
     if (files.length) payload.files = files;
@@ -92,7 +99,20 @@ export async function POST(request: Request, { params }: Ctx) {
         if (rid) return Response.json({ error: { code: BUSY_CODE, message: "Votre expert termine sa réponse précédente.", response_id: rid } }, { status: 409 });
         return apiError("Votre expert termine sa réponse précédente. Patientez un instant, puis réessayez.", 409, "upstream_error");
       }
-      const message = await upstreamErrorMessage(upstream, "chat/responses", "Votre expert n’a pas pu répondre. Réessayez dans un instant.");
+      // Coffret : conversation fermée, ou copie de l'Expert qui démarre encore (l'app réessaie après `Retry-After`).
+      if (upstream.status === 403 || upstream.status === 503) {
+        const body = parsed(await upstream.clone().text().catch(() => ""));
+        if (isConversationClosed(upstream.status, body)) throw new ApiError(403, "conversation_closed", CONVERSATION_CLOSED);
+        if (isExpertStarting(upstream.status, body)) {
+          const res = apiError(EXPERT_STARTING, 503, "expert_starting");
+          const wait = retryAfterSeconds(upstream.headers.get("Retry-After"));
+          if (wait) res.headers.set("Retry-After", String(wait));
+          return res;
+        }
+      }
+      // The instance restarts or boots (an update): said so, with the minute it takes (Leslie, 05/12).
+      const restarting = [502, 503, 504].includes(upstream.status);
+      const message = await upstreamErrorMessage(upstream, "chat/responses", restarting ? SPACE_RESTARTING : TURN_FAILED);
       // An instance too old for profiles refuses the field instead of silently using the default home.
       if (profile !== DEFAULT_PROFILE && upstream.status === 400) {
         throw new ApiError(502, "profile_unsupported", "Cet espace doit être mis à jour pour parler à cet expert. Contactez Yelema.");

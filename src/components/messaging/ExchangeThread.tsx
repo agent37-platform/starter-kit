@@ -1,9 +1,10 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { CornerDownRight, Loader2, MessagesSquare, Reply } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CornerDownRight, Loader2, MessagesSquare, Reply, RotateCcw } from "lucide-react";
 import { dayLabel, expertChip, expertParts, hourLabel, mentionMarker, newDay, shortName, startsRun, type BuzzEntry } from "@/lib/buzz";
 import type { Conversation, Message } from "@/lib/buzz-relay";
+import { asksBeforeLinks } from "@/lib/markdown-safety";
 import { cn } from "@/lib/utils";
 import { BUBBLE, BUBBLE_ROW } from "@/lib/exchange-bubble";
 import { replyMention, withReplyMention, type Candidate } from "@/lib/buzz-mentions";
@@ -42,6 +43,11 @@ export interface ThreadProps {
   failed: boolean;
   onRetry: () => void;
   busy: BuzzEntry[];
+  /** My Experts asked more than 10 minutes ago, still silent: said, with « Relancer » (a member's space only). */
+  silent?: BuzzEntry[];
+  onAskAgain?: (e: BuzzEntry) => void;
+  /** My requests running in my Experts' chats (salon-runs), live under the thread. */
+  runs?: ReactNode[];
   candidates: Candidate[];
   sending: boolean;
   onSend: (text: string, mentions: string[], replyTo: Message | null) => Promise<boolean>;
@@ -158,7 +164,9 @@ export function ExchangeThread(p: ThreadProps) {
             )}
             {p.thread?.length === 0 && <li className="text-sm text-ink-3">Aucun message pour l’instant.</li>}
             {p.thread?.map((m, i) => {
-              const mineMsg = p.mine.includes(m.author);
+              // An answer the app relayed for an Expert reads from that Expert (salon-runs).
+              const from = m.expert ?? m.author;
+              const mineMsg = !m.expert && p.mine.includes(m.author);
               // Seul le dernier message, d'un autre, se répond en un clic ; un choix plus ancien reste écrit.
               const parts = !mineMsg && i === (p.thread?.length ?? 0) - 1 ? replyParts(m.text) : null;
               const choices = parts?.choices.length ? parts : null;
@@ -170,7 +178,7 @@ export function ExchangeThread(p: ThreadProps) {
                 return d?.url ? [{ ...d, url: d.url }] : [];
               }) : [];
               const day = newDay(p.thread?.[i - 1], m);
-              const author = entryOf(m.author);
+              const author = entryOf(from);
               return (
                 <Fragment key={m.id}>
                 {day && (
@@ -180,12 +188,12 @@ export function ExchangeThread(p: ThreadProps) {
                   </li>
                 )}
                 <li className={cn("group flex gap-2.5", first || day ? "mt-4 first:mt-0" : "mt-1", m.replyTo && "pl-8")}>
-                  {first || day ? <ParticipantAvatar entry={author} name={shownName(m.author)} className="mt-0.5" /> : <span className="w-7 shrink-0" aria-hidden />}
+                  {first || day ? <ParticipantAvatar entry={author} name={shownName(from)} className="mt-0.5" /> : <span className="w-7 shrink-0" aria-hidden />}
                   <div className="flex min-w-0 flex-1 flex-col items-start">
                     {(first || day) && (
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         {m.replyTo && <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-ink-3" />}
-                        <span className="text-[13px] font-semibold text-ink">{shownName(m.author)}</span>
+                        <span className="text-[13px] font-semibold text-ink">{shownName(from)}</span>
                         {author?.type === "expert" && (
                           <span className="rounded-full bg-tint px-2 py-px text-[11px] font-semibold text-brand-ink">{expertChip(author, author.membre === self?.membre)}</span>
                         )}
@@ -197,7 +205,7 @@ export function ExchangeThread(p: ThreadProps) {
                       <div className={cn(BUBBLE, mineMsg ? "rounded-tl-md bg-tint" : "rounded-tl-md border border-line bg-surface")} title={first || day ? undefined : hourLabel(m.at)} tabIndex={-1}>
                         {/* Comme le chat d'un Expert : liens cliquables (un site extérieur demande confirmation), listes, gras. */}
                         <div onClickCapture={openCited} className={MENTIONS}>
-                          <Markdown content={mark(linked?.text ?? body)} />
+                          <Markdown content={mark(linked?.text ?? body)} askLinks={asksBeforeLinks(author?.type)} />
                         </div>
                         {/* Répondre, accroché au coin haut de la bulle au survol (comme Slack) : on voit à quel message il répond. */}
                         <button
@@ -216,7 +224,8 @@ export function ExchangeThread(p: ThreadProps) {
                       <ReplyChoices
                         choices={choices.choices}
                         note={choices.choicesNote}
-                        onSend={(text) => !p.sending && void p.onSend(text, withReplyMention([], m.author, p.candidates), m)}
+                        multi={choices.choicesMulti}
+                        onSend={(text) => !p.sending && void p.onSend(text, withReplyMention([], from, p.candidates), m)}
                       />
                     )}
                   </div>
@@ -238,16 +247,28 @@ export function ExchangeThread(p: ThreadProps) {
                 </span>
               </li>
             ))}
+            {p.silent?.map((e) => (
+              <li key={`silent-${e.nom}`} className="mt-4 flex items-center gap-2.5" role="status">
+                <ParticipantAvatar entry={e} name={e.nom} className="mt-0.5" />
+                <span className="text-sm text-ink-2">{shortName(e.nom)} n’a pas répondu.</span>
+                {p.onAskAgain && (
+                  <button type="button" onClick={() => p.onAskAgain?.(e)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] font-semibold text-ink hover:bg-soft">
+                    <RotateCcw className="size-3.5" />Relancer
+                  </button>
+                )}
+              </li>
+            ))}
+            {p.runs}
             <li ref={end} aria-hidden />
           </ol>
           <MentionComposer
             candidates={p.candidates}
-            replyTo={replyTo ? `Réponse à ${shownName(replyTo.author)}${replyMention(replyTo.author, p.candidates) ? " — votre Expert sera prévenu" : ""} : « ${excerpt(replyTo.text, 120)} »` : null}
+            replyTo={replyTo ? `Réponse à ${shownName(replyTo.expert ?? replyTo.author)}${replyMention(replyTo.expert ?? replyTo.author, p.candidates) ? " — votre Expert sera prévenu" : ""} : « ${excerpt(replyTo.text, 120)} »` : null}
             onCancelReply={() => setReplyTo(null)}
             canDictate={p.canDictate}
             sending={p.sending}
             onSend={async (text, mentions) => {
-              const ok = await p.onSend(text, withReplyMention(mentions, replyTo?.author, p.candidates), replyTo);
+              const ok = await p.onSend(text, withReplyMention(mentions, replyTo ? (replyTo.expert ?? replyTo.author) : undefined, p.candidates), replyTo);
               if (ok) setReplyTo(null);
               return ok;
             }}

@@ -11,6 +11,10 @@ import { usePoll } from "@/components/usePoll";
 import { sessionsStore } from "@/lib/sessions-client";
 import { mergeRail, movedUpstream } from "@/lib/chat-rail";
 import { profileQuery } from "@/lib/profile-id";
+import { convKey, expertKey } from "@/lib/activity";
+import { dropNewInProject, placeNew } from "@/lib/new-in-project";
+import { placeIn } from "@/lib/chat-marks";
+import { changeMarks } from "@/lib/prefs-sync";
 import type { MergedAgent } from "@/lib/types";
 import { type ChatSession } from "./types";
 
@@ -191,6 +195,7 @@ export function ChatProvider({
 
   const selectSession = useCallback(
     (sessionId: string | null) => {
+      dropNewInProject();
       navigateToSession(sessionId);
       requestComposerFocus();
     },
@@ -198,6 +203,7 @@ export function ChatProvider({
   );
 
   const startNewChat = useCallback(() => {
+    dropNewInProject();
     navigateToSession(null);
     requestComposerFocus();
   }, [navigateToSession, requestComposerFocus]);
@@ -221,14 +227,19 @@ export function ChatProvider({
     (sessionId: string, title: string, opts?: { promote?: boolean }) => {
       // Give the freshly-minted thread its own URL (replace, so Back doesn't return to the blank
       // new-chat URL); off-tab it's adopted silently.
-      if (opts?.promote !== false) setOpenThread(sessionId, "replace");
+      const promote = opts?.promote !== false;
+      if (promote) setOpenThread(sessionId, "replace");
+      // Started from a project: it goes in it (new-in-project.ts). Only the conversation just opened: one that got
+      // its id in the background is another, which the project never asked for.
+      const project = promote ? placeNew(expertKey(agentId, profile)) : null;
+      if (project) changeMarks((m) => placeIn(m, convKey(agentId, profile, sessionId), project));
       setSessions((prev) =>
         prev.some((s) => s.session_id === sessionId)
           ? prev
           : [{ session_id: sessionId, title: title.trim().slice(0, 80) || null, last_active: Date.now() }, ...prev]
       );
     },
-    [setOpenThread]
+    [setOpenThread, agentId, profile]
   );
 
   // The conversation pane's run-killer (deleting a thread must also stop any turn still
@@ -332,5 +343,39 @@ export function ChatProvider({
     [agentId, profile, agents, sessions, activeSessionId, onChatTab, composerFocusToken, requestComposerFocus, loadingSessions, reloadSessions, refreshingSessions, sessionsError, threadVersion, selectSession, startNewChat, onSessionCreated, registerRunKiller, deleteSession, renameSession, bumpSession]
   );
 
+  return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
+}
+
+const none = () => {};
+/**
+ * One thread of an expert shown outside its page (a salon's request, salon-runs): what ChatMessages reads of the
+ * chat (whose instance, which expert), without the rail, its polling or its presence.
+ */
+export function ThreadOnlyChat({ agentId, profile, sessionId, children }: { agentId: string; profile: string | null; sessionId: string | null; children: ReactNode }) {
+  const value = useMemo<ChatContextValue>(
+    () => ({
+      agentId,
+      profile,
+      agents: [],
+      sessions: [],
+      activeSessionId: sessionId,
+      onChatTab: false,
+      composerFocusToken: 0,
+      requestComposerFocus: none,
+      loadingSessions: false,
+      reloadSessions: none,
+      refreshingSessions: false,
+      sessionsError: null,
+      threadVersion: 0,
+      selectSession: none,
+      startNewChat: none,
+      onSessionCreated: none,
+      registerRunKiller: () => none,
+      deleteSession: async () => {},
+      renameSession: async () => {},
+      bumpSession: none,
+    }),
+    [agentId, profile, sessionId]
+  );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

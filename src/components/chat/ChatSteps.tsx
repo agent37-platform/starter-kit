@@ -1,5 +1,6 @@
 "use client";
 
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import { useEffect, useState } from "react";
 import { Check, ChevronDown, ListChecks, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -24,8 +25,9 @@ export function LiveWait({ tools, name, since, compacting, status }: { tools: To
     const t = setTimeout(() => setLong(true), left);
     return () => clearTimeout(t);
   }, [since]);
+  const tu = useCoffretMode();
   const current = tools.findLast((t) => t.status === "running") ?? tools.at(-1);
-  const doing = current?.phrase ?? "Lit votre message";
+  const doing = current?.phrase ?? (tu ? "Lit ton message" : "Lit votre message");
   // The runtime's own sentence for what the turn waits on (quota, retry, nothing yet) comes first, as it is.
   if (status) return <TurnStatusLine text={status} />;
   const line = compacting

@@ -1,6 +1,5 @@
 import { backoffice } from "@/lib/backoffice";
 import { handleError, json } from "@/lib/http";
-import { echangesVisible } from "@/lib/runtime-config";
 import { mailToken as sessionToken, noStore } from "../../../../../../mail/_session";
 
 // `DELETE /api/buzz/salons/<id>/guests/<guestId>/devices` — disconnects every device of a guest (who stays invited).
@@ -11,7 +10,7 @@ const GUEST = /^[A-Za-z0-9_-]{1,64}$/;
 export async function DELETE(_request: Request, { params }: Ctx) {
   try {
     const { id, guestId } = await params;
-    if (!echangesVisible() || !SALON.test(id) || !GUEST.test(guestId)) return json({ error: { code: "not_found", message: "Cette invitation est introuvable." } }, 404);
+    if (!SALON.test(id) || !GUEST.test(guestId)) return json({ error: { code: "not_found", message: "Cette invitation est introuvable." } }, 404);
     await backoffice.buzzResetGuestDevices(await sessionToken(), id, guestId);
     return noStore(json({ ok: true }));
   } catch (e) {

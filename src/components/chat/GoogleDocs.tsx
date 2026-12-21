@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ExternalLink, Pin } from "lucide-react";
 import { GOOGLE_LABEL, cleanName, docName, type GoogleDoc, type GoogleKind } from "@/lib/google-docs";
+import { FAILURE_RETRY_MS, stillFresh, type FoundTitle } from "@/lib/google-title";
 import { cn } from "@/lib/utils";
 
 // Google Sheets, Docs and Slides in the chat (Leslie, 31/10): a card under the reply that made or
@@ -65,8 +66,9 @@ function readNames(): Record<string, string> {
 function subscribe(fn: () => void) {
   listeners.add(fn);
   const onStorage = (e: StorageEvent) => {
-    if (e.key !== NAMES_KEY) return;
+    if (e.key !== NAMES_KEY && e.key !== FOUND_KEY) return;
     namesCache = null;
+    foundCache = null;
     fn();
   };
   window.addEventListener("storage", onStorage);
@@ -76,9 +78,72 @@ function subscribe(fn: () => void) {
   };
 }
 
-/** The member's names for documents, and how to rename one (an empty name gives its own back). */
+// ── The document's own name (Leslie, 07/12) ─────────────────────────────────────────────────────────────
+// Asked once per document to Google through our route (a file shared by link gives its name, a private one
+// nothing), kept in this browser; the member's own name still comes first. A "no name" is asked again a day
+// later, a failure (Google slow or down) five minutes later.
+
+const FOUND_KEY = "yelema.documents-titres";
+type Found = Record<string, FoundTitle>;
+let foundCache: Found | null = null;
+let mergedCache: { own: Record<string, string>; found: Found; merged: Record<string, string> } | null = null;
+const asked = new Set<string>();
+
+function readFound(): Found {
+  if (foundCache) return foundCache;
+  try {
+    const v = JSON.parse(localStorage.getItem(FOUND_KEY) ?? "{}");
+    foundCache = v && typeof v === "object" && !Array.isArray(v) ? (v as Found) : {};
+  } catch {
+    foundCache = {};
+  }
+  return foundCache;
+}
+
+/** Found names under the member's own: one object while neither changes (useSyncExternalStore needs it). */
+function readMerged(): Record<string, string> {
+  const own = readNames();
+  const found = readFound();
+  if (mergedCache && mergedCache.own === own && mergedCache.found === found) return mergedCache.merged;
+  const titles = Object.fromEntries(Object.entries(found).flatMap(([id, f]) => (f && typeof f.t === "string" ? [[id, f.t]] : [])));
+  mergedCache = { own, found, merged: { ...titles, ...own } };
+  return mergedCache.merged;
+}
+
+function askTitle(d: Pick<GoogleDoc, "id" | "kind">) {
+  if (asked.has(d.id) || stillFresh(readFound()[d.id], Date.now())) return;
+  asked.add(d.id);
+  fetch(`/api/google-title?kind=${d.kind}&id=${encodeURIComponent(d.id)}`)
+    .then((r) => (r.ok ? r.json() : { title: null, failed: true }))
+    .then((b: { title?: unknown; failed?: unknown }) => {
+      const t = typeof b.title === "string" && b.title ? b.title : null;
+      const failed = !t && b.failed === true;
+      if (failed) setTimeout(() => asked.delete(d.id), FAILURE_RETRY_MS);
+      foundCache = { ...readFound(), [d.id]: failed ? { t, at: Date.now(), failed } : { t, at: Date.now() } };
+      try {
+        localStorage.setItem(FOUND_KEY, JSON.stringify(foundCache));
+      } catch {
+        /* private window: found for this visit only */
+      }
+      listeners.forEach((l) => l());
+    })
+    .catch(() => asked.delete(d.id));
+}
+
+/** Asks Google, once, the name of each document shown. */
+export function useGoogleTitles(docs: readonly Pick<GoogleDoc, "id" | "kind">[]) {
+  const ids = docs.map((d) => `${d.kind}:${d.id}`).join(",");
+  useEffect(() => {
+    for (const part of ids ? ids.split(",") : []) {
+      const [kind, id] = part.split(":") as [GoogleKind, string];
+      askTitle({ kind, id });
+    }
+  }, [ids]);
+}
+
+/** The member's names for documents (over the names Google gave), and how to rename one (an empty name gives its own back). */
 export function useDocNames(): { names: Record<string, string>; rename: (id: string, name: string) => void } {
-  const names = useSyncExternalStore(subscribe, readNames, () => EMPTY);
+  const names = useSyncExternalStore(subscribe, readMerged, () => EMPTY);
   const rename = useCallback((id: string, name: string) => {
     const next = { ...readNames() };
     const clean = cleanName(name);
@@ -152,6 +217,7 @@ export const usePins = () => useContext(PinsContext);
 
 /** Under a reply: one card per Google document it made or changed. */
 export function GoogleDocCards({ docs }: { docs: GoogleDoc[] }) {
+  useGoogleTitles(docs);
   if (!docs.length) return null;
   return (
     <ul aria-label="Documents Google" className="mt-3 flex flex-col gap-2">
@@ -192,6 +258,7 @@ function GoogleDocCard({ doc: d }: { doc: GoogleDoc }) {
 export function GoogleDocsRow({ docs }: { docs: (GoogleDoc & { usedAt: number | null })[] }) {
   const pins = useContext(PinsContext);
   const { names } = useDocNames();
+  useGoogleTitles(docs);
   const doc = docs.find((d) => pins?.pinned.includes(d.id)) ?? docs[0] ?? null;
   if (!doc) return null;
   const on = Boolean(pins?.pinned.includes(doc.id));

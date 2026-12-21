@@ -18,6 +18,12 @@ import { faceProps } from "./face";
 import { primeHangupTone, useRingback } from "./useRingback";
 import { demoCallEnabled, useDemoCall } from "./useDemoCall";
 import { useVoiceCall } from "./useVoiceCall";
+import { TrainingCall } from "./TrainingCall";
+import { TrainingSetup } from "./TrainingSetup";
+import { WhiteboardView } from "./WhiteboardView";
+import { useWhiteboard } from "./useWhiteboard";
+import { noteCount } from "@/lib/whiteboard";
+import type { TrainingChoice, TrainingScenario } from "@/lib/training";
 
 // The call with an expert lives here, above the pages (AppShell), so it goes on while the member
 // moves through the app: the window folds into a mini window (bottom right on a computer, a compact
@@ -25,11 +31,13 @@ import { useVoiceCall } from "./useVoiceCall";
 // closes by itself after a moment and a toast offers the call's page (its summary, as in Fireflies).
 
 type Callee = { key: string; name: string; photoUrl: string | null };
-type View = "full" | "mini";
+type View = "full" | "mini" | "board";
 
 interface CallContextValue {
   /** Calls this expert; a call already under way is shown instead. */
   call(expert: Callee, voices: VoiceOption[]): void;
+  /** « S'entraîner » : choisir le client que l'Expert va jouer, puis l'appeler. */
+  train(expert: Callee, voices: VoiceOption[], scenarios: TrainingScenario[], initial: string): void;
   /** The folded call for the phone's strip (CallStrip), null when there is none. */
   strip: React.ReactNode;
   /** A call holds the microphone: dictation stands aside. */
@@ -44,6 +52,11 @@ export function useCall(): CallContextValue {
   const c = useContext(CallContext);
   if (!c) throw new Error("useCall outside CallProvider");
   return c;
+}
+
+/** « S'entraîner », null hors du shell de l'app (pas de CallProvider). */
+export function useTrain(): CallContextValue["train"] | null {
+  return useContext(CallContext)?.train ?? null;
 }
 
 /** Outside the app's shell (no CallProvider) there is never a call. */
@@ -82,12 +95,24 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   useRingback(view !== null && live.phase === "connecting");
   useConnectionTone(live.phase, inCall);
 
+  const [training, setTraining] = useState<TrainingChoice | null>(null);
+  const [setup, setSetup] = useState<{ who: Callee; voices: VoiceOption[]; scenarios: TrainingScenario[]; initial: string } | null>(null);
+  const [setupState, setSetupState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const [dialedAt, setDialedAt] = useState<number | null>(null);
+
   const dial = useCallback(
-    async (who: Callee) => {
+    async (who: Callee, persona?: TrainingChoice["persona"]) => {
       const demoOn = demoCallEnabled();
       setUseDemo(demoOn);
+      setDialedAt(Date.now());
       const prefs = await loadVoicePrefs(who.key);
       voice.current = chosenVoice(voicesRef.current, prefs, voiceExpert(who.key));
+      // Le client joué parle avec une voix à lui, du bon genre, autre que celle de l'Expert.
+      if (persona) {
+        const gender = persona.feminine || /^(mme|madame|mlle)\b/i.test(persona.name) ? "female" : "male";
+        const other = voicesRef.current.filter((v) => v.language === prefs.language && v.gender === gender && v.key !== voice.current?.key);
+        voice.current = other[0] ?? voice.current;
+      }
       (demoOn ? demo : real).start({ expert: who.key, language: prefs.language, voice: voice.current?.key ?? null });
     },
     [demo, real, voiceExpert]
@@ -102,6 +127,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       voicesRef.current = voices;
       // Still inside the click: the end tone may then play even if the expert hangs up.
       primeHangupTone();
+      setTraining(null);
       setExpert(who);
       setView("full");
       void dial(who);
@@ -109,8 +135,65 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     [dial, inCall]
   );
 
+  const where = useCallback((key: string) => experts.find((x) => x.catalogueKey === key) ?? null, [experts]);
+  const trainingUrl = (w: { agentId: string; profileId: string }) => `/api/agents/${encodeURIComponent(w.agentId)}/experts/${encodeURIComponent(w.profileId)}/entrainement`;
+
+  const train = useCallback<CallContextValue["train"]>(
+    (who, voices, scenarios, initial) => {
+      if (inCall) {
+        setView("full");
+        return;
+      }
+      setSetupState({ busy: false, error: null });
+      setSetup({ who, voices, scenarios, initial });
+    },
+    [inCall]
+  );
+
+  // Le client est posé dans le dossier de l'Expert avant l'appel : le moteur le lui redonne à chaque tour.
+  const startTraining = useCallback(
+    async (who: Callee, voices: VoiceOption[], choice: TrainingChoice) => {
+      const w = where(who.key);
+      if (!w) return setSetupState({ busy: false, error: "Cet Expert n’est pas encore prêt. Réessayez dans un instant." });
+      setSetupState({ busy: true, error: null });
+      const res = await fetch(trainingUrl(w), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(choice) }).catch(() => null);
+      if (!res?.ok) {
+        const msg = ((await res?.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message;
+        return setSetupState({ busy: false, error: msg ?? "L’entraînement n’a pas pu démarrer. Réessayez." });
+      }
+      voicesRef.current = voices;
+      primeHangupTone();
+      setSetup(null);
+      setTraining(choice);
+      setExpert(who);
+      setView("full");
+      void dial(who, choice.persona);
+    },
+    [dial, where]
+  );
+
+  // Fini : le moteur arrête de jouer le client.
+  const trainingDone = useRef(false);
+  useEffect(() => {
+    if (!training || !expert) return;
+    if (inCall) {
+      trainingDone.current = false;
+      return;
+    }
+    if (live.phase !== "ended" && live.phase !== "unreachable") return;
+    if (trainingDone.current) return;
+    trainingDone.current = true;
+    const w = where(expert.key);
+    if (w) void fetch(trainingUrl(w), { method: "DELETE" }).catch(() => undefined);
+  }, [training, expert, inCall, live.phase, where]);
+
   // The call's page, newest call first in the expert's « Appels ».
-  const known = useMemo(() => (expert ? (experts.find((x) => x.catalogueKey === expert.key) ?? null) : null), [expert, experts]);
+  const known = useMemo(() => (expert ? where(expert.key) : null), [expert, where]);
+  const answeredAt = inCall && live.elapsed > 0 ? Date.now() - live.elapsed * 1000 : null;
+  const answeredRef = useRef<number | null>(null);
+  if (answeredAt && !answeredRef.current) answeredRef.current = answeredAt;
+  if (live.phase === "connecting") answeredRef.current = null;
+  const board = useWhiteboard(known, dialedAt, inCall && !training);
   const callsPath = known ? `${agentTabPath(known.agentId, "calls", known.profileId)}?appel=dernier` : null;
   const role = known?.role ?? null;
 
@@ -118,7 +201,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   const answeredFor = useRef(0);
   if (inCall && live.elapsed > 0) answeredFor.current = live.elapsed;
   useEffect(() => {
-    if (live.phase !== "ended" || !expert) return;
+    if (live.phase !== "ended" || !expert || training) return;
     const seconds = answeredFor.current;
     const name = expert.name;
     const path = callsPath;
@@ -136,7 +219,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       }
     }, CLOSE_AFTER_MS);
     return () => clearTimeout(t);
-  }, [live.phase, expert, callsPath, router]);
+  }, [live.phase, expert, callsPath, router, training]);
 
   const closeFull = (next: boolean) => {
     if (next) return;
@@ -162,12 +245,57 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       : null;
   const strip = mini ? mini("strip") : null;
   const folded = mini !== null;
-  const value = useMemo(() => ({ call, strip, active: inCall, folded }), [call, strip, inCall, folded]);
+  const value = useMemo(() => ({ call, train, strip, active: inCall, folded }), [call, train, strip, inCall, folded]);
 
   return (
     <CallContext.Provider value={value}>
       {children}
-      {expert && (
+      {setup && (
+        <TrainingSetup
+          open
+          expert={setup.who}
+          scenarios={setup.scenarios}
+          initial={setup.initial}
+          busy={setupState.busy}
+          error={setupState.error}
+          onClose={() => setSetup(null)}
+          onStart={(choice) => void startTraining(setup.who, setup.voices, choice)}
+        />
+      )}
+      {expert && training && view === "full" && (
+        <TrainingCall
+          scenario={training}
+          phase={live.phase}
+          muted={live.muted}
+          captions={live.captions}
+          elapsed={live.elapsed}
+          answeredAt={answeredRef.current}
+          reason={live.reason}
+          onMute={() => live.setMuted(!live.muted)}
+          onHangUp={live.hangUp}
+          onReplay={() => void startTraining(expert, voicesRef.current, training)}
+          onClose={() => {
+            setView(null);
+            setTraining(null);
+          }}
+        />
+      )}
+      {expert && !training && view === "board" && (
+        <WhiteboardView
+          name={expert.name}
+          photoUrl={expert.photoUrl}
+          phase={live.phase}
+          muted={live.muted}
+          tool={live.tool}
+          captions={live.captions}
+          elapsed={live.elapsed}
+          board={board}
+          onMute={() => live.setMuted(!live.muted)}
+          onHangUp={live.hangUp}
+          onBack={() => setView("full")}
+        />
+      )}
+      {expert && !training && (
         <Dialog open={view === "full"} onOpenChange={closeFull}>
           <DialogContent
             className="gap-0 overflow-hidden p-0 max-sm:inset-0 max-sm:h-[100dvh] max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 sm:max-w-[560px]"
@@ -189,6 +317,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
               onMinimize={inCall ? () => setView("mini") : undefined}
               onClose={() => setView(null)}
               onRedial={() => void dial(expert)}
+              board={inCall && known ? { notes: noteCount(board), onOpen: () => setView("board") } : undefined}
             />
           </DialogContent>
         </Dialog>

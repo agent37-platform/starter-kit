@@ -5,11 +5,16 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 export type RoutineKind = "schedule" | "send" | "event";
 
-const KINDS: { kind: RoutineKind; label: string; hint: string; icon: typeof Clock }[] = [
+/** « Quand un événement arrive » : retiré de l'app (Leslie, 01/12), gardé derrière cet interrupteur. */
+export const EVENT_TRIGGERS = false;
+
+const ALL_KINDS: { kind: RoutineKind; label: string; hint: string; icon: typeof Clock }[] = [
   { kind: "schedule", label: "À une heure", hint: "Chaque jour, chaque semaine, ou une seule fois.", icon: Clock },
   { kind: "send", label: "Envoi automatique", hint: "M’envoyer chaque livrable, le compte rendu après un rendez-vous.", icon: Send },
   { kind: "event", label: "Quand un événement arrive", hint: "Un mail, un message, un rendez-vous, un autre logiciel.", icon: Zap },
 ];
+
+const KINDS = ALL_KINDS.filter((k) => EVENT_TRIGGERS || k.kind !== "event");
 
 // « Nouvelle routine » : le premier choix, l'heure, un envoi automatique ou l'événement.
 export function RoutineKindDialog({ expertName, onPick, onClose }: { expertName: string; onPick: (kind: RoutineKind) => void; onClose: () => void }) {

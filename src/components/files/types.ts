@@ -89,6 +89,9 @@ export function contentUrl(agentId: string, path: string, disposition: "inline" 
 }
 
 /** A reduced copy of a drive picture (thumb route); `modified` versions it so the browser keeps it. */
+/** A GIF's reduced copy is its first frame: shown whole, so it still moves. */
+export const animatedImage = (name: string): boolean => /\.gif$/i.test(name);
+
 export function thumbUrl(agentId: string, path: string, width: number, modified?: number | null): string {
   const v = modified ? `&v=${Math.trunc(modified)}` : "";
   return `/api/agents/${agentId}/files/thumb?path=${encodeURIComponent(path)}&w=${width}${v}`;

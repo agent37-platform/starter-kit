@@ -153,9 +153,11 @@ const SPREAD: Record<"elle" | "il", string[]> = { elle: ["Adèle", "Emma", "Cél
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
 /** The voice an Expert takes by default in French: always the same one for the same Expert; null when unknown. */
-export type VoiceExpert = { key: string; pronoun: "elle" | "il" | null; /** Its place among the catalogue's Experts of the same gender: they take the voices in turn. */ rank?: number };
+export type VoiceExpert = { key: string; pronoun: "elle" | "il" | null; /** Its place among the catalogue's Experts of the same gender: they take the voices in turn. */ rank?: number; /** Its own voice, when it has one (the coffret's Père Noël). */ voice?: string };
 
 export function expertDefaultVoice(voices: VoiceOption[], language: VoiceLanguage, expert?: VoiceExpert): VoiceOption | null {
+  const own = expert?.voice ? voices.find((v) => v.language === language && v.key === expert.voice) : undefined;
+  if (own) return own;
   if (language !== "fr" || !expert?.pronoun) return null;
   const pool = SPREAD[expert.pronoun].flatMap((name) => voices.filter((v) => v.language === "fr" && plain(v.label) === plain(name)).slice(0, 1));
   if (!pool.length) return null;
@@ -236,6 +238,11 @@ export function transcriptOf(record: Pick<CallRecord, "transcript">): Transcript
 // transcription errors: the chat shows that it was handed over, never the text. Prefix set by the back office.
 const CALL_TRANSCRIPT = /^(Transcription exacte de l'appel vocal|Exact transcript of the voice call) /;
 export const isCallTranscript = (content: string): boolean => CALL_TRANSCRIPT.test(content);
+
+// After a call that left work to do, the back office asks the expert to get on with it, in the call's
+// conversation (Leslie, 15/12). Prefix set by the back office (`FOLLOW_UP_INPUT`, voiceRecap.ts).
+const CALL_FOLLOW_UP = /^(Suite de l'appel vocal :|Follow-up to the voice call:) /;
+export const isCallFollowUp = (content: string): boolean => CALL_FOLLOW_UP.test(content);
 
 /** "3 min 16 s", "45 s". */
 export function callDuration(seconds: number | null): string {

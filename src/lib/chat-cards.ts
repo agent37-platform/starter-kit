@@ -16,7 +16,9 @@
 
 export type ChatCard =
   | { kind: "connect"; slug: string }
-  | { kind: "choice"; questions: ChoiceQuestion[]; submit: string };
+  | { kind: "choice"; questions: ChoiceQuestion[]; submit: string }
+  /** A request to change the company's own app (« Soumettre un besoin »), its state read from the drive (lib/evolutions.ts). */
+  | { kind: "evolution"; id: string };
 
 export interface ChoiceQuestion {
   question: string;
@@ -27,9 +29,11 @@ export interface ChoiceQuestion {
 
 export type ReplySegment = { kind: "text"; text: string } | { kind: "card"; card: ChatCard };
 
-const BLOCK = /```yelema-(connecter|choix)[ \t]*\n([\s\S]*?)\n[ \t]*```[ \t]*(?:\n|$)/g;
-const OPEN = /```yelema-(?:connecter|choix)\b[\s\S]*$/;
+const BLOCK = /```yelema-(connecter|choix|evolution)[ \t]*\n([\s\S]*?)\n[ \t]*```[ \t]*(?:\n|$)/g;
+const OPEN = /```yelema-(?:connecter|choix|evolution)\b[\s\S]*$/;
 const SLUG = /^[a-z0-9][a-z0-9_-]{1,60}$/;
+// Same shape as lib/evolutions.ts isEvolutionId (no imports here).
+const EVOLUTION_ID = /^[a-z0-9][a-z0-9-]{1,60}$/;
 const MAX_QUESTIONS = 6;
 const MAX_OPTIONS = 6;
 const MAX_TEXT = 200;
@@ -38,6 +42,10 @@ const SUBMIT = "Valider";
 const short = (v: unknown): string | null => (typeof v === "string" && v.trim() && v.trim().length <= MAX_TEXT ? v.trim() : null);
 
 function card(kind: string, body: string): ChatCard | null {
+  if (kind === "evolution") {
+    const id = body.trim().toLowerCase();
+    return EVOLUTION_ID.test(id) ? { kind: "evolution", id } : null;
+  }
   if (kind === "connecter") {
     const slug = body.trim().toLowerCase();
     return SLUG.test(slug) ? { kind: "connect", slug } : null;

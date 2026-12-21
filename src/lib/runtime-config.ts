@@ -1,5 +1,4 @@
 import "server-only";
-import { echangesOn } from "@/lib/echanges";
 import { eventStreamOn } from "@/lib/instance-events";
 
 // Deployment configuration, read from the environment AT RUNTIME — never at build time.
@@ -43,6 +42,17 @@ export function brandLogoUrl(): string | undefined {
 // Server-only. Optional: without it, an instance wired for it answers "pas encore activés".
 export function composioApiKey(): string | undefined {
   return read("COMPOSIO_API_KEY");
+}
+
+// Yelema's Firecrawl key: the experts' relay (/api/firecrawl) adds it, no instance holds it. Server-only.
+export function firecrawlApiKey(): string | undefined {
+  return read("FIRECRAWL_API_KEY");
+}
+
+// Direct app tools on the experts' tool proxy: "on", for every instance. Off by default. An image older than
+// v1.30.0 does not put a direct call through its approval guard.
+export function directToolsFlag(): string | undefined {
+  return read("COMPOSIO_DIRECT_TOOLS");
 }
 
 export function meetstreamApiKey(): string | undefined {
@@ -118,10 +128,6 @@ export function missingRequired(): string[] {
 
 // What the browser needs: Supabase Auth runs client-side with the anon key, which is public
 // by design (the tables are granted to the service role only).
-export function echangesVisible(): boolean {
-  return echangesOn(read("ECHANGES"));
-}
-
 export type PublicConfig = {
   // "backoffice": the pages sign in through this app's /api/auth routes, not Supabase.
   authVia: "supabase" | "backoffice";
@@ -133,8 +139,6 @@ export type PublicConfig = {
   eventStream: boolean;
   /** `memory` (DEVICE_CACHE=memory, sensitive deployments): conversations and drive are never written to the device. */
   deviceCache: "disk" | "memory";
-  /** Échanges (messagerie entre membres) shown: `ECHANGES=on` on the Vercel project (pilot only for now). */
-  echanges: boolean;
 };
 
 // Signed in through the back office, the browser never talks to Supabase: it gets neither value.
@@ -148,6 +152,5 @@ export function publicConfig(): PublicConfig {
     logoUrl: brandLogoUrl() ?? null,
     eventStream: eventStreamOn(process.env),
     deviceCache: read("DEVICE_CACHE")?.toLowerCase() === "memory" ? "memory" : "disk",
-    echanges: echangesVisible(),
   };
 }

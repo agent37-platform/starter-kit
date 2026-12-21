@@ -1,8 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { AlertTriangle, Bell, CheckCheck, Loader2, MessageSquare, Repeat, ShieldCheck, SquarePen, type LucideIcon } from "lucide-react";
+import { renamed } from "@/lib/expert-renames";
+import { proposalBody, proposalTitle } from "@/lib/proposals";
+import Link from "next/link";
+import { AlertTriangle, Bell, CheckCheck, ChevronRight, MessageSquare, Repeat, ShieldCheck, SquarePen, type LucideIcon } from "lucide-react";
 import { useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
+import { useNoteHome } from "@/components/activity/hooks";
+import { teamProposalTitle } from "@/lib/team-updates";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -11,7 +15,8 @@ import { isAccountToTopUp } from "@/lib/chat-errors";
 import { expertDisplayName } from "@/lib/experts";
 import { relativeFr } from "@/lib/fr-dates";
 import { cn } from "@/lib/utils";
-import { pendingLine, type PendingApproval } from "@/lib/pending-approvals";
+import type { PendingApproval } from "@/lib/pending-approvals";
+import { ApprovalRow } from "@/components/approvals/ApprovalRow";
 
 // One sign per kind of notification, the same as elsewhere in the app (Repeat for routines).
 const KINDS: Record<NotificationItem["kind"], { icon: LucideIcon; label: string; badge: string }> = {
@@ -25,8 +30,9 @@ const KINDS: Record<NotificationItem["kind"], { icon: LucideIcon; label: string;
 export function NotificationBell() {
   const { items, open, markAllRead } = useNotifications();
   const approvals = usePendingApprovals();
-  const [answering, setAnswering] = useState<string | null>(null);
   const { experts } = useExpertsContext();
+  // With Djénéba installed, a proposal reads « Fatima propose : … » and opens her Updates (Leslie, 14/12).
+  const homeOf = useNoteHome();
   // An agreement waiting counts like an unread line: the badge says something waits for the member.
   const unreadLines = items.filter((i) => i.unread).length;
   const unread = unreadLines + approvals.items.length;
@@ -67,47 +73,18 @@ export function NotificationBell() {
         {approvals.items.length > 0 && (
           // What waits for a yes comes first (Leslie, 26/11), answered here wherever the member is.
           <div className="border-b border-line p-1.5">
-            <p className="px-2.5 pb-1 pt-1.5 text-[11.5px] font-semibold uppercase tracking-wide text-ink-3">À approuver</p>
-            {approvals.items.map((p: PendingApproval) => {
-              const who = face(p);
-              const busy = answering === p.requestId;
-              const answer = async (choice: "once" | "deny") => {
-                setAnswering(p.requestId);
-                await approvals.answer(p, choice);
-                setAnswering(null);
-              };
-              return (
-                <div key={p.requestId} className="flex items-start gap-3 rounded-xl bg-tint/60 px-2.5 py-2.5">
-                  <span className="relative mt-0.5 shrink-0">
-                    <ExpertAvatar expert={who} size="sm" />
-                    <span className="absolute -bottom-1 -right-1.5 grid size-5 place-items-center rounded-full bg-brand text-on-brand ring-2 ring-surface" title="Accord demandé">
-                      <ShieldCheck className="size-3" strokeWidth={2.2} />
-                    </span>
-                  </span>
-                  <span className="min-w-0 grow">
-                    <span className="flex items-baseline gap-2">
-                      <span className="min-w-0 grow text-[13.5px] font-semibold leading-snug text-ink">{who.displayName} attend votre accord</span>
-                      <span className="shrink-0 text-[11.5px] text-ink-3">{relativeFr(p.askedAt)}</span>
-                    </span>
-                    <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-snug text-ink-3 [overflow-wrap:anywhere]">{pendingLine(p.message)}</span>
-                    <span className="mt-2 flex flex-wrap gap-1.5">
-                      <button type="button" disabled={busy} onClick={() => void answer("once")} className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 text-[13px] font-semibold text-on-brand disabled:opacity-60 pointer-coarse:min-h-11">
-                        {busy && <Loader2 className="size-3.5 animate-spin" />}
-                        Accepter
-                      </button>
-                      {p.sessionId && (
-                        <button type="button" onClick={() => approvals.open(p)} className="inline-flex min-h-9 items-center rounded-full border border-line bg-surface px-3.5 text-[13px] font-semibold text-ink hover:bg-soft pointer-coarse:min-h-11">
-                          Voir
-                        </button>
-                      )}
-                      <button type="button" disabled={busy} onClick={() => void answer("deny")} className="inline-flex min-h-9 items-center rounded-full px-3 text-[13px] font-semibold text-ink-3 hover:text-ink disabled:opacity-60 pointer-coarse:min-h-11">
-                        Refuser
-                      </button>
-                    </span>
-                  </span>
-                </div>
-              );
-            })}
+            <div className="flex items-center justify-between gap-2 px-2.5 pb-1 pt-1.5">
+              <p className="text-[11.5px] font-semibold uppercase tracking-wide text-ink-3">À approuver</p>
+              {/* Every request on one page, reached from here and from the banner only: no menu line (Leslie, 02/12). */}
+              <DropdownMenuItem asChild className="h-auto p-0 focus:bg-transparent">
+                <Link href="/a-valider" className="text-xs font-semibold text-brand-ink hover:underline pointer-coarse:-my-3 pointer-coarse:min-h-11 pointer-coarse:items-center">
+                  Tout voir
+                </Link>
+              </DropdownMenuItem>
+            </div>
+            {approvals.items.map((p: PendingApproval) => (
+              <ApprovalRow key={p.requestId} p={p} />
+            ))}
           </div>
         )}
         {items.length === 0 ? (
@@ -119,9 +96,10 @@ export function NotificationBell() {
               // The company chat has no Expert behind it: its own sign, the menu's « Nouvelle conversation » pen.
               const company = !i.profile;
               const name = company ? "Chat d’entreprise" : who.displayName;
+              const toUpdates = Boolean(homeOf?.(i).updates);
               const title =
                 i.kind === "routine"
-                  ? routineDoneTitle(i.routine, i.silent)
+                  ? i.silent ? routineDoneTitle(i.routine, true) : toUpdates ? teamProposalTitle(name, i.routine) : proposalTitle(name, i.routine)
                   : i.kind === "failed"
                     ? isAccountToTopUp(i.text)
                       ? "Votre compte d’IA est à recharger"
@@ -129,7 +107,8 @@ export function NotificationBell() {
                     : company
                       ? "Le chat d’entreprise a répondu"
                       : `${who.displayName} a répondu`;
-              const detail = i.kind === "routine" ? name : i.text;
+              // A proposal says what it brings up, else the routine it comes from.
+              const detail = i.kind === "routine" ? (i.silent ? name : toUpdates ? i.text : proposalBody(name, i.text, i.routine) || name) : i.text;
               const kind = KINDS[i.kind];
               return (
                 <DropdownMenuItem
@@ -155,7 +134,7 @@ export function NotificationBell() {
                   </span>
                   <span className="min-w-0 grow">
                     <span className="flex items-baseline gap-2">
-                      <span className={cn("min-w-0 grow text-[13.5px] leading-snug", i.unread ? "font-semibold text-ink" : "text-ink-2")}>{title}</span>
+                      <span className={cn("min-w-0 grow text-[13.5px] leading-snug", i.unread ? "font-semibold text-ink" : "text-ink-2")}>{renamed(title)}</span>
                       <span className="shrink-0 text-[11.5px] text-ink-3">{relativeFr(i.at)}</span>
                     </span>
                     {detail && <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-snug text-ink-3">{detail}</span>}
@@ -166,6 +145,16 @@ export function NotificationBell() {
             })}
           </div>
         )}
+        {/* The history of every answer, always reachable, even with nothing to approve (Leslie, 10/12). */}
+        <div className="border-t border-line p-1.5">
+          <DropdownMenuItem asChild className="gap-2.5 rounded-xl px-2.5 py-2.5">
+            <Link href="/a-valider?onglet=historique" data-bell-accords>
+              <ShieldCheck className="size-4 shrink-0 text-ok" />
+              <span className="grow text-[13.5px] font-semibold text-ink">Accords</span>
+              <ChevronRight className="size-4 text-ink-3" />
+            </Link>
+          </DropdownMenuItem>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

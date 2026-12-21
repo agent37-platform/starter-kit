@@ -34,6 +34,17 @@ const SCRIPT: Omit<Caption, "at">[] = [
   { who: "expert", text: "Je regarde dans vos mails et le Drive, un instant." },
 ];
 
+// ?appel-script=entrainement : un entraînement au pitch avec Moussa (captures de « S'entraîner »).
+const TRAINING: Omit<Caption, "at">[] = [
+  { who: "expert", text: "Oui, bonjour. Je vous écoute, mais faites vite, j'ai des clients." },
+  { who: "member", text: "Bonjour Moussa, merci de me recevoir. Comment se passent vos ventes d'outils en ce moment ?" },
+  { who: "expert", text: "Ça va. Mais votre tronçonneuse, c'est trop cher pour moi." },
+  { who: "member", text: "Je comprends. Regardons ce qu'elle vous coûte par an : elle tient trois ans au lieu d'un, et on la répare ici à Adjamé." },
+  { who: "expert", text: "Trois ans, d'accord. Mais votre livreur était en retard en septembre, mes clients ont attendu. Qui me dit que ça ne recommencera pas ?" },
+  { who: "member", text: "C'est vrai, et je m'en excuse. Depuis, on livre le marché chaque mardi avant neuf heures, je peux vous le garantir par écrit." },
+  { who: "expert", text: "Bon, votre tronçonneuse, c'est bien. Mais au marché on me la fait à moitié prix, et vous, vous voulez être payés tout de suite." },
+];
+
 export function useDemoCall(): UseVoiceCall {
   const [phase, setPhase] = useState<CallPhase>("idle");
   const [muted, setMuted] = useState(false);
@@ -78,6 +89,7 @@ export function useDemoCall(): UseVoiceCall {
     const fixed = (asked === "tool" ? "thinking" : asked) as CallPhase | null;
     if (fixed === "connecting") return;
     const lines = Number(params.get("appel-lignes") ?? 0);
+    const SCRIPT_ = params.get("appel-script") === "entrainement" ? TRAINING : SCRIPT;
     timers.current.push(
       setTimeout(() => {
         let i = 0;
@@ -85,15 +97,15 @@ export function useDemoCall(): UseVoiceCall {
         setPhase(fixed ?? "listening");
         setTool(asked === "tool");
         if (params.get("appel-muet") === "1") setMuted(true);
-        setCaptions(SCRIPT.slice(0, line).map((c, k) => ({ ...c, at: t0 + k * 5000 })));
+        setCaptions(SCRIPT_.slice(0, line).map((c, k) => ({ ...c, at: t0 + k * 15000 })));
         timers.current.push(
           setInterval(() => setElapsed(Math.floor((Date.now() - t0) / 1000)), 1000),
           setInterval(() => {
             if (fixed) return;
             i = (i + 1) % CYCLE.length;
             setPhase(CYCLE[i]);
-            if (line < SCRIPT.length) {
-              const c = { ...SCRIPT[line++], at: Date.now() };
+            if (line < SCRIPT_.length) {
+              const c = { ...SCRIPT_[line++], at: Date.now() };
               setCaptions((all) => [...all, c]);
             }
           }, 3000)

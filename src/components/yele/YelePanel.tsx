@@ -1,5 +1,6 @@
 "use client";
 
+import { AiNotice } from "@/components/chat/AiNotice";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -288,7 +289,7 @@ export function YelePanel({ companion, folded, onClose }: { companion: Companion
             <div className="flex items-start gap-2.5 rounded-2xl border border-brand/20 bg-tint/50 p-3.5">
               <Sparkles className="mt-0.5 size-5 shrink-0 text-brand" />
               <p className="text-[14px] leading-relaxed text-ink-2">
-                Bonjour, je suis <span className="font-bold text-brand">Yélé</span>. Je vous aide à tirer le meilleur de vos Experts, à brancher vos outils et à régler un blocage.
+                Bonjour, je suis <span className="font-bold text-brand">Yélé</span>. Je vous aide à tirer le meilleur de vos Experts, à brancher vos outils et à régler un blocage. Le travail de métier, je le confie au bon Expert.
               </p>
             </div>
             {recent.length > 0 && (
@@ -413,6 +414,7 @@ export function YelePanel({ companion, folded, onClose }: { companion: Companion
             </div>
           )}
         </div>
+        <AiNotice name="Yélé" />
       </form>
     </div>
   );
@@ -426,7 +428,7 @@ function YeleReply({ content, agentId, answerable, onSend }: { content: string; 
   return (
     <>
       <Markdown content={parts.body} agentId={agentId} />
-      <ReplyChoices choices={parts.choices} note={parts.choicesNote} onSend={onSend} />
+      <ReplyChoices choices={parts.choices} note={parts.choicesNote} multi={parts.choicesMulti} onSend={onSend} />
     </>
   );
 }

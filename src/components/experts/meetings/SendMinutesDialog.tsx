@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Loader2, Plus, Send, X } from "lucide-react";
+import { Check, ChevronDown, FileText, Loader2, Plus, Send, X } from "lucide-react";
 import { toast } from "sonner";
-import type { SendOptions, SendRequest, SenderChoice } from "@/lib/meetings/audience";
+import { audienceFromPicks, recipientsOf, type SendOptions, type SendRequest, type SenderChoice } from "@/lib/meetings/audience";
+import { counted, dayAndTime, initials, meetingTitle } from "@/lib/meetings/labels";
 import type { MeetingContact } from "@/lib/meetings/minutes";
 import { MAX_RECIPIENTS, isEmail } from "@/lib/meetings/record";
 import type { MeetingView } from "@/lib/meetings/view";
@@ -13,36 +14,57 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Picker } from "@/components/ui/picker";
 
-interface Audience {
-  me: boolean;
-  company: boolean;
-  participants: boolean;
-  others: boolean;
-}
-
-const NO_AUDIENCE: Audience = { me: false, company: false, participants: false, others: false };
 const EXPERT_SENDER = "expert";
 
 const senderValue = (s: SenderChoice | null) => (!s ? "" : s.kind === "expert" ? EXPERT_SENDER : s.account);
 const senderOf = (value: string): SenderChoice => (value === EXPERT_SENDER ? { kind: "expert" } : { kind: "connected", account: value });
 
-function Chip({ on, disabled, label, title, onToggle }: { on: boolean; disabled?: boolean; label: string; title?: string; onToggle: () => void }) {
+function Box({ on, half }: { on: boolean; half?: boolean }) {
   return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={on}
-      disabled={disabled}
-      title={title}
-      onClick={onToggle}
-      className={cn(
-        "inline-flex h-8 max-w-full items-center gap-1 rounded-full border px-3 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40",
-        on ? "border-brand bg-tint text-brand-ink" : "border-line bg-surface text-ink-2 hover:bg-soft"
+    <span aria-hidden className={cn("grid size-5 shrink-0 place-items-center rounded-[6px] border-[1.5px]", on || half ? "border-brand bg-brand text-on-brand" : "border-line bg-surface")}>
+      {on ? <Check className="size-3.5" strokeWidth={3} /> : half ? <span className="h-0.5 w-2.5 rounded bg-on-brand" /> : null}
+    </span>
+  );
+}
+
+interface Person {
+  email: string;
+  name: string | null;
+}
+
+function Group({ title, people, picked, onPick, open, onOpen }: { title: string; people: Person[]; picked: Set<string>; onPick: (emails: string[], on: boolean) => void; open: boolean; onOpen: () => void }) {
+  const n = people.filter((p) => picked.has(p.email.toLowerCase())).length;
+  const all = n === people.length;
+  return (
+    <div className="overflow-hidden rounded-2xl border border-line">
+      <div className="flex items-center gap-2.5 px-3.5 py-2.5">
+        <button type="button" role="checkbox" aria-checked={all ? true : n ? "mixed" : false} aria-label={title} onClick={() => onPick(people.map((p) => p.email), !all)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+          <Box on={all} half={n > 0 && !all} />
+          <span className="truncate text-[14.5px] font-semibold text-ink">{title}</span>
+        </button>
+        <button type="button" aria-expanded={open} onClick={onOpen} className="flex shrink-0 items-center gap-1 text-[13px] text-ink-3 hover:text-ink">
+          {n} sur {people.length}
+          <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
+        </button>
+      </div>
+      {open && (
+        <ul className="border-t border-line bg-soft/40 py-1">
+          {people.map((p) => {
+            const on = picked.has(p.email.toLowerCase());
+            return (
+              <li key={p.email}>
+                <button type="button" role="checkbox" aria-checked={on} onClick={() => onPick([p.email], !on)} className="flex w-full min-w-0 items-center gap-2.5 py-1.5 pl-10 pr-3.5 text-left text-[14px] hover:bg-soft">
+                  <Box on={on} />
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-tint text-[10.5px] font-bold text-brand-ink">{initials(p.name ?? p.email)}</span>
+                  <span className="min-w-0 flex-1 truncate text-ink">{p.name ?? p.email}</span>
+                  {p.name && <span className="truncate text-[12.5px] text-ink-3 max-sm:hidden">{p.email}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
-    >
-      {on && <Check className="size-3.5 shrink-0" aria-hidden />}
-      <span className="truncate">{label}</span>
-    </button>
+    </div>
   );
 }
 
@@ -110,7 +132,9 @@ export function SendMinutesDialog({
   loadOptions,
   onSend,
   expertName,
+  meeting,
 }: {
+  meeting?: MeetingView | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   contacts: MeetingContact[];
@@ -121,7 +145,9 @@ export function SendMinutesDialog({
   const [options, setOptions] = useState<SendOptions | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sender, setSender] = useState<SenderChoice | null>(null);
-  const [audience, setAudience] = useState<Audience>(NO_AUDIENCE);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [opened, setOpened] = useState<string | null>("participants");
+  const [adding, setAdding] = useState(false);
   const [emails, setEmails] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +159,9 @@ export function SendMinutesDialog({
     setLoadError(null);
     setError(null);
     setEmails([]);
-    setAudience(NO_AUDIENCE);
+    setAdding(false);
+    setOpened("participants");
+    setPicked(new Set(contacts.map((c) => c.email.toLowerCase())));
     loadOptions()
       .then((o) => {
         if (!live) return;
@@ -144,13 +172,29 @@ export function SendMinutesDialog({
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset on opening only
   }, [open, loadOptions]);
 
   const fromOptions = options
     ? [...(options.expert?.canSend ? [{ value: EXPERT_SENDER, label: options.expert.address }] : []), ...options.connected.map((c) => ({ value: c.id, label: c.email }))]
     : [];
-  const chosen = audience.me || audience.company || audience.participants || (audience.others && emails.length > 0);
-  const toggle = (key: keyof Audience) => setAudience((a) => ({ ...a, [key]: !a[key] }));
+  const me = options?.me ?? null;
+  const participants: Person[] = contacts.filter((c) => !me || c.email.toLowerCase() !== me.toLowerCase());
+  const team: Person[] = (options?.company ?? []).filter((e) => !me || e.toLowerCase() !== me.toLowerCase()).map((email) => ({ email, name: contacts.find((c) => c.email.toLowerCase() === email.toLowerCase())?.name ?? null }));
+  const pick = (list: string[], on: boolean) =>
+    setPicked((current) => {
+      const next = new Set(current);
+      for (const e of list) (on ? next.add(e.toLowerCase()) : next.delete(e.toLowerCase()));
+      return next;
+    });
+  const audience = audienceFromPicks(picked, { me, company: options?.company ?? [], participants: contacts.map((c) => c.email) }, emails);
+  const total = recipientsOf(audience, { me, company: options?.company ?? [], participants: contacts.map((c) => c.email) });
+  const count = total.ok ? total.to.length : 0;
+  const tasks = meeting?.minutes?.tasks.length ?? 0;
+  const decisions = meeting?.minutes?.decisions.length ?? 0;
+  const subtitle = meeting
+    ? [meetingTitle(meeting), dayAndTime(meeting.joinedAt ?? meeting.createdAt, new Date()).toLowerCase(), meeting.minutes ? `${counted(decisions, "décision", "décisions")}, ${counted(tasks, "tâche", "tâches")}` : null].filter(Boolean).join(" · ")
+    : null;
 
   const submit = async () => {
     if (!sender) return;
@@ -159,7 +203,7 @@ export function SendMinutesDialog({
     try {
       const view = await onSend({
         sender,
-        audience: { me: audience.me, company: audience.company, participants: audience.participants, emails: audience.others ? emails : [] },
+        audience,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
       if (view.status === "sending") toast.success(`${expertName} envoie le compte rendu.`);
@@ -175,8 +219,16 @@ export function SendMinutesDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] gap-3.5 overflow-y-auto overflow-x-hidden p-5 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:translate-y-0 max-sm:rounded-b-none sm:max-w-md">
-        <DialogTitle className="pr-8 text-[17px] font-bold text-ink">Envoyer le compte rendu</DialogTitle>
+      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] gap-3.5 overflow-y-auto overflow-x-hidden p-5 max-sm:bottom-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:translate-y-0 max-sm:rounded-b-none sm:max-w-[34rem]">
+        <div className="flex items-start gap-3 pr-8">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-tint text-brand-ink">
+            <FileText className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <DialogTitle className="text-[17px] font-bold text-ink">Envoyer le compte rendu</DialogTitle>
+            {subtitle && <p className="mt-0.5 text-[13px] text-ink-2">{subtitle}</p>}
+          </div>
+        </div>
 
         {!options && !loadError && (
           <p className="flex items-center gap-2 py-3 text-sm text-ink-3">
@@ -187,59 +239,37 @@ export function SendMinutesDialog({
 
         {options && (
           <>
-            <div className="grid min-w-0 grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-2 gap-y-3">
-              <span className="text-[13px] font-semibold text-ink-3">De</span>
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <span className="text-[13px] font-semibold text-ink-2">Depuis</span>
               {fromOptions.length ? (
-                <Picker
-                  label="De"
-                  value={senderValue(sender)}
-                  onChange={(v) => setSender(senderOf(v))}
-                  groups={[{ options: fromOptions }]}
-                  placeholder="Choisir une adresse"
-                  className="w-full sm:h-9"
-                />
+                <Picker label="Depuis" value={senderValue(sender)} onChange={(v) => setSender(senderOf(v))} groups={[{ options: fromOptions }]} placeholder="Choisir une adresse" className="w-full sm:h-10" />
               ) : (
                 <Link href="/integrations/connecteurs" className="truncate text-[14px] font-semibold text-link underline-offset-2 hover:underline">
                   Connecter une boîte e-mail
                 </Link>
               )}
+            </div>
 
-              <span className="self-start pt-1.5 text-[13px] font-semibold text-ink-3">À</span>
-              <div className="flex min-w-0 flex-col gap-2">
-                <div className="flex min-w-0 flex-wrap gap-1.5">
-                  <Chip on={audience.me} disabled={!options.me} label="Moi" title={options.me ?? undefined} onToggle={() => toggle("me")} />
-                  <Chip
-                    on={audience.company}
-                    disabled={options.company.length === 0}
-                    label={`Entreprise · ${options.company.length}`}
-                    title={options.company.join(", ") || undefined}
-                    onToggle={() => toggle("company")}
-                  />
-                  <Chip
-                    on={audience.participants}
-                    disabled={contacts.length === 0}
-                    label={`Participants · ${contacts.length}`}
-                    title={contacts.map((c) => c.email).join(", ") || undefined}
-                    onToggle={() => toggle("participants")}
-                  />
-                  <button
-                    type="button"
-                    aria-expanded={audience.others}
-                    onClick={() => toggle("others")}
-                    className={cn(
-                      "inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[13px] font-semibold transition-colors",
-                      audience.others ? "border-brand bg-tint text-brand-ink" : "border-dashed border-line text-ink-2 hover:bg-soft"
-                    )}
-                  >
-                    {audience.others ? <Check className="size-3.5" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
-                    E-mail
-                  </button>
-                </div>
-                {audience.participants && contacts.length > 0 && (
-                  <p className="break-words text-xs text-ink-3">Adresses relevées par l’Expert, à vérifier avant l’envoi : {contacts.map((c) => c.email).join(", ")}</p>
-                )}
-                {audience.others && <EmailsField emails={emails} onChange={setEmails} />}
-              </div>
+            <div className="flex min-w-0 flex-col gap-2">
+              <span className="text-[13px] font-semibold text-ink-2">Destinataires</span>
+              {me && (
+                <button type="button" role="checkbox" aria-checked={picked.has(me.toLowerCase())} onClick={() => pick([me], !picked.has(me.toLowerCase()))} className="flex min-w-0 items-center gap-2.5 rounded-2xl border border-line px-3.5 py-2.5 text-left">
+                  <Box on={picked.has(me.toLowerCase())} />
+                  <span className="text-[14.5px] font-semibold text-ink">Moi</span>
+                  <span className="ml-auto truncate text-[12.5px] text-ink-3">{me}</span>
+                </button>
+              )}
+              {participants.length > 0 && (
+                <Group title="Participants" people={participants} picked={picked} onPick={pick} open={opened === "participants"} onOpen={() => setOpened((o) => (o === "participants" ? null : "participants"))} />
+              )}
+              {team.length > 0 && <Group title="Mon équipe" people={team} picked={picked} onPick={pick} open={opened === "team"} onOpen={() => setOpened((o) => (o === "team" ? null : "team"))} />}
+              {adding || emails.length ? (
+                <EmailsField emails={emails} onChange={setEmails} />
+              ) : (
+                <button type="button" onClick={() => setAdding(true)} className="flex h-10 items-center gap-1.5 rounded-xl border border-dashed border-line px-3 text-[14px] text-ink-3 hover:bg-soft hover:text-ink">
+                  <Plus className="size-4" /> Ajouter une adresse e-mail
+                </button>
+              )}
             </div>
 
             {error && (
@@ -248,9 +278,9 @@ export function SendMinutesDialog({
               </p>
             )}
 
-            <Button className="w-full rounded-full" onClick={() => void submit()} disabled={!sender || !chosen || sending}>
+            <Button className="h-11 w-full rounded-full sm:ml-auto sm:w-auto sm:px-6" onClick={() => void submit()} disabled={!sender || !count || sending}>
               {sending ? <Loader2 className="animate-spin" /> : <Send />}
-              Envoyer
+              {count ? `Envoyer à ${counted(count, "personne", "personnes")}` : "Envoyer"}
             </Button>
           </>
         )}

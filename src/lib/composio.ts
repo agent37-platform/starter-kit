@@ -253,6 +253,8 @@ export async function runMemberTool(userId: string, connectedAccountId: string, 
 export interface McpSession {
   url: string;
   headers: Record<string, string>;
+  /** One app tool run in this session; `account` picks one of the member's accounts, else the pinned or default one. */
+  execute: (slug: string, args: Record<string, unknown>, account: string | undefined) => Promise<{ data: unknown; error: string | null }>;
 }
 
 // `pins`: the member's default account per tool (exact: Composio uses that one, and no other, for the tool).
@@ -276,7 +278,19 @@ export async function mintMcpSession(userId: string, pins: Record<string, string
     if (typeof value === "string" && value) headers[key.toLowerCase()] = value;
   }
   if (Object.keys(headers).length === 0) headers["x-api-key"] = apiKey();
-  return { url, headers };
+  const execute: McpSession["execute"] = async (slug, args, account) => {
+    const res = await session.execute(slug, args, account ? { account } : undefined);
+    return { data: res.data, error: res.error };
+  };
+  return { url, headers, execute };
+}
+
+const RAW_TOOLS_TIMEOUT_MS = 10_000;
+
+/** Composio's own definition of these tools (latest toolkit version): slug, description, input schema. */
+export async function rawTools(slugs: readonly string[]): Promise<{ slug: string; description?: string; inputParameters?: Record<string, unknown> }[]> {
+  const tools = await client().tools.getRawComposioTools({ tools: [...slugs] }, undefined, { signal: AbortSignal.timeout(RAW_TOOLS_TIMEOUT_MS) });
+  return tools.map((t) => ({ slug: t.slug, description: t.description, inputParameters: t.inputParameters }));
 }
 
 // ---- Files for the tools (the Livrables bridge, src/lib/livrables-bridge.ts) ----------------

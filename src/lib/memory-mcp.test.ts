@@ -17,6 +17,12 @@ test("two tools are listed", async () => {
   assert.deepEqual((list?.result as { tools: { name: string }[] }).tools.map((t) => t.name), ["demander", "rechercher"]);
 });
 
+test("both tools are reads, annotated as MCP expects", async () => {
+  const list = await answerRpc(rpc("tools/list"), backend());
+  const tools = JSON.parse(JSON.stringify(list)).result.tools as { name: string; annotations?: unknown }[];
+  for (const tool of tools) assert.deepEqual(tool.annotations, { readOnlyHint: true }, tool.name);
+});
+
 test("demander: the answer, or a plain sentence when nothing is readable", async () => {
   assert.equal(textOf(await answerRpc(rpc("tools/call", { name: "demander", arguments: { question: "Congés ?" } }), backend())).content[0].text, "30 jours");
   const empty = textOf(await answerRpc(rpc("tools/call", { name: "demander", arguments: { question: "Congés ?" } }), backend({ ask: async () => null })));

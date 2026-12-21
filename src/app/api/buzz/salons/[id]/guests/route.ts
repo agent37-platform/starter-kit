@@ -1,6 +1,5 @@
 import { backoffice } from "@/lib/backoffice";
 import { handleError, json, readJson } from "@/lib/http";
-import { echangesVisible } from "@/lib/runtime-config";
 import { guestFormError, parseGuestEmails } from "@/lib/salon-guests";
 import { mailToken as sessionToken, noStore } from "../../../../mail/_session";
 
@@ -12,7 +11,7 @@ const off = () => json({ error: { code: "not_found", message: "Ce salon est intr
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    if (!echangesVisible() || !SALON.test(id)) return off();
+    if (!SALON.test(id)) return off();
     return noStore(json(await backoffice.buzzSalonGuests(await sessionToken(), id)));
   } catch (e) {
     return handleError(e);
@@ -22,7 +21,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    if (!echangesVisible() || !SALON.test(id)) return off();
+    if (!SALON.test(id)) return off();
     const { emails, days } = await readJson<{ emails?: unknown; days?: unknown }>(request);
     const text = Array.isArray(emails) ? emails.filter((e): e is string => typeof e === "string").join(" ") : "";
     const refused = guestFormError(text, days);

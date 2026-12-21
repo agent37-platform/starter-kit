@@ -87,3 +87,38 @@ export function ownLink(url: string): boolean {
     return false;
   }
 }
+
+// Hosts a link may open at once (Sélim, #212): Google's documents, Composio's sign-in page, ours (yelema.ai and its
+// client spaces, the pages Frames and the dashboards publish). An exact host, or a sub-domain of a `.`-led entry.
+const DIRECT_HOSTS = [
+  "drive.google.com",
+  "docs.google.com",
+  "connect.composio.dev",
+  "yelema.ai",
+  ".yelema.ai",
+  "mstudio-frames.onrender.com",
+  "yelema-dashboards.onrender.com",
+];
+// An internationalised (punycode) label is never one of ours: a lookalike always shows its address first.
+const directHost = (host: string): boolean =>
+  !host.split(".").some((label) => label.startsWith("xn--")) &&
+  DIRECT_HOSTS.some((h) => (h.startsWith(".") ? host.endsWith(h) && host.length > h.length : host === h));
+
+/**
+ * What opens at once, in a new tab, without « Ouvrir le lien externe ? » : a link of ours, or an https page of one
+ * of the hosts above without credentials (Leslie, 30/11 : « en cliquant dessus on devrait ouvrir »). Anything else
+ * still shows the real address first, since a link's text can name Google and lead elsewhere (Sélim, #212).
+ */
+export function directLink(url: string): boolean {
+  if (ownLink(url)) return true;
+  const href = httpsUrl(url);
+  if (!href) return false;
+  try {
+    return directHost(new URL(href).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/** Who wrote a salon message (`BuzzEntry.type`): a guest's or an unknown author's links always show their address first. */
+export const asksBeforeLinks = (authorType: string | undefined): boolean => authorType !== "personne" && authorType !== "expert";

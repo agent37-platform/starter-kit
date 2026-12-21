@@ -26,16 +26,13 @@ export function contentLine(minutes: Pick<MeetingMinutes, "decisions" | "tasks" 
     .join(" · ");
 }
 
-export function minutesEmail(minutes: MeetingMinutes, byline: Byline | null, link: string): MinutesText {
+export function minutesEmail(minutes: MeetingMinutes, byline: Byline | null): MinutesText {
   const content = contentLine(minutes);
   const lines = [
     "Bonjour,",
     "",
     minutes.summary ?? `Voici le compte rendu de la réunion « ${minutes.title} ».`,
     ...(content ? ["", content] : []),
-    "",
-    "Lire le compte rendu complet :",
-    link,
     ...(byline ? ["", ...signature(byline)] : []),
   ];
   return { subject: `Compte rendu : ${minutes.title}`, text: lines.join("\n") };

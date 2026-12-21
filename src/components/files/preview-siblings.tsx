@@ -9,6 +9,11 @@ import type { DocKind, TurnDoc } from "@/lib/drive-links";
 export const PreviewSiblings = createContext<TurnDoc[]>([]);
 export const usePreviewSiblings = () => useContext(PreviewSiblings);
 
+// The conversation on screen, when a file is opened from the chat: « Modifier avec … » goes back to it at once,
+// without reading the Expert's conversations to find the one that wrote the file (Leslie, 17/12: too slow).
+export const PreviewSession = createContext<{ profile: string | null; sessionId: string | null } | null>(null);
+export const usePreviewSession = () => useContext(PreviewSession);
+
 export const DOC_TONE: Record<DocKind, string> = {
   pdf: "bg-[#B4321F]",
   excel: "bg-[#137A4B]",
