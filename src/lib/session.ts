@@ -222,6 +222,11 @@ export const currentUserId = cache(async (): Promise<string | null> => {
 
 /** The signed-in user's own instance with its installed experts; null when they have none yet. */
 export const currentInstance = cache(async (): Promise<BoInstance | null> => (await currentReading())?.instance ?? null);
+/** The caller is on an instance of their own: not a seat of a team instance nor an agent of the enterprise chat. */
+export const ownInstance = async (): Promise<boolean> => {
+  const i = await currentInstance();
+  return i !== null && !i.seat;
+};
 
 /** Where the installation of the signed-in user's team stands; null when nobody is signed in. */
 export const currentInstallation = cache(async (): Promise<Pick<BoInstanceReading, "installation" | "failedExperts"> | null> => {

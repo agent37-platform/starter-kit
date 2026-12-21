@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { instanceFetch } from "@/lib/agent37";
 import { requireAgentAccess } from "@/lib/auth";
+import { ownInstance } from "@/lib/session";
 import { assertReadable } from "@/lib/drive";
 import { ApiError, handleError } from "@/lib/http";
 import { atMost, boundedCache, isThumbable, looksLikeImage, thumbWidth } from "@/lib/thumbs";
@@ -40,7 +41,7 @@ export async function GET(request: Request, { params }: Ctx) {
     const { id } = await params;
     await requireAgentAccess(id);
     const { searchParams } = new URL(request.url);
-    const path = assertReadable(requireTrimmed(searchParams.get("path"), "Chemin manquant"));
+    const path = assertReadable(requireTrimmed(searchParams.get("path"), "Chemin manquant"), await ownInstance());
     if (!isThumbable(path)) throw new ApiError(415, "not_an_image", "Pas d’aperçu pour ce type de fichier.");
     const width = thumbWidth(searchParams.get("w"));
     const version = /^\d{1,15}$/.test(searchParams.get("v") ?? "") ? searchParams.get("v") : null;

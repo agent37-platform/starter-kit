@@ -27,6 +27,9 @@ export function isWorkDoc(path: string): boolean {
   return p.slice(2).split("/").every((s) => s !== "" && s !== ".." && !s.startsWith("."));
 }
 
+/** Read outside the drive: a work document, on the member's own instance only (a shared one holds the others' documents). */
+export const readsWorkDoc = (path: string, ownInstance: boolean): boolean => ownInstance && isWorkDoc(path);
+
 export function isDriveRoot(path: string): boolean {
   const trimmed = path.replace(/\/+$/, "");
   return trimmed === DRIVE_ROOT || trimmed === DRIVE_ABS;
