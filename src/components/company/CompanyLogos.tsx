@@ -1,11 +1,12 @@
 "use client";
 
+import { fitPicture } from "@/lib/shrink-image";
 import { useRef, useState } from "react";
 import { ImagePlus, MoreHorizontal, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, readApiError, errorText } from "@/lib/api";
 import { companyLogos, keepsSeveralLogos, LOGO_ACCEPT, type CompanyLogo, type CompanyProfile } from "@/lib/company";
-import { tooLarge, TOO_LARGE } from "@/lib/upload-limit";
+import { MAX_UPLOAD_BYTES, tooLarge, TOO_LARGE } from "@/lib/upload-limit";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,8 @@ export function CompanyLogos({ profile, onProfile }: { profile: CompanyProfile; 
   const changed = (p: CompanyProfile) => onProfile(p);
 
   async function send(list: File[]) {
-    const files = several ? list : list.slice(0, 1);
+    // Any size: each logo is made lighter in the browser first (Leslie, 20/12: « pareil pour le logo »).
+    const files = await Promise.all((several ? list : list.slice(0, 1)).map((f) => fitPicture(f, MAX_UPLOAD_BYTES - 16 * 1024, "logo")));
     const valid = files.filter((f) => {
       const wrong = check(f);
       if (wrong) toast.error(wrong);

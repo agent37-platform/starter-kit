@@ -1,5 +1,6 @@
 "use client";
 
+import { fitPicture } from "@/lib/shrink-image";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -67,10 +68,12 @@ export function ProfileDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     }
   }
 
-  function pickFile(file: File | undefined) {
+  async function pickFile(picked: File | undefined) {
     if (fileInput.current) fileInput.current.value = "";
-    if (!file) return;
-    if (!IMAGE_TYPES.includes(file.type)) return void toast.error("Choisissez une image PNG, JPEG ou WebP.");
+    if (!picked) return;
+    if (!IMAGE_TYPES.includes(picked.type)) return void toast.error("Choisissez une image PNG, JPEG ou WebP.");
+    // Any size: a phone photo is made lighter in the browser first (Leslie, 20/12).
+    const file = await fitPicture(picked, MAX_UPLOAD_BYTES, "photo");
     if (file.size > MAX_UPLOAD_BYTES) return void toast.error(TOO_LARGE);
     setPreview(URL.createObjectURL(file));
     const form = new FormData();
@@ -133,7 +136,7 @@ export function ProfileDialog({ open, onOpenChange }: { open: boolean; onOpenCha
                 )}
               </button>
               <div className="flex flex-col items-start gap-1.5">
-                <input ref={fileInput} type="file" accept={IMAGE_TYPES.join(",")} hidden onChange={(e) => pickFile(e.target.files?.[0])} />
+                <input ref={fileInput} type="file" accept={IMAGE_TYPES.join(",")} hidden onChange={(e) => void pickFile(e.target.files?.[0])} />
                 <Button type="button" variant="outline" size="sm" onClick={() => fileInput.current?.click()} disabled={photoBusy} className="gap-1.5">
                   <Camera className="size-4" />
                   {profile.avatarUrl ? "Changer la photo" : "Ajouter une photo"}

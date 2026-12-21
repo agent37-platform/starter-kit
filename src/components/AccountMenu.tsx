@@ -1,5 +1,6 @@
 "use client";
 
+import { fitPicture } from "@/lib/shrink-image";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -33,10 +34,11 @@ export function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
   const { current, userEmail, userName, userFirstName, userAvatarUrl, setUserAvatarUrl, setCurrentLogoUrl } = useWorkspace();
   // Coffret (Leslie, 19/12) : pas de Paramètres, mais sa photo de profil se change d'ici, comme dans Mon profil.
   const photoInput = useRef<HTMLInputElement>(null);
-  async function pickPhoto(file: File | undefined) {
+  async function pickPhoto(picked: File | undefined) {
     if (photoInput.current) photoInput.current.value = "";
-    if (!file) return;
-    if (!IMAGE_TYPES.includes(file.type)) return void toast.error("Choisis une image PNG, JPEG ou WebP.");
+    if (!picked) return;
+    if (!IMAGE_TYPES.includes(picked.type)) return void toast.error("Choisis une image PNG, JPEG ou WebP.");
+    const file = await fitPicture(picked, MAX_UPLOAD_BYTES, "photo");
     if (file.size > MAX_UPLOAD_BYTES) return void toast.error(TOO_LARGE);
     const form = new FormData();
     form.set("file", file);
@@ -50,11 +52,13 @@ export function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
   }
   // Coffret (Leslie, 20/12) : le logo de l'entreprise remplace le Y de Yelema en haut du menu ; il se pose d'ici.
   const logoInput = useRef<HTMLInputElement>(null);
-  async function pickLogo(file: File | undefined) {
+  async function pickLogo(picked: File | undefined) {
     if (logoInput.current) logoInput.current.value = "";
-    if (!file) return;
-    if (!IMAGE_TYPES.includes(file.type)) return void toast.error("Choisis une image PNG, JPEG ou WebP.");
-    if (file.size > COFFRET_LOGO_MAX_BYTES) return void toast.error("Ce logo dépasse 1 Mo : choisis une image plus légère.");
+    if (!picked) return;
+    if (!IMAGE_TYPES.includes(picked.type)) return void toast.error("Choisis une image PNG, JPEG ou WebP.");
+    // Any size: made lighter in the browser before the 1 MB of the back office (Leslie, 20/12).
+    const file = await fitPicture(picked, COFFRET_LOGO_MAX_BYTES - 16 * 1024, "logo");
+    if (file.size > COFFRET_LOGO_MAX_BYTES) return void toast.error("Ce logo n’a pas pu être allégé : choisis une autre image.");
     const form = new FormData();
     form.set("file", file);
     try {
