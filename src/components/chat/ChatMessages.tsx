@@ -521,7 +521,9 @@ const MessageRow = memo(function MessageRow({
     // it writes once its tools are done shows as it comes (Leslie, 23/11: the reply seemed to vanish mid-turn).
     const toolRunning = tools.some((t) => t.status === "running");
     const working = live && tools.length > 0 && (toolRunning || !content);
-    const said = live ? forTheMember(m.said ?? []) : [];
+    // Only the latest line, changed in place (Leslie, 20/12 : « Je cherche sur le web… Je rédige le document… »
+    // piled up by the dozen on a long turn, « pas ouf »). The earlier ones said nothing the member still needs.
+    const said = live ? forTheMember(m.said ?? []).slice(-1) : [];
     const showDots = live && !working && !content && !m.thinking;
     const waitShown = working || (showDots && !updating);
     // Only the conversation's last reply can still be answered in a click; an older question reads as written.
