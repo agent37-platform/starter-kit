@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 import { agentTabPath } from "@/lib/expert-tabs";
 import { citedFolder, type TurnDoc } from "@/lib/drive-links";
 import { ConversationDocs, PinnedFileRow, fileKey } from "./ConversationDocs";
-import { PreviewSiblings } from "@/components/files/preview-siblings";
+import { PreviewSession, PreviewSiblings } from "@/components/files/preview-siblings";
 import { GoogleDocsRow, PinnedDocsProvider, usePinnedDocs } from "./GoogleDocs";
 import type { GoogleDoc } from "@/lib/google-docs";
 import { DropOverlay } from "@/components/DropOverlay";
@@ -374,6 +374,7 @@ export function ChatView({
   const docsFolder = (docs[0] && citedFolder(docs[0].path.slice(0, docs[0].path.lastIndexOf("/")))) || driveFolder;
   const docsHref = `${agentTabPath(agentId, "files", profile)}${docsFolder ? `?dossier=${encodeURIComponent(docsFolder)}` : ""}`;
   const inHeader = Boolean(profile && actionsSlot);
+  const previewSession = useMemo(() => ({ profile: profile ?? null, sessionId: activeSessionId ?? null }), [profile, activeSessionId]);
 
     const handleTriggerTableau = useCallback(() => {
     void send("/tableau");
@@ -390,6 +391,7 @@ export function ChatView({
     >
     <PinnedDocsProvider value={pins}>
     <PreviewSiblings.Provider value={docs}>
+    <PreviewSession.Provider value={previewSession}>
     <SidePanelSync hasComputer={hasComputer} />
     {EXPERT_DASHBOARD && openDashboard && onDashboardOpened && <OpenDashboardOnMount onDone={onDashboardOpened} />}
     <div className="flex h-full min-h-0">
@@ -604,6 +606,7 @@ export function ChatView({
         </>
       )}
     </div>
+    </PreviewSession.Provider>
     </PreviewSiblings.Provider>
     </PinnedDocsProvider>
     </DashboardProvider>
