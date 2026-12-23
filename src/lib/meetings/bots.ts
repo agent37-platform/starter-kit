@@ -20,14 +20,27 @@ export interface JoinRequest {
   message: string;
   attributes: Record<string, string>;
   joinAt?: string | null;
-  /** A voice: MeetStream's hosted agent (MIA) speaks through the bot with this configuration and these prompt values. */
+  /** A voice: the bot speaks, with the service the voice is for. */
   voice?: BotVoice | null;
 }
 
-/** The MIA configuration a bot speaks with, and the values of its prompt. */
-export interface BotVoice {
-  configId: string;
-  params: Record<string, string>;
+/**
+ * What a bot speaks with: at MeetStream, a MIA configuration and the values of its prompt; at Recall, the address of
+ * the page the bot shows as its camera and plays in the meeting (the Expert's face and its Cartesia voice).
+ */
+export type BotVoice = { provider: "meetstream"; configId: string; params: Record<string, string> } | { provider: "recall"; page: string };
+
+/** The services that send a bot into a meeting. A meeting keeps the one its bot was created with. */
+export const BOT_PROVIDERS = ["meetstream", "recall"] as const;
+export type BotProvider = (typeof BOT_PROVIDERS)[number];
+
+export const isBotProvider = (v: unknown): v is BotProvider => (BOT_PROVIDERS as readonly unknown[]).includes(v);
+
+/** Every provider's bots, and the provider a new bot is created with. */
+export interface MeetingBotFleet {
+  of(provider: BotProvider): MeetingBots;
+  /** A bot that speaks joins with its voice's service; any other with the notes' service. */
+  joining(voice: BotVoice | null): BotProvider;
 }
 
 export interface MeetingBots {

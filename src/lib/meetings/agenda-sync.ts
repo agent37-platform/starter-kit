@@ -20,7 +20,7 @@ import {
   type AgendaToggle,
   type AgendaView,
 } from "./agenda";
-import { MeetingBotError, type MeetingBots } from "./bots";
+import { MeetingBotError, type MeetingBotFleet, type MeetingBots } from "./bots";
 import { AGENDA_HORIZON_DAYS, MAX_EVENTS, type AgendaEvent } from "./calendar";
 import type { ConnectedCalendar } from "./calendars";
 import {
@@ -45,7 +45,7 @@ import { logFailure } from "./log";
 import { botAttributes, ownedBy } from "./meeting-lifecycle";
 import { createRecord, readRecord, updateRecord } from "./meeting-store";
 import { ownsBot } from "./phase";
-import { isMeetingId, newMeetingRecord, type MeetingRecord } from "./record";
+import { isMeetingId, newMeetingRecord, providerOf, type MeetingRecord } from "./record";
 import { meetingStatus } from "./view";
 
 export interface AgendaPorts {
@@ -160,18 +160,20 @@ export function scheduleRefusal(e: unknown, identity: Pick<ExpertIdentity, "name
   return `${name} n’a pas pu être ${programmee} : le service de réunion ne répond pas. Nouvel essai au prochain passage.`;
 }
 
-export function createAgendaSync(bots: MeetingBots) {
-  async function ownedScheduledBot(scope: MeetingScope, record: MeetingRecord): Promise<string | null> {
+export function createAgendaSync(fleet: MeetingBotFleet) {
+  /** The meeting's bot, at its own service, once that service says it is this meeting's. */
+  async function ownedScheduledBot(scope: MeetingScope, record: MeetingRecord): Promise<{ botId: string; bots: MeetingBots } | null> {
     if (!record.botId) return null;
+    const bots = fleet.of(providerOf(record));
     const bot = await bots.snapshot(record.botId);
-    if (ownsBot(bot, ownedBy(scope, record.id))) return record.botId;
+    if (ownsBot(bot, ownedBy(scope, record.id))) return { botId: record.botId, bots };
     throw new Error(`bot ${record.botId} is not ${scope.agentId}/${scope.profile}/${record.id}`);
   }
 
   async function unschedule(scope: MeetingScope, root: string, record: MeetingRecord, lock: string): Promise<boolean> {
     try {
-      const botId = await ownedScheduledBot(scope, record);
-      if (botId) await bots.cancelScheduled(botId);
+      const owned = await ownedScheduledBot(scope, record);
+      if (owned) await owned.bots.cancelScheduled(owned.botId);
     } catch (e) {
       logFailure(`cancel scheduled ${record.id}`, e);
       return false;
@@ -183,9 +185,9 @@ export function createAgendaSync(bots: MeetingBots) {
 
   async function reschedule(scope: MeetingScope, root: string, record: MeetingRecord, event: AgendaEvent): Promise<MeetingRecord> {
     try {
-      const botId = await ownedScheduledBot(scope, record);
-      if (!botId) return record;
-      await bots.reschedule(botId, event.start, event.link.url);
+      const owned = await ownedScheduledBot(scope, record);
+      if (!owned) return record;
+      await owned.bots.reschedule(owned.botId, event.start, event.link.url);
     } catch (e) {
       logFailure(`reschedule ${record.id}`, e);
       return record;
@@ -197,6 +199,8 @@ export function createAgendaSync(bots: MeetingBots) {
   }
 
   async function joinScheduled(scope: MeetingScope, folder: string, record: MeetingRecord, event: AgendaEvent, identity: ExpertIdentity, host: MeetingRequester | null): Promise<MeetingRecord> {
+    const botProvider = fleet.joining(null);
+    const bots = fleet.of(botProvider);
     let botId: string;
     try {
       botId = await bots.join({
@@ -214,7 +218,7 @@ export function createAgendaSync(bots: MeetingBots) {
     }
     const cancelOrphan = () => bots.cancelScheduled(botId).catch((e) => logFailure(`cancel orphan ${botId}`, e));
     try {
-      const saved = await updateRecord(scope, folder, (r) => (r.botId ? null : { ...r, botId }));
+      const saved = await updateRecord(scope, folder, (r) => (r.botId ? null : { ...r, botId, botProvider }));
       if (saved?.record.botId === botId) return saved.record;
     } catch (e) {
       await cancelOrphan();

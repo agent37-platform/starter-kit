@@ -2,7 +2,7 @@
 // webhook. Each such route names itself here; any other call without a verified account is refused.
 import { AsyncLocalStorage } from "node:async_hooks";
 
-export const SERVICE_CALLERS = ["yele-mcp", "composio-mcp", "meetstream-webhook", "shared-dashboard", "signed-file-link"] as const;
+export const SERVICE_CALLERS = ["yele-mcp", "composio-mcp", "meetstream-webhook", "recall-webhook", "salon-voice", "shared-dashboard", "signed-file-link"] as const;
 export type ServiceCaller = (typeof SERVICE_CALLERS)[number];
 
 const scope = new AsyncLocalStorage<ServiceCaller>();

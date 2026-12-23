@@ -56,6 +56,6 @@ function withCsp(request: NextRequest, response: NextResponse): NextResponse {
 export const config = {
   // Kept equal to PROXY_MATCHER (lib/proxy-matcher.ts, tested): Next reads this value from the source, it cannot be imported.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api/composio-mcp|api/firecrawl/|v1/scrape|v1/search|v1/map|v2/scrape|v2/search|v2/map|api/memory-mcp|api/yele-mcp|api/stt|api/webhooks/meetstream|api/meetings/icons/|api/meetings/photo/|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/composio-mcp|api/firecrawl/|v1/scrape|v1/search|v1/map|v2/scrape|v2/search|v2/map|api/memory-mcp|api/yele-mcp|api/stt|api/webhooks/meetstream|api/webhooks/recall|api/meetings/icons/|api/meetings/photo/|api/salon-voice|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4)$).*)",
   ],
 };

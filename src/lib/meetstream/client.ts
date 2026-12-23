@@ -62,6 +62,7 @@ function botPath(botId: string, action: string): string {
 
 export const meetstreamBots: MeetingBots = {
   async join(join: JoinRequest): Promise<string> {
+    if (join.voice && join.voice.provider !== "meetstream") throw new MeetingBotError("refused", "A MeetStream bot speaks with a MIA voice only");
     const path = "/bots/create_bot";
     const res = await request(path, { method: "POST", body: JSON.stringify(createBotBody(join)) });
     if (!res.ok) return failed(res, path);

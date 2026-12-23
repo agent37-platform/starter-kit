@@ -12,7 +12,7 @@ import { parseMinutes } from "./minutes.ts";
 import { isNotetaker } from "./notetaker.ts";
 import { ownsBot, phaseOf, processingSettled } from "./phase.ts";
 import { minutesInstruction } from "./prompt.ts";
-import { meetingIdAt, newMeetingRecord, parseMeetingRecord, serializeRecord, withDelivery, type Byline, type Delivery, type MeetingRecord } from "./record.ts";
+import { meetingIdAt, newMeetingRecord, parseMeetingRecord, providerOf, serializeRecord, withDelivery, type Byline, type Delivery, type MeetingRecord } from "./record.ts";
 import { minutesFrameHtml } from "./frame-html.ts";
 import { speakerTurns, transcriptMarkdown, VOICES_NOT_SEPARATED, voicesNotSeparated } from "./transcript.ts";
 import { JOIN_ABANDONED_AFTER_MS, SENDING_TIMEOUT_MS, STALL_AFTER_MS, isReady, meetingStatus, meetingView, neverBooked, type MeetingView } from "./view.ts";
@@ -29,6 +29,7 @@ function record(over: Partial<MeetingRecord> = {}): MeetingRecord {
   return {
     ...newMeetingRecord("261118-152927", { url: "https://meet.google.com/mjw-tdio-qvv", platform: "meet" }, { name: "Aïcha", email: "aicha@example.com" }, BYLINE, new Date(T0)),
     botId: BOT,
+    botProvider: "meetstream",
     ...over,
   };
 }
@@ -126,6 +127,28 @@ test("réunion : un fichier altéré est refusé", () => {
   }
   assert.equal(parseMeetingRecord("{"), null);
   assert.equal(parseMeetingRecord("x".repeat(70_000)), null);
+});
+
+test("réunion : le service du bot est gardé ; une fiche d’avant Recall est à MeetStream ; un service inconnu est refusé", () => {
+  const ok = JSON.parse(serializeRecord(record()));
+  delete ok.botProvider;
+  assert.equal(parseMeetingRecord(JSON.stringify(ok))?.botProvider, "meetstream");
+  assert.equal(parseMeetingRecord(JSON.stringify({ ...ok, botProvider: "recall" }))?.botProvider, "recall");
+  assert.equal(parseMeetingRecord(JSON.stringify({ ...ok, botId: null, botProvider: "recall" }))?.botProvider, null);
+  assert.equal(parseMeetingRecord(JSON.stringify({ ...ok, botProvider: "zoom" })), null);
+  assert.equal(providerOf(record({ botProvider: null })), "meetstream");
+  assert.equal(providerOf(record({ botProvider: "recall" })), "recall");
+});
+
+test("bot : statuts Recall, dans les mots de MeetStream, ramenés aux phases de la réunion", () => {
+  const bot = (status: string, joinedAt: number | null = null) => ({ status, joinedAt, endedAt: null, attributes: {} });
+  assert.equal(phaseOf(bot("inwaitingroom")), "waiting");
+  assert.equal(phaseOf(bot("recording", 1)), "in_meeting");
+  assert.equal(phaseOf(bot("stopped", 1)), "processing");
+  assert.equal(phaseOf(bot("stopped")), "not_admitted");
+  assert.equal(phaseOf(bot("failed")), "failed");
+  assert.equal(processingSettled(bot("done", 1)), true);
+  assert.equal(processingSettled(bot("stopped", 1)), false);
 });
 
 test("bot : statuts MeetStream ramenés aux phases de la réunion", () => {

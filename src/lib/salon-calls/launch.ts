@@ -6,12 +6,11 @@ import { backoffice } from "@/lib/backoffice";
 import { catalogueKeyOf, loadCatalogue, matchCatalogue } from "@/lib/catalogue";
 import { composioUserId, runMemberTool } from "@/lib/composio";
 import { ApiError } from "@/lib/http";
-import { MeetingBotError, type BotVoice } from "@/lib/meetings/bots";
+import { MeetingBotError } from "@/lib/meetings/bots";
 import type { MeetingLink } from "@/lib/meetings/link";
 import { httpsUrl } from "@/lib/meetings/record";
-import { agentParams, miaParams, type MiaParams } from "@/lib/meetstream/mia";
-import { joinSalonBot, miaConfigFor, removeBot } from "@/lib/meetstream/mia-client";
-import { deployVersion } from "@/lib/runtime-config";
+import { miaParams } from "@/lib/meetstream/mia";
+import { deployVersion, meetingCallsProvider } from "@/lib/runtime-config";
 import { sharedCacheOn, sharedLayer, vercelRuntimeCache } from "@/lib/shared-cache";
 import type { AgentRow } from "@/lib/types";
 import { caller } from "./access";
@@ -24,6 +23,8 @@ import { watchForNotes } from "./follow";
 import { findNotetaker, notesOnce, notesOrder } from "./notes";
 import { openMeeting } from "./open-meeting";
 import type { OpenerAccount } from "./opening";
+import { expertHosts, hostKey } from "./hosts";
+import { salonBots, type ExpertHost, type SalonBots, type SalonSpeaker } from "./providers";
 import { newCallId, sealCall, ticketName, type CallBot, type CallTicket } from "./ticket";
 import { callOver, type CallCalendar, type LaunchView } from "./view";
 
@@ -37,7 +38,7 @@ const limits = launchLimits({ salons: shared<number>("salon-call", LAUNCH_GAP_MS
 /** How long the launch request may keep watching for the first Expert in, under the route's `maxDuration` (300 s). */
 const LAUNCH_BUDGET_MS = 270_000;
 
-const meetstreamBusy = (e: unknown): boolean => e instanceof MeetingBotError && e.kind === "busy";
+const botsBusy = (e: unknown): boolean => e instanceof MeetingBotError && e.kind === "busy";
 
 /** What the launch window shows: the calendars the member may create the meeting with, and their notetaker. */
 export async function callSetup(salon: string): Promise<{ calendars: CallCalendar[]; notes: CallNotetaker | null }> {
@@ -126,10 +127,25 @@ async function meetingMaker(row: AgentRow, source: CallMeetingSource): Promise<(
 
 const withFate = (fate: string | null): string => (fate ? ` et ${fate}` : "");
 
-type ExpertContext = { link: string; workspace: string; salon: string; salonName: string; call: string; by: string; company: string | null; external: boolean };
+type ExpertContext = {
+  link: string;
+  workspace: string;
+  salon: string;
+  salonName: string;
+  call: string;
+  at: number;
+  by: string;
+  company: string | null;
+  external: boolean;
+  /** The site the launch was asked from: where a voice page is served. */
+  origin: string;
+  bots: SalonBots;
+  /** Where each Expert answers through a voice page (`hostKey`); empty at MeetStream. */
+  hosts: ReadonlyMap<string, ExpertHost>;
+};
 
-/** An Expert's voice in the call: its MIA configuration and the values of its prompt, with its picture. */
-async function expertVoice(expert: CallExpert, ctx: ExpertContext): Promise<{ voice: BotVoice; params: MiaParams; imageUrl: string | null }> {
+/** An Expert who speaks in the call: its catalogue entry, the values of its prompt, its picture. */
+async function speakerOf(expert: CallExpert, ctx: ExpertContext): Promise<SalonSpeaker> {
   const entry = matchCatalogue((await loadCatalogue()).experts, expert.profil);
   const pronoun = entry?.pronoun ?? null;
   const word = pronoun === "il" ? "Expert IA" : "Experte IA";
@@ -141,24 +157,29 @@ async function expertVoice(expert: CallExpert, ctx: ExpertContext): Promise<{ vo
     salon: ctx.salonName,
     external: ctx.external,
   });
-  const configId = await miaConfigFor({ key: entry?.key ?? catalogueKeyOf(expert.profil), name: expert.name, pronoun });
-  return { voice: { configId, params: agentParams(params) }, params, imageUrl: httpsUrl(entry?.avatarUrl ?? null) };
+  return {
+    expert: { key: entry?.key ?? catalogueKeyOf(expert.profil), name: expert.name, pronoun },
+    params,
+    host: ctx.hosts.get(hostKey(expert)) ?? null,
+    imageUrl: httpsUrl(entry?.avatarUrl ?? null),
+    portraitUrl: httpsUrl(entry?.portraitUrl ?? null),
+    call: ctx.call,
+    at: ctx.at,
+    origin: ctx.origin,
+  };
 }
 
 async function joinExpert(expert: CallExpert, ctx: ExpertContext): Promise<CallBot> {
-  const { voice, params, imageUrl } = await expertVoice(expert, ctx);
+  const speaker = await speakerOf(expert, ctx);
+  const { params } = speaker;
   const owner = expert.owner ? ` de ${params.owner}` : "";
-  const id = await joinSalonBot({
+  const id = await ctx.bots.join(speaker, {
     link: ctx.link,
-    name: params.expert_name,
-    imageUrl,
     message: `Bonjour, je suis ${params.expert_name}, ${params.expert_role}${owner}. Je réponds quand on dit mon nom. Pour me faire sortir, retirez-moi de la réunion.`,
     attributes: salonBotAttributes({ workspace: ctx.workspace, salon: ctx.salon, call: ctx.call, by: ctx.by, expert: expert.profil }),
-    configId: voice.configId,
-    params,
     maxSeconds: CALL_MAX_MINUTES * 60,
   });
-  return { id, name: ticketName(expert.name), owner: expert.owner ? ticketName(expert.owner) : null };
+  return { id, name: ticketName(expert.name), owner: expert.owner ? ticketName(expert.owner) : null, profile: expert.profil };
 }
 
 /** The ticket sealed; if it cannot be, the call is undone (bots out, created event removed), since no member could follow it. */
@@ -167,7 +188,8 @@ async function sealedOrUndone(key: Buffer, ticket: CallTicket, undoMeeting: () =
     return sealCall(key, ticket);
   } catch (e) {
     console.error("[salon-call] seal:", e instanceof Error ? e.message : e);
-    const out = await Promise.allSettled(ticket.bots.map((b) => removeBot(b.id)));
+    const bots = salonBots(ticket.provider);
+    const out = await Promise.allSettled(ticket.bots.map((b) => bots.remove(b.id)));
     out.forEach((r, i) => r.status === "rejected" && console.error(`[salon-call] undo ${ticket.bots[i].id}:`, r.reason instanceof Error ? r.reason.message : r.reason));
     throw new ApiError(500, "call_failed", `L’appel n’a pas pu être lancé : les Experts sont sortis de la réunion${withFate(await undoMeeting())}. Réessayez.`);
   }
@@ -183,7 +205,7 @@ async function sealedOrUndone(key: Buffer, ticket: CallTicket, undoMeeting: () =
  * members' follow). If no Expert could join, the call is not launched and a created event is removed. Returns the
  * sealed ticket the call message carries.
  */
-export async function launchCall(salon: string, input: { keys: string[]; source: CallMeetingSource }): Promise<{ ticket: string; view: LaunchView }> {
+export async function launchCall(salon: string, input: { keys: string[]; source: CallMeetingSource; origin: string }): Promise<{ ticket: string; view: LaunchView }> {
   const started = Date.now();
   const { source } = input;
   const { token, row, key } = await caller(salon, true);
@@ -207,11 +229,26 @@ export async function launchCall(salon: string, input: { keys: string[]; source:
   const undoMeeting = meeting.undo;
   const call = newCallId();
   const by = row.owner_user_id!;
-  const ctx: ExpertContext = { link: link.url, workspace: row.workspace_id, salon, salonName, call, by, company: brand?.name ?? null, external: Boolean(overview.salonsAvecInvites?.includes(salon)) };
+  const provider = meetingCallsProvider();
+  const hosts = provider === "recall" ? expertHosts(row, overview, kept) : new Map<string, ExpertHost>();
+  const ctx: ExpertContext = {
+    link: link.url,
+    workspace: row.workspace_id,
+    salon,
+    salonName,
+    call,
+    at: now,
+    by,
+    company: brand?.name ?? null,
+    external: Boolean(overview.salonsAvecInvites?.includes(salon)),
+    origin: input.origin,
+    bots: salonBots(provider),
+    hosts,
+  };
   const notes = notetaker ? notesOrder(row, user, notetaker, brand, salonName, voiced !== null) : null;
   const [results, voicedNotes] = await Promise.all([
-    Promise.allSettled(speakers.map((expert) => retryWhenBusy(() => joinExpert(expert, ctx), meetstreamBusy, waitMs))),
-    voiced ? notesOnce({ call, workspace: row.workspace_id, link: link.url, notes }, async () => (await expertVoice(voiced, ctx)).voice) : null,
+    Promise.allSettled(speakers.map((expert) => retryWhenBusy(() => joinExpert(expert, ctx), botsBusy, waitMs))),
+    voiced ? notesOnce({ call, workspace: row.workspace_id, link: link.url, notes }, async () => ctx.bots.voice(await speakerOf(voiced, ctx))) : null,
   ]);
   const bots: CallBot[] = [];
   const failed: string[] = [];
@@ -226,7 +263,7 @@ export async function launchCall(salon: string, input: { keys: string[]; source:
     await release();
     throw new ApiError(502, "no_expert_joined", `Aucun Expert n’a pu rejoindre l’appel : il n’est pas lancé${withFate(fate)}. Réessayez dans un instant.`);
   }
-  const ticket: CallTicket = { workspace: row.workspace_id, salon, call, link: link.url, by, at: now, bots, failed, notes };
+  const ticket: CallTicket = { workspace: row.workspace_id, salon, call, link: link.url, by, at: now, bots, failed, notes, provider };
   const sealed = await sealedOrUndone(key, ticket, undoMeeting);
   waitUntil(watchForNotes(ticket, started + LAUNCH_BUDGET_MS).catch((e) => console.error("[salon-call] notes watch:", e instanceof Error ? e.message : e)));
   const arriving = bots.map((b) => ({ ...b, state: "arriving" as const }));

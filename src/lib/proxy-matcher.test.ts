@@ -21,7 +21,7 @@ describe("PROXY_MATCHER", () => {
   });
 
   it("laisse dehors les fichiers statiques et le trafic des instances", () => {
-    for (const p of ["/_next/static/chunks/a.js", "/_next/image", "/favicon.ico", "/logos/yelema.svg", "/experts/pied/a.webp", "/yele/yele.mp4", "/api/yele-mcp", "/api/composio-mcp", "/api/firecrawl/v2/scrape", "/v2/scrape", "/v1/search", "/api/memory-mcp", "/api/stt/v1/audio/transcriptions", "/api/webhooks/meetstream", "/api/meetings/icons/video.png", "/api/meetings/photo/visage.png"]) assert.equal(passes(p), false, p);
+    for (const p of ["/_next/static/chunks/a.js", "/_next/image", "/favicon.ico", "/logos/yelema.svg", "/experts/pied/a.webp", "/yele/yele.mp4", "/api/yele-mcp", "/api/composio-mcp", "/api/firecrawl/v2/scrape", "/v2/scrape", "/v1/search", "/api/memory-mcp", "/api/stt/v1/audio/transcriptions", "/api/webhooks/meetstream", "/api/webhooks/recall", "/api/meetings/icons/video.png", "/api/meetings/photo/visage.png", "/api/salon-voice", "/api/salon-voice/session", "/api/salon-voice/ask"]) assert.equal(passes(p), false, p);
   });
 
   it("les accords d'envoi des routines passent par la garde CSRF du proxy : un retrait venu d'un autre site est refusé", () => {

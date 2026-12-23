@@ -1,3 +1,4 @@
+import { isBotProvider, type BotProvider } from "./bots.ts";
 import { isObject } from "./json.ts";
 import { MEETING_PLATFORMS, type MeetingLink, type MeetingPlatform } from "./link.ts";
 import { isHexColor } from "./minutes-palette.ts";
@@ -71,6 +72,8 @@ export interface MeetingRecord {
   link: string;
   platform: MeetingPlatform;
   botId: string | null;
+  /** The service of `botId`; null without a bot. Absent beside a bot: MeetStream. */
+  botProvider: BotProvider | null;
   phase: MeetingPhase;
   createdAt: string;
   joinedAt: string | null;
@@ -120,6 +123,7 @@ export function newMeetingRecord(id: string, link: MeetingLink, requester: Reque
     link: link.url,
     platform: link.platform,
     botId: null,
+    botProvider: null,
     phase: event ? "scheduled" : "joining",
     createdAt: at.toISOString(),
     joinedAt: null,
@@ -139,6 +143,16 @@ export function newMeetingRecord(id: string, link: MeetingLink, requester: Reque
 }
 
 export const serializeRecord = (record: MeetingRecord): string => `${JSON.stringify(record, null, 2)}\n`;
+
+/** The service of the meeting's bot: MeetStream when the record names none. */
+export const providerOf = (record: Pick<MeetingRecord, "botProvider">): BotProvider => record.botProvider ?? "meetstream";
+
+/** A record's `botProvider`: null without a bot, MeetStream when absent beside a bot, undefined when invalid. */
+function botProviderOf(botId: unknown, v: unknown): BotProvider | null | undefined {
+  if (botId === null) return null;
+  if (v === undefined || v === null) return "meetstream";
+  return isBotProvider(v) ? v : undefined;
+}
 
 const date = (v: unknown): string | null | undefined => (v === null ? null : typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : undefined);
 const shortText = (v: unknown, max: number): string | null | undefined => (v === null ? null : typeof v === "string" && v.length <= max ? v : undefined);
@@ -205,6 +219,8 @@ export function parseMeetingRecord(body: string): MeetingRecord | null {
   if (!MEETING_PLATFORMS.includes(d.platform as MeetingPlatform)) return null;
   if (!MEETING_PHASES.includes(d.phase as MeetingPhase)) return null;
   if (d.botId !== null && !isBotId(d.botId)) return null;
+  const botProvider = botProviderOf(d.botId, d.botProvider);
+  if (botProvider === undefined) return null;
   if (d.sessionId !== null && !isSessionId(d.sessionId)) return null;
   if (typeof d.askFailed !== "boolean" || !Array.isArray(d.participants) || !isObject(d.requester)) return null;
   const createdAt = date(d.createdAt);
@@ -226,6 +242,7 @@ export function parseMeetingRecord(body: string): MeetingRecord | null {
     link: d.link,
     platform: d.platform as MeetingPlatform,
     botId: d.botId as string | null,
+    botProvider,
     phase: d.phase as MeetingPhase,
     createdAt,
     joinedAt,

@@ -17,6 +17,8 @@ export function callMeetingSource(input: { account?: unknown; link?: unknown }):
 export const CALL_MINUTES = 60;
 /** The longest an Expert's bot stays in a salon call. */
 export const CALL_MAX_MINUTES = 120;
+/** How long a voice page's pass opens: the longest stay of a bot, and a margin for its arrival. */
+export const VOICE_PASS_MINUTES = CALL_MAX_MINUTES + 15;
 const MAX_TITLE = 200;
 
 type Raw = Record<string, unknown>;

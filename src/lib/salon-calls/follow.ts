@@ -3,16 +3,16 @@ import { waitUntil } from "@vercel/functions";
 import { ApiError } from "@/lib/http";
 import { MeetingBotError, type BotSnapshot } from "@/lib/meetings/bots";
 import { memo } from "@/lib/memo";
-import { meetstreamBots } from "@/lib/meetstream/client";
-import { removeBot } from "@/lib/meetstream/mia-client";
 import { deployVersion } from "@/lib/runtime-config";
 import { sharedCacheOn, sharedLayer, throughShared, vercelRuntimeCache } from "@/lib/shared-cache";
 import { openedTicket } from "./access";
 import { callBotState, ownsSalonBot, type CallBotState } from "./bots";
 import { waitMs } from "./limits";
 import { notesOnce, notesState } from "./notes";
+import { salonBots } from "./providers";
 import type { CallTicket } from "./ticket";
 import { botsStillIn, callOver, pastCeiling, type CallView } from "./view";
+import { revokeVoice } from "./voice-revocation";
 
 // A launched call: where its Experts stand, the launcher's notetaker sent once one is in, taking one out, ending it,
 // and its Experts taken out past its ceiling.
@@ -21,15 +21,17 @@ const SNAPSHOT_S = 10;
 const snapshots = memo<BotSnapshot>({ ttlMs: SNAPSHOT_S * 1000, maxEntries: 2000 });
 const sharedSnapshots = sharedCacheOn(process.env) ? sharedLayer<BotSnapshot>("salon-call-bot", SNAPSHOT_S, () => vercelRuntimeCache(deployVersion())) : null;
 
-/** A bot's detail, read once per `SNAPSHOT_S` for every member following the call. */
-function snapshotOf(botId: string): Promise<BotSnapshot> {
-  const load = () => meetstreamBots.snapshot(botId);
-  return snapshots.get(botId, sharedSnapshots ? () => throughShared(sharedSnapshots, `bot:${botId}`, load, () => false, (p) => waitUntil(p)) : load);
+/** A bot's detail at the call's service, read once per `SNAPSHOT_S` for every member following the call. */
+function snapshotOf(ticket: CallTicket, botId: string): Promise<BotSnapshot> {
+  const key = `${ticket.provider}:${botId}`;
+  const load = () => salonBots(ticket.provider).snapshot(botId);
+  return snapshots.get(key, sharedSnapshots ? () => throughShared(sharedSnapshots, `bot:${key}`, load, () => false, (p) => waitUntil(p)) : load);
 }
 
-async function forgetSnapshot(botId: string): Promise<void> {
-  snapshots.drop(botId);
-  await sharedSnapshots?.drop(`bot:${botId}`);
+async function forgetSnapshot(ticket: CallTicket, botId: string): Promise<void> {
+  const key = `${ticket.provider}:${botId}`;
+  snapshots.drop(key);
+  await sharedSnapshots?.drop(`bot:${key}`);
 }
 
 async function botStates(ticket: CallTicket): Promise<Map<string, CallBotState>> {
@@ -37,7 +39,7 @@ async function botStates(ticket: CallTicket): Promise<Map<string, CallBotState>>
   await Promise.all(
     ticket.bots.map(async (b) => {
       try {
-        const snapshot = await snapshotOf(b.id);
+        const snapshot = await snapshotOf(ticket, b.id);
         states.set(b.id, ownsSalonBot(snapshot, ticket) ? callBotState(snapshot) : "gone");
       } catch (e) {
         if (e instanceof MeetingBotError && e.kind === "refused") states.set(b.id, "gone");
@@ -99,13 +101,16 @@ function takeOutPastCeiling(ticket: CallTicket, botIds: string[]): Promise<unkno
     .catch(() => undefined);
 }
 
+/** Takes one Expert's bot out of the meeting; its voice page, if it has one, is taken back first. */
 async function removeOwned(ticket: CallTicket, botId: string): Promise<void> {
-  const snapshot = await snapshotOf(botId);
+  const snapshot = await snapshotOf(ticket, botId);
   if (!ownsSalonBot(snapshot, ticket)) throw new ApiError(404, "not_found", "Cet Expert n’est plus dans l’appel.");
+  const profile = ticket.bots.find((b) => b.id === botId)?.profile;
+  if (profile) await revokeVoice(ticket.call, profile);
   try {
-    await removeBot(botId);
+    await salonBots(ticket.provider).remove(botId);
   } finally {
-    await forgetSnapshot(botId);
+    await forgetSnapshot(ticket, botId);
   }
 }
 

@@ -1,4 +1,4 @@
-// A salon call's bots at MeetStream: the attributes they carry, the check before following or removing one, and
+// A salon call's bots, at MeetStream or Recall: the attributes they carry, the check before following or removing one, and
 // where each stands. Pure: tested.
 import type { BotSnapshot } from "../meetings/bots.ts";
 import { phaseOf } from "../meetings/phase.ts";
@@ -18,7 +18,7 @@ export function salonBotAttributes(owner: SalonBotOwner & { by: string; expert: 
   return { [a.kind]: SALON_BOT_KIND, [a.workspace]: owner.workspace, [a.salon]: owner.salon, [a.call]: owner.call, [a.by]: owner.by, [a.expert]: owner.expert };
 }
 
-/** A bot is followed or removed only if MeetStream says it belongs to this call of this salon of this client. */
+/** A bot is followed or removed only if its service says it belongs to this call of this salon of this client. */
 export const ownsSalonBot = (bot: BotSnapshot, owner: SalonBotOwner): boolean =>
   bot.attributes[SALON_BOT_ATTRIBUTES.kind] === SALON_BOT_KIND &&
   bot.attributes[SALON_BOT_ATTRIBUTES.workspace] === owner.workspace &&

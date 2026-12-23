@@ -2,6 +2,9 @@ import { ApiError, handleError, json, noStore, readJson } from "@/lib/http";
 import { parseSalonKeys } from "@/lib/salon-calls/experts";
 import { callSetup, launchCall } from "@/lib/salon-calls/launch";
 import { callMeetingSource } from "@/lib/salon-calls/meeting";
+import { multiTenant, siteUrl } from "@/lib/runtime-config";
+import { requestSiteOrigin } from "@/lib/site-url";
+import { hostOf } from "@/lib/tenant-resolver";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -25,7 +28,8 @@ export async function POST(request: Request, { params }: Ctx) {
     if (!keys) throw new ApiError(400, "invalid_request", "Les participants du salon n’ont pas pu être lus.");
     const source = callMeetingSource({ account: body.account, link: body.lien });
     if (!source) throw new ApiError(400, "invalid_link", "Collez le lien d’une réunion Google Meet ou Microsoft Teams.");
-    const { ticket, view } = await launchCall(id, { keys, source });
+    const origin = requestSiteOrigin(multiTenant(), siteUrl(), hostOf(request.headers), new URL(request.url).origin);
+    const { ticket, view } = await launchCall(id, { keys, source, origin });
     const res = json({ ticket, ...view }, 201);
     res.headers.set("Cache-Control", "no-store");
     return res;

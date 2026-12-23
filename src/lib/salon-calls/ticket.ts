@@ -2,6 +2,8 @@
 // AES-256-GCM under a key derived from the resolver token: the browser can neither read nor forge it. The same
 // checks apply when sealing and when opening, so a sealed ticket always opens until it expires. Pure: tested.
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { isBotProvider, type BotProvider } from "../meetings/bots.ts";
+import { isProfileId } from "../profile-id.ts";
 import { MAX_CALL_EXPERTS } from "./experts.ts";
 import { CALL_HOURS } from "./view.ts";
 
@@ -17,12 +19,14 @@ const BOT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 export const MAX_TICKET = 17_408;
 
 export interface CallBot {
-  /** MeetStream bot id. */
+  /** The bot's id at the call's service. */
   id: string;
   /** The Expert's name. */
   name: string;
   /** Its owner's name. */
   owner: string | null;
+  /** The Expert's Hermes profile; absent in a ticket sealed without it. */
+  profile?: string;
 }
 
 export interface CallTicket {
@@ -41,6 +45,8 @@ export interface CallTicket {
   failed: string[];
   /** The launcher's notetaker, sent once an Expert is in the meeting; null when the launcher has none. */
   notes: TicketNotes | null;
+  /** The service the Experts joined with; absent from the sealed ticket: MeetStream. */
+  provider: BotProvider;
 }
 
 /** What sending the launcher's notetaker takes, kept from the launch. */
@@ -80,7 +86,8 @@ function botOf(v: unknown): CallBot | null {
   const b = v as Record<string, unknown>;
   if (!str(b.id, MAX_ID) || !BOT_ID.test(b.id) || !name(b.name)) return null;
   if (b.owner !== null && !name(b.owner)) return null;
-  return { id: b.id, name: b.name, owner: b.owner as string | null };
+  if (b.profile !== undefined && !(typeof b.profile === "string" && isProfileId(b.profile))) return null;
+  return { id: b.id, name: b.name, owner: b.owner as string | null, ...(b.profile === undefined ? {} : { profile: b.profile }) };
 }
 
 const optional = (v: unknown, max: number): v is string | null => v === null || str(v, max);
@@ -116,7 +123,9 @@ function checked(t: Record<string, unknown>): CallTicket | null {
   if (bots.some((b) => b === null) || !t.failed.every(name)) return null;
   const notes = notesOf(t.notes);
   if (notes === undefined) return null;
-  return { workspace: t.workspace, salon: t.salon, call: t.call, link: t.link, by: t.by, at: t.at, bots: bots as CallBot[], failed: t.failed as string[], notes };
+  const provider = t.provider === undefined ? "meetstream" : t.provider;
+  if (!isBotProvider(provider)) return null;
+  return { workspace: t.workspace, salon: t.salon, call: t.call, link: t.link, by: t.by, at: t.at, bots: bots as CallBot[], failed: t.failed as string[], notes, provider };
 }
 
 /** Seals a ticket; throws if it is out of bounds, since it could then never be opened. */

@@ -63,6 +63,43 @@ export function meetstreamWebhookSecret(): string | undefined {
   return read("MEETSTREAM_WEBHOOK_SECRET");
 }
 
+// Recall.ai (meeting notes): the API key, the region of the Recall workspace (eu-central-1, us-east-1, us-west-2,
+// ap-northeast-1) and the workspace verification secret (`whsec_…`) that signs its webhooks. Server-only.
+export function recallApiKey(): string | undefined {
+  return read("RECALL_API_KEY");
+}
+
+export function recallRegion(): string | undefined {
+  return read("RECALL_REGION");
+}
+
+export function recallWebhookSecret(): string | undefined {
+  return read("RECALL_WEBHOOK_SECRET");
+}
+
+// The service a new note-taking bot is created with: "recall", or MeetStream (the default, and any other value).
+// A meeting keeps the service its bot was created with.
+export function meetingNotesProvider(): "meetstream" | "recall" {
+  return read("MEETING_BOTS_NOTES")?.toLowerCase() === "recall" ? "recall" : "meetstream";
+}
+
+// The service the Experts of a new salon call join with: "recall" (Recall.ai bots speaking with Cartesia), or
+// MeetStream (MIA; the default, and any other value). A call keeps the service it was launched with.
+export function meetingCallsProvider(): "meetstream" | "recall" {
+  return read("MEETING_BOTS_CALLS")?.toLowerCase() === "recall" ? "recall" : "meetstream";
+}
+
+// Cartesia (the voice of the Experts in a salon call on Recall): the API key, and optionally the voice of an Expert
+// whose pronoun is « elle » or « il » (a Cartesia voice id); without one, the first French voice of that gender
+// Cartesia lists. Server-only.
+export function cartesiaApiKey(): string | undefined {
+  return read("CARTESIA_API_KEY");
+}
+
+export function cartesiaVoice(pronoun: "il" | "elle" | null): string | undefined {
+  return read(pronoun === "elle" ? "CARTESIA_VOICE_ELLE" : "CARTESIA_VOICE_IL");
+}
+
 // The Yelema back office's public origin: it serves the expert catalogue (names, roles, photos,
 // videos). Optional: without it the app still works and shows each expert by its profile name.
 export function backofficeUrl(): string | undefined {

@@ -36,7 +36,7 @@ export function createBotBody(request: JoinRequest): Record<string, unknown> {
     video_required: false,
     custom_attributes: attributes,
     ...(request.joinAt ? { join_at: request.joinAt } : {}),
-    ...(request.voice ? { agent_config_id: request.voice.configId, agent_config_params: request.voice.params } : {}),
+    ...(request.voice?.provider === "meetstream" ? { agent_config_id: request.voice.configId, agent_config_params: request.voice.params } : {}),
     automatic_leave: { waiting_room_timeout: WAITING_ROOM_TIMEOUT_S, everyone_left_timeout: EVERYONE_LEFT_TIMEOUT_S },
     recording_config: {
       transcript: { provider: { meetstream: { language: "auto" } } },

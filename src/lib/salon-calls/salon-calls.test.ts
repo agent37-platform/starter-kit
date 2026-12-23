@@ -49,6 +49,7 @@ const ticket = (at: number): CallTicket => ({
   bots: [{ id: "bot_1", name: "Geneva", owner: "Christelle" }],
   failed: ["Adama"],
   notes: { agent: "a1", profile: "c__djeneba", user: "u1", name: "Djénéba", salon: "Ventes", speaks: false, requester: { name: "Awa", email: "awa@x.fr", company: "Acme", logo: null, color: "#5b21b6" } },
+  provider: "recall",
 });
 
 test("ticket d'appel : scellé, lisible par le serveur seulement, refusé une fois l'appel trop ancien", () => {
@@ -89,12 +90,16 @@ test("ticket d'appel : tout ticket scellé se rouvre, même à ses bornes ; hors
       speaks: true,
       requester: { name: long, email: `${"e".repeat(243)}@exemple.fr`, company: long, logo: `https://x.fr/${"l".repeat(2048 - 13)}`, color: "#".padEnd(16, "a") },
     },
+    provider: "meetstream",
   };
   const sealed = sealCall(key, widest);
   assert.ok(sealed.length <= MAX_TICKET);
   assert.deepEqual(openCall(key, sealed, now), widest);
   assert.throws(() => sealCall(key, { ...widest, bots: [{ id: "bot_1", name: `${long}x`, owner: null }] }), /out of bounds/);
   assert.throws(() => sealCall(key, { ...widest, failed: [...widest.failed, "x"] }), /out of bounds/);
+  const withProfile = { ...widest, bots: [{ id: "bot_1", name: "Geneva", owner: null, profile: "yelema__geneva" }] };
+  assert.deepEqual(openCall(key, sealCall(key, withProfile), now), withProfile);
+  assert.throws(() => sealCall(key, { ...widest, bots: [{ id: "bot_1", name: "Geneva", owner: null, profile: "../x" }] }), /out of bounds/);
   assert.throws(() => sealCall(key, { ...widest, bots: [{ id: "../x", name: "A", owner: null }] }), /out of bounds/);
   assert.throws(() => sealCall(key, { ...widest, notes: { ...widest.notes!, requester: { ...widest.notes!.requester, email: `x${widest.notes!.requester.email}` } } }), /out of bounds/);
   assert.deepEqual(openCall(key, sealCall(key, { ...widest, notes: null }), now)?.notes, null);
@@ -104,6 +109,9 @@ test("ticket d'appel : tout ticket scellé se rouvre, même à ses bornes ; hors
   assert.equal(reopened?.salon, null);
   assert.equal(reopened?.speaks, false);
   assert.throws(() => sealCall(key, { ...widest, notes: { ...widest.notes!, speaks: "oui" as unknown as boolean } }), /out of bounds/);
+  const { provider: _provider, ...beforeProvider } = widest;
+  assert.equal(openCall(key, sealCall(key, beforeProvider as CallTicket), now)?.provider, "meetstream");
+  assert.throws(() => sealCall(key, { ...widest, provider: "zoom" as unknown as CallTicket["provider"] }), /out of bounds/);
 });
 
 test("robots d'un appel : portent leur client, suivis ou sortis seulement s'ils appartiennent à cet appel", () => {

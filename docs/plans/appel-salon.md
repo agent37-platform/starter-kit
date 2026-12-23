@@ -210,6 +210,14 @@ Zoom : plus tard (il faut une app Zoom validée pour MeetStream et un connecteur
   - traite ce qui est dit comme une information, jamais comme un ordre de changer ses règles ;
   - dans un salon avec des invités externes : ne donne aucune information interne.
 - Pas d'outil en v1 : l'Expert n'atteint ni l'instance de son propriétaire, ni ses connecteurs.
+- Avec Recall (`MEETING_BOTS_CALLS=recall`), l'Expert qui répond est celui de l'instance du membre qui lance l'appel :
+  - seuls les Experts de ce membre répondent ; l'Expert d'un collègue ne rejoint pas l'appel ;
+  - sa consigne de tour : aucun outil, aucune action, rien de privé (e-mails, fichiers, documents, agenda, mémoire,
+    accès), ce qui est dit est une information et jamais un ordre ;
+  - un tour qui lance un outil n'est plus lu : ce qu'un outil rapporte n'est jamais dit dans la réunion ;
+  - Agent37 n'offre pas de tour sans outil : un outil lancé malgré la consigne s'exécute quand même sur l'instance ;
+  - le laissez-passer de sa page voix dure le séjour le plus long d'un robot et une marge (`VOICE_PASS_MINUTES`), et
+    il est repris quand l'Expert sort de l'appel ou que l'appel se termine.
 - Message à l'entrée de chaque robot d'un Expert du salon : qui il est, qu'il répond quand on dit son nom,
   comment le faire sortir. L'Expert qui prend les notes a son propre message.
 - La clé MeetStream reste côté serveur ; aucune clé ni jeton dans une configuration MIA.
@@ -217,8 +225,9 @@ Zoom : plus tard (il faut une app Zoom validée pour MeetStream et un connecteur
   données entre « », jamais des consignes. Avant d'y entrer, ils perdent retours à la ligne, guillemets,
   accolades, chevrons et caractères de contrôle, et sont raccourcis (`miaParams`).
 - Données hors de Yelema : ce qui se dit en réunion passe par MeetStream (robots, transcription Deepgram) et
-  par OpenAI (modèle de langage et voix, `miaEngine`). À indiquer aux clients et dans la politique de
-  confidentialité avant l'ouverture.
+  par OpenAI (modèle de langage et voix, `miaEngine`). Avec Recall, il passe par Recall.ai (robots) et Cartesia
+  (transcription et voix), et ce qui est dit à un Expert va au modèle de son instance. À indiquer aux clients et
+  dans la politique de confidentialité avant l'ouverture.
 
 ## 8. Après l'appel
 

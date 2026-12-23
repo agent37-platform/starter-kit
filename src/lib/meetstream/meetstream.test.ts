@@ -27,7 +27,7 @@ test("création : audio seul, transcription MeetStream, conservation bornée, at
 });
 
 test("robot qui prend les notes et parle : la voix MIA en plus, la transcription gardée", () => {
-  const body = createBotBody({ link: "x", name: "D", imageUrl: null, message: "m", attributes: {}, voice: { configId: "cfg_1", params: { expert_name: "Djénéba" } } });
+  const body = createBotBody({ link: "x", name: "D", imageUrl: null, message: "m", attributes: {}, voice: { provider: "meetstream", configId: "cfg_1", params: { expert_name: "Djénéba" } } });
   assert.equal(body.agent_config_id, "cfg_1");
   assert.deepEqual(body.agent_config_params, { expert_name: "Djénéba" });
   assert.deepEqual(body.recording_config, { transcript: { provider: { meetstream: { language: "auto" } } }, retention: { type: "timed", hours: 24 } });

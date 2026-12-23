@@ -1,7 +1,9 @@
 import "server-only";
 import { meetstreamBots } from "@/lib/meetstream/client";
+import { recallBots } from "@/lib/recall/client";
+import { meetingNotesProvider } from "@/lib/runtime-config";
 import { createAgendaSync } from "./agenda-sync";
-import type { MeetingBots } from "./bots";
+import type { MeetingBotFleet } from "./bots";
 import type { Defer } from "./defer";
 import type { MeetingScope } from "./drive";
 import type { MeetingRequester } from "./expert-turns";
@@ -20,10 +22,10 @@ export { parsePageRequest, type PageRequest } from "./meeting-list";
 export type { SendPorts } from "./minutes-delivery";
 export { MINUTES_PAGE_CSP } from "./minutes-page";
 
-export function createMeetings(bots: MeetingBots) {
-  const lifecycle = createLifecycle(bots);
+export function createMeetings(fleet: MeetingBotFleet) {
+  const lifecycle = createLifecycle(fleet);
   const listing = createListing(lifecycle.advance);
-  const agendaSync = createAgendaSync(bots);
+  const agendaSync = createAgendaSync(fleet);
 
   const start = (scope: MeetingScope, rawLink: unknown, requester: MeetingRequester, defer: Defer, options: StartOptions = {}) =>
     lifecycle.start(scope, rawLink, requester, async () => (await listing.list(scope, defer)).items, options);
@@ -40,4 +42,10 @@ export function createMeetings(bots: MeetingBots) {
   };
 }
 
-export const meetings = createMeetings(meetstreamBots);
+/** MeetStream and Recall.ai; a new bot goes to its voice's service when it speaks, else to `MEETING_BOTS_NOTES`. */
+const fleet: MeetingBotFleet = {
+  of: (provider) => (provider === "recall" ? recallBots : meetstreamBots),
+  joining: (voice) => voice?.provider ?? meetingNotesProvider(),
+};
+
+export const meetings = createMeetings(fleet);
