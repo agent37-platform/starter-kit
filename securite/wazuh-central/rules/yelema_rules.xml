@@ -1,0 +1,78 @@
+<!--
+  Règles d'alerte de Yelema, communes à tous les serveurs.
+  Posé sur le serveur central par configurer-central.sh : /var/ossec/etc/rules/yelema_rules.xml
+  Règles de base de la surveillance des fichiers : 550 fichier modifié, 553 fichier supprimé, 554 fichier ajouté.
+  Niveau 12 et plus : alerte envoyée par e-mail (email_alert_level du serveur central).
+-->
+<group name="syscheck,yelema,">
+
+  <rule id="100100" level="12">
+    <if_sid>550, 553, 554</if_sid>
+    <field name="file" type="pcre2">/\.ssh/authorized_keys$</field>
+    <description>Clés SSH autorisées ajoutées, modifiées ou supprimées : $(file)</description>
+    <mitre>
+      <id>T1098.004</id>
+    </mitre>
+  </rule>
+
+  <rule id="100101" level="12">
+    <if_sid>550, 553</if_sid>
+    <field name="file" type="pcre2">/\.env$</field>
+    <description>Fichier .env modifié ou supprimé : $(file)</description>
+  </rule>
+
+  <rule id="100102" level="12">
+    <if_sid>550, 553, 554</if_sid>
+    <field name="file" type="pcre2">^/etc/sudoers</field>
+    <description>Droits administrateur (sudoers) modifiés : $(file)</description>
+    <mitre>
+      <id>T1548.003</id>
+    </mitre>
+  </rule>
+
+  <rule id="100103" level="12">
+    <if_sid>550, 554</if_sid>
+    <field name="file" type="pcre2">^/etc/(passwd|group|shadow|gshadow)$</field>
+    <description>Comptes du système modifiés : $(file)</description>
+    <mitre>
+      <id>T1136.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="100104" level="12">
+    <if_sid>550, 554</if_sid>
+    <field name="file" type="pcre2">^(/etc/crontab|/etc/cron\.d/|/var/spool/cron/crontabs/)</field>
+    <description>Tâche planifiée ajoutée ou modifiée : $(file)</description>
+    <mitre>
+      <id>T1053.003</id>
+    </mitre>
+  </rule>
+
+  <rule id="100105" level="12">
+    <if_sid>550, 554</if_sid>
+    <field name="file" type="pcre2">^/etc/systemd/system/</field>
+    <description>Service système ajouté ou modifié : $(file)</description>
+    <mitre>
+      <id>T1543.002</id>
+    </mitre>
+  </rule>
+
+  <rule id="100106" level="12">
+    <if_sid>550, 553, 554</if_sid>
+    <field name="file" type="pcre2">^/etc/ssh/sshd_config</field>
+    <description>Configuration SSH modifiée : $(file)</description>
+  </rule>
+
+  <rule id="100107" level="10">
+    <if_sid>550, 553, 554</if_sid>
+    <field name="file" type="pcre2">^/etc/(apache2|nginx|fail2ban)/</field>
+    <description>Configuration du serveur web ou de fail2ban modifiée : $(file)</description>
+  </rule>
+
+  <rule id="100108" level="10">
+    <if_sid>550, 553</if_sid>
+    <field name="file" type="pcre2">/(docker-)?compose\.ya?ml$</field>
+    <description>Configuration des conteneurs modifiée : $(file)</description>
+  </rule>
+
+</group>
